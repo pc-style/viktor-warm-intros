@@ -1,0 +1,5 @@
+{
+  "framework": null,
+  "buildCommand": "VITE_SANDBOX=true npm run build",
+  "outputDirectory": "build"
+}

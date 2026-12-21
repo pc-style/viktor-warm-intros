@@ -31,6 +31,12 @@
   import { voices } from "../../convex/voice";
   import { validCalendar } from "../../convex/conversation";
   import LinkedIn from "../lib/LinkedIn.svelte";
+  const sandbox = import.meta.env.VITE_SANDBOX === "true";
+  async function request(path: string, init?: RequestInit) {
+    if (sandbox) return (await import("../lib/sandbox")).request(path, init);
+    return fetch(path, init);
+  }
+  let guide = $state(true);
   let employee = $state<Employee>("Nina");
   let workspace = $state<ReturnType<typeof Slack>>();
   let trail = $state(["general"]),
@@ -133,7 +139,7 @@
     await tick();
     lastMessage?.scrollIntoView({ block: "nearest" });
     try {
-      const response = await fetch("/demo", {
+      const response = await request("/demo", {
         method: "POST",
         signal: AbortSignal.timeout(25000),
         headers: { "content-type": "application/json" },
@@ -199,7 +205,7 @@
   async function load() {
     const id = ++seq;
     try {
-      const response = await fetch(
+      const response = await request(
         `/demo?employee=${employee}` + (sales ? "&sales" : ""),
       );
       if (!response.ok) throw Error();
@@ -321,7 +327,7 @@
     seq++;
     problem = "";
     try {
-      const res = await fetch("/demo", {
+      const res = await request("/demo", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -730,6 +736,7 @@
 <div id="v">
   <div class="r top">
     <small>Demo · No real sends</small>
+    <button class={{on: guide}} aria-pressed={guide} onclick={() => guide = !guide}>Guide</button>
     <button class={{ on: page === "general" }} onclick={() => show("general")}>
       #general
     </button>
@@ -776,6 +783,29 @@
           Jump to booking <ArrowRight />
         </button>{/if}{/if}
   </div>
+  {#if guide}
+    <div class="r guide">
+      <img src="/bot.webp" width="24" height="24" alt="Viktor" />
+      <div aria-live="polite">
+        {#if sales}
+          {current?.booked ? "Sam has the call and the full thread. Try another employee in Demo controls." : "Sales sees shared conversations here. The employee approves replies in Viktor DM."}
+        {:else if !connected}
+          You’re {team[employee]}. Choose <b>Connect & start intros</b> in #general to try a simulated LinkedIn account.
+        {:else if page !== "dm"}
+          Open <b>Viktor DM</b> to pick up your referrals.
+        {:else if data?.paused}Resume intros when you’re ready. You’ll get a fresh 15 minutes.
+        {:else if current?.booked}Booked. Open <b>Sales inbox</b> to see what Sam gets.
+        {:else if current?.linkSent}Use <b>Jump to booking</b> to see the handoff to Sam.
+        {:else if current?.choices.length}Pick or edit a reply. Only you can send it.
+        {:else if current?.revision === 1}Use <b>Jump to reply</b> or try your own response in Demo controls.
+        {:else if current?.due}Check the profile or edit the intro. <b>Jump to send</b> skips the 15-minute wait.
+        {:else if current?.blocked || !current}Try another employee or reset in Demo controls.
+        {:else}Follow the conversation below. You can switch employees in Demo controls.{/if}
+      </div>
+      <a href="https://github.com/pc-style/viktor-warm-intros/blob/main/demo/Warm-Intros.mp4" target="_blank" rel="noreferrer">AI walkthrough ↗</a>
+      <button aria-label="Close guide" onclick={() => guide = false}>×</button>
+    </div>
+  {/if}
   {#if controlsOpen}<div class="r simulator">
       <select
         aria-label="View as employee"

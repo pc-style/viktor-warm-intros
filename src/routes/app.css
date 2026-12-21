@@ -118,6 +118,20 @@ body {
 #v .top small {
   margin-right: 9px;
 }
+#v .guide {
+  padding: 7px 14px;
+  background: #24232a;
+  gap: 12px;
+  font-size: 13px;
+}
+#v .guide a {
+  margin-left: auto;
+  color: var(--lilac);
+  white-space: nowrap;
+}
+@media (max-width: 650px) {
+  #v .guide a { display: none; }
+}
 #v .frame {
   display: flex;
   min-height: 588px;

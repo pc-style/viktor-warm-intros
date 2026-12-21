@@ -1,3 +1,5 @@
+import { guardrails, unsafe } from "./guard.ts";
+
 type RequestBody = {
   messages: { role: string; content: string }[];
   temperature: number;
@@ -19,6 +21,14 @@ export async function generateJSON(
   if (key && !["gpt-6.3-astra", "gpt-6.2-sol"].includes(model))
     throw Error("Unsupported intro model");
   if (!key && !localURL) throw Error("No model configured");
+  const [{ role, content }, ...visitor] = body.messages;
+  const system = content + guardrails;
+  body = { ...body, messages: [{ role, content: system }, ...visitor] };
+  const parse = (text: string) => {
+    const output = JSON.parse(text);
+    if (unsafe(system, output)) throw Error("Unsafe model output");
+    return output;
+  };
   const response = await fetch(
     key ? "https://api.openai.com/v1/responses" : localURL!,
     {
@@ -50,7 +60,7 @@ export async function generateJSON(
   );
   if (!response.ok) throw Error(`Model HTTP ${response.status}`);
   const data = await response.json();
-  if (!key) return JSON.parse(data.choices[0].message.content);
+  if (!key) return parse(data.choices[0].message.content);
   if (data.status !== "completed") throw Error("Incomplete model response");
   const message = data.output.find(
     (item: { type: string }) => item.type === "message",
@@ -59,5 +69,5 @@ export async function generateJSON(
     (item: { type: string }) => item.type === "output_text",
   );
   if (!part) throw Error("No structured response");
-  return JSON.parse(part.text);
+  return parse(part.text);
 }

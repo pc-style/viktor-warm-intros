@@ -13,6 +13,7 @@ import type * as conversation from "../conversation.js";
 import type * as delivery from "../delivery.js";
 import type * as demoProfiles from "../demoProfiles.js";
 import type * as drafting from "../drafting.js";
+import type * as guard from "../guard.js";
 import type * as http from "../http.js";
 import type * as intros from "../intros.js";
 import type * as model from "../model.js";
@@ -33,6 +34,7 @@ declare const fullApi: ApiFromModules<{
   delivery: typeof delivery;
   demoProfiles: typeof demoProfiles;
   drafting: typeof drafting;
+  guard: typeof guard;
   http: typeof http;
   intros: typeof intros;
   model: typeof model;

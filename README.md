@@ -18,6 +18,12 @@ SvelteKit gives each browser a workspace cookie. Slack chat and edits live in th
 
 Each account imports its own connections and company facts. Convex claims each provider person ID once per workspace. Nina can take over Leo’s unsent intro to Maya because they worked together, but never after a veto, privacy choice or delivery reservation. Opt-outs and prior contact follow the person. Customer exclusions follow the company. Missing facts, irrelevant roles and competitors stay out. The 15-minute veto starts when Slack accepts the preview or the browser shows it in the DM. Saving edits or resuming starts a fresh window.
 
+## How it picks people
+
+Each connection gets a score out of 100, with no AI involved. **Connection** is worth 50: working together, for how long, and how recently they were in touch. **Fit** is worth 30: role, team size and industry, set in [`convex/icp.ts`](convex/icp.ts). **Timing** is worth 20: a post about the problem, a new job or hiring, counted in full for 30 days and half until 90. The highest score goes first. When two teammates know the same person, only the connection score decides who sends.
+
+Opt-outs, people a teammate already contacted, customers, competitors, students, other roles and unverified companies are ruled out whatever their score. There is no minimum score, so weak matches wait at the end of the queue. **Why these people?** in the DM shows every score, its reasons and who was ruled out.
+
 ## What can go wrong
 
 Convex reserves one opener per LinkedIn account per UTC day and one send per turn. Try **Scenarios → Send and lose receipt**: the simulator accepts the message, then Viktor checks the receipt instead of sending again. Duplicate events have no effect. New messages invalidate old drafts. Clear refusals stop outreach. A meeting request gets Sam’s calendar with employee approval. Asking for an example in chat doesn’t.

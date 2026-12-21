@@ -14,6 +14,7 @@ import type * as delivery from "../delivery.js";
 import type * as demoProfiles from "../demoProfiles.js";
 import type * as drafting from "../drafting.js";
 import type * as http from "../http.js";
+import type * as icp from "../icp.js";
 import type * as intros from "../intros.js";
 import type * as model from "../model.js";
 import type * as provider from "../provider.js";
@@ -34,6 +35,7 @@ declare const fullApi: ApiFromModules<{
   demoProfiles: typeof demoProfiles;
   drafting: typeof drafting;
   http: typeof http;
+  icp: typeof icp;
   intros: typeof intros;
   model: typeof model;
   provider: typeof provider;

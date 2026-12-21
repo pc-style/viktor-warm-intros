@@ -31,6 +31,7 @@
   import { voices } from "../../convex/voice";
   import { validCalendar } from "../../convex/conversation";
   import LinkedIn from "../lib/LinkedIn.svelte";
+  import Why from "../lib/Why.svelte";
   const sandbox = import.meta.env.VITE_SANDBOX === "true";
   async function request(path: string, init?: RequestInit) {
     if (sandbox) return (await import("../lib/sandbox")).request(path, init);
@@ -43,7 +44,8 @@
     position = $state(0);
   type View = FunctionReturnType<typeof api.intros.view>;
   type ContactRow = NonNullable<View>["contacts"][number];
-  let profileId = $state("");
+  let profileId = $state(""),
+    why = $state(false);
   let data = $state<View>(null),
     page = $state("general"),
     selected = $state(""),
@@ -108,21 +110,6 @@
   function insert(text: string) {
     question = (question + text).slice(0, 1200);
     input?.focus();
-  }
-  function exclusion(c: ContactRow) {
-    const name = c.profile.name.split(" ")[0];
-    switch (c.blocked) {
-      case "Hold · unverified company":
-        return `I couldn’t verify ${name}’s company, so I left them out.`;
-      case "Existing customer":
-        return `${c.profile.company} is already a customer, so I left ${name} out.`;
-      case "Competitor":
-        return `I left ${name} out because ${c.profile.company} competes with us.`;
-      case "Outside target role":
-        return `${name} isn’t in a leadership or sales role, so I skipped them.`;
-      default:
-        return `I left ${name} out of the queue.`;
-    }
   }
   async function ask() {
     if (asking || !question.trim() || !connected || sales) return;
@@ -588,6 +575,11 @@
     Show LinkedIn profile
   </button>
 {/snippet}
+{#snippet whyButton(label = "Why these people?")}
+  <button class="why" aria-haspopup="dialog" onclick={() => (why = true)}>
+    {label}
+  </button>
+{/snippet}
 {#snippet identity(c: ContactRow)}
   <span>
     <b>{c.profile.name}</b> · {c.profile.role} at {c.profile.company}{sales
@@ -626,6 +618,7 @@
 {#snippet conversation(c: ContactRow)}
   <div class="r person">
     {@render identity(c)}
+    {@render whyButton()}
   </div>
   {#each c.history as m}<div class="quoted">
       <b>{m.incoming ? c.profile.name : c.profile.employee}</b>
@@ -733,6 +726,7 @@
 {#if profile}
   <LinkedIn {profile} close={() => (profileId = "")} />
 {/if}
+{#if why}<Why {contacts} close={() => (why = false)} />{/if}
 <div id="v">
   <div class="r top">
     <small>Demo · No real sends</small>
@@ -969,13 +963,17 @@
                         ? `On it. I checked ${contacts.length} connections and ruled out ${skipped.length}. I’m drafting a note to ${current.profile.name}.`
                         : `${current.profile.name} is next in line. I’ll show you the draft before it goes out.`}
                   </p>
-                  {@render profileButton(current)}
+                  <div class="r">
+                    {@render profileButton(current)}
+                    {@render whyButton()}
+                  </div>
                   {@render controls(current)}
                 {:else if current && !current.blocked && (current.due || current.awaitingPreview)}<div
                     class="r decision account"
                   >
                     <Check />{contacts.length} checked · {active.length} queued ·
                     {skipped.length} ruled out
+                    {@render whyButton()}
                   </div>
                   <p>
                     {data?.paused
@@ -987,7 +985,6 @@
                   <div class="r person">
                     {@render identity(current)}
                   </div>
-                  <div class="dim">{current.reason}</div>
                   {#if editing && draftKey === key}
                     <textarea
                       class="draft-edit"
@@ -1016,6 +1013,7 @@
                       </small>
                     </div>
                   {:else}<div class="quoted">{current.opener}</div>{/if}
+                  <div class="dim reason">{current.reason}</div>
                   {#if current.source !== "model"}<div class="dim">
                       Template · AI unavailable
                     </div>{/if}
@@ -1023,9 +1021,7 @@
                 {:else if current}{@render conversation(current)}{:else}<p>
                     No intros are scheduled.
                   </p>
-                  <button class="outline" onclick={() => show("job")}>
-                    See why
-                  </button>{/if}{/if}
+                  {@render whyButton("See why")}{/if}{/if}
             </div>
           </div>
           {#if page === "dm" && connected}{@render discussion()}{/if}
@@ -1189,9 +1185,10 @@
                     On it: checking your LinkedIn connections for warm intros.
                   </div>
                   <div class="bubble">
-                    I checked {contacts.length} connections. {#if skipped.length}{exclusion(
-                        skipped[0],
-                      )}{/if}
+                    I checked {contacts.length} connections. {#if skipped.length}{skipped[0].why
+                        .excluded}, so I left {skipped[0].profile.name.split(
+                        " ",
+                      )[0]} out.{/if}
                     {#if data?.paused}I’ve paused new intros.{:else if current?.choices.length}
                       {current.profile.name} replied. I’ve drafted three options for
                       you.{:else if current?.booked}
@@ -1305,8 +1302,8 @@
     font: inherit;
     cursor: pointer;
   }
-  #v .sl .person {
-    justify-content: space-between;
+  #v .sl .person > span {
+    margin-right: auto;
   }
   #v .simulator input {
     background: #16151a;
@@ -1320,6 +1317,19 @@
   }
   #v .quoted {
     white-space: pre-wrap;
+  }
+  #v .account {
+    flex-wrap: wrap;
+  }
+  #v .reason {
+    text-wrap: pretty;
+  }
+  #v .sl .why {
+    color: #1264a3;
+    padding-inline: 0;
+  }
+  #v .sl .r .why {
+    margin-left: 6px;
   }
   #v .frame {
     min-height: calc(100dvh - 50px);

@@ -76,10 +76,9 @@ function card(c: Contact) {
     ];
   if (!c.revision)
     return [
-      section(
-        `${p.name} at ${p.company} caught my eye. ${p.workedTogether ? "You used to work together. " : ""}${p.signal ?? c.reason}\n\nHere’s what I’d say:`,
-      ),
+      section(`${p.name} at ${p.company} caught my eye. Here’s what I’d say:`),
       section(c.opener),
+      section(`Why ${p.name.split(" ")[0]}: ${c.reason}`),
       section(
         c.due
           ? "This is the scheduled draft. You can still change it or skip it."
@@ -91,6 +90,7 @@ function card(c: Contact) {
         button("Profile", "profile", c),
         privacy,
         button("Pause intros", "pause"),
+        button("Why these people?", "why"),
       ),
     ];
   if (c.rejected)
@@ -117,6 +117,39 @@ function card(c: Contact) {
   return [
     section(`${p.name} · Sent on demo LinkedIn\n${c.history.at(-1)!.body}`),
     actions(privacy),
+  ];
+}
+
+// Slack caps a modal at 100 blocks and a section at 3,000 characters.
+function whyBlocks(contacts: Contact[]) {
+  const ruledOut = contacts.filter((c) => c.blocked && !c.revision);
+  const picked = contacts
+    .filter((c) => !ruledOut.includes(c))
+    .sort((a, b) => b.why.score - a.why.score);
+  const more = (n: number) => (n > 0 ? [section(`And ${n} more.`)] : []);
+  return [
+    ...picked
+      .slice(0, 20)
+      .map((c) =>
+        section(
+          [
+            `${c.profile.name} · ${c.profile.company} · ${c.why.score}/100`,
+            ...c.why.factors.map(
+              (f) => `${f.label} ${f.points}/${f.max}: ${f.detail}`,
+            ),
+          ]
+            .join("\n")
+            .slice(0, 3000),
+        ),
+      ),
+    ...more(picked.length - 20),
+    ...(ruledOut.length ? [section("Ruled out")] : []),
+    ...ruledOut
+      .slice(0, 50)
+      .map((c) =>
+        section(`${c.profile.name}: ${c.why.excluded}.`.slice(0, 3000)),
+      ),
+    ...more(ruledOut.length - 50),
   ];
 }
 
@@ -496,6 +529,16 @@ export function bridge(
         return post(user, card(target), thread);
       }
     }
+    if (op === "why")
+      return slack.views.open({
+        trigger_id: trigger,
+        view: {
+          type: "modal",
+          title: plain("Why these people?"),
+          close: plain("Close"),
+          blocks: whyBlocks(state.contacts),
+        },
+      });
     if (op === "profile" && c) {
       const p = c.profile;
       remember(user, thread, p.name);

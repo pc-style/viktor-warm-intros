@@ -11,6 +11,11 @@ export const person = v.object({
   shared: v.optional(v.string()),
   signal: v.optional(v.string()),
   lastContactDays: v.optional(v.number()),
+  overlapMonths: v.optional(v.number()),
+  signalKind: v.optional(
+    v.union(v.literal("post"), v.literal("job"), v.literal("hiring")),
+  ),
+  signalDays: v.optional(v.number()),
   details: v.optional(
     v.object({
       city: v.string(),
@@ -40,6 +45,8 @@ export const person = v.object({
       example: v.optional(v.string()),
       overview: v.optional(v.string()),
       exclude: v.optional(v.string()),
+      industry: v.optional(v.string()),
+      headcount: v.optional(v.number()),
     }),
   ),
 });

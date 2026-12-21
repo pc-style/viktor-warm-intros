@@ -14,7 +14,6 @@
     Star,
     Bell,
     Contact,
-    Menu,
     X,
     FileText,
     SquarePen,
@@ -66,7 +65,8 @@
     dmsOpen = $state(true),
     search = $state<HTMLInputElement>(),
     composer = $state<HTMLTextAreaElement>(),
-    log = $state<HTMLDivElement>();
+    log = $state<HTMLDivElement>(),
+    sidebar = $state<HTMLElement>();
   export function closePanel() {
     panel = "";
     files = false;
@@ -114,6 +114,11 @@
       await tick();
       search?.focus();
     }
+  }
+  // Phones have no sidebar, so Home lists the conversations there.
+  function home() {
+    if (sidebar?.offsetParent) show("general");
+    else open("Home");
   }
   function write(text: string) {
     store.drafts[draftKey] = text;
@@ -190,12 +195,12 @@
     <button onclick={() => open("Search")}><Search />Search Viktor</button>
   </span>
 </div>
-<div class="workspace">
+<div class={["workspace", { browsing: panel }]}>
   <div class="dock">
     <img src="/bot.webp" alt="Viktor" />
     {#each nav as n}<button
         class={{ lit: n.label === (panel || "Home") }}
-        onclick={() => (n.label === "Home" ? show("general") : open(n.label))}
+        onclick={() => (n.label === "Home" ? home() : open(n.label))}
       >
         <n.icon />{n.label}
       </button>{/each}
@@ -207,7 +212,7 @@
       {@render avatar(employee, true)}
     </button>
   </div>
-  <aside>
+  <aside bind:this={sidebar}>
     <div class="r team">
       Viktor<button
         class="end"
@@ -247,13 +252,6 @@
   </aside>
   <main>
     <header class="r">
-      <button
-        class="mobile"
-        aria-label="Browse workspace"
-        onclick={() => open("Directories")}
-      >
-        <Menu />
-      </button>
       {#if panel}<strong>{panel}</strong><button
           class="end"
           aria-label="Close panel"
@@ -262,6 +260,13 @@
           <X />
         </button>
       {:else}<button
+          class="mobile"
+          aria-label="All conversations"
+          onclick={home}
+        >
+          <ArrowLeft />
+        </button>
+        <button
           aria-label="Star conversation"
           aria-pressed={starred}
           onclick={() => {
@@ -318,13 +323,11 @@
                 {title(r)} · {m.text}
               </button>{/each}{/each}
         {:else}
-          {#if panel === "Directories"}{#each channels as ch}{@render entry(
-                ch,
-              )}{/each}
+          {#if panel !== "DMs"}{#each channels as ch}{@render entry(ch)}{/each}
             <hr />{/if}
           {#each directory as p}{@render entry(p)}{/each}{@render entry("dm")}
-          {#if panel === "Directories"}<hr />
-            {#each ["Files", "Activity", "Drafts & sent"] as name}<button
+          {#if panel !== "DMs"}<hr />
+            {#each panel === "Home" ? ["Drafts & sent"] : ["Files", "Activity", "Drafts & sent"] as name}<button
                 onclick={() => open(name)}
               >
                 {name}
@@ -430,8 +433,8 @@
 
 <style>
   :global(#v) .workspace {
-    height: calc(100dvh - 96px);
-    min-height: 540px;
+    flex: 1;
+    min-height: 0;
   }
   :global(#v) .workspace aside,
   .log,
@@ -592,13 +595,84 @@
   :global(#v) .mobile {
     display: none;
   }
-  @media (max-width: 810px) {
+  @media (max-width: 700px) {
     :global(#v) .mobile {
       display: flex;
     }
     :global(#v) .workspace {
-      height: calc(100dvh - 135px);
-      min-height: 475px;
+      flex-direction: column;
+    }
+    :global(#v) .workspace main {
+      order: -1;
+    }
+    /* Like Slack on a phone: tabs under the lists, conversations full screen. */
+    :global(#v) .dock {
+      display: none;
+    }
+    :global(#v) .browsing .dock {
+      display: flex;
+      flex-direction: row;
+      gap: 0;
+      width: 100%;
+      padding: 4px 6px 6px;
+      background: white;
+      border-top: 1px solid #ddd;
+      color: #616061;
+      --focus: #1264a3;
+    }
+    :global(#v) .dock > img {
+      display: none;
+    }
+    :global(#v) .dock button,
+    :global(#v) .dock .profile {
+      flex: 1;
+      margin: 0;
+    }
+    :global(#v) .dock button:hover {
+      background: none;
+      color: inherit;
+    }
+    :global(#v) .dock .lit,
+    :global(#v) .dock .lit:hover {
+      color: #611f69;
+    }
+    :global(#v) .dock .lit :global(svg) {
+      background: #f1ebf2;
+    }
+    :global(#v) .dock :global(svg) {
+      width: 40px;
+      height: 30px;
+      padding: 5px;
+    }
+    :global(#v) .dock .profile::after {
+      display: none;
+    }
+    .notes,
+    .browse {
+      padding: 8px 12px;
+    }
+    /* One line until there is more to say, so the conversation keeps the space. */
+    :global(#v) .write {
+      display: flex;
+      align-items: flex-end;
+    }
+    :global(#v .sl) .write textarea {
+      field-sizing: content;
+      max-height: 113px;
+    }
+    @supports not (field-sizing: content) {
+      :global(#v .sl) .write textarea {
+        height: 44px;
+      }
+    }
+    :global(#v) .write .tools {
+      padding: 0;
+    }
+    :global(#v) .switcher {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      padding: 0 4px;
+      white-space: nowrap;
     }
   }
 </style>

@@ -1322,7 +1322,8 @@
     white-space: pre-wrap;
   }
   #v .frame {
-    min-height: calc(100dvh - 50px);
+    flex: 1;
+    min-height: 0;
   }
   #v .post {
     overflow-wrap: anywhere;
@@ -1454,8 +1455,9 @@
     margin: 0;
     border-radius: 0;
     border: 0;
-    height: calc(100dvh - 50px);
     overflow: auto;
+    /* Contains hidden screen-reader text, which would stretch the page. */
+    position: relative;
   }
   #v .frame:not(.sl) .center:has(.joblog) {
     min-height: 0;
@@ -1479,5 +1481,34 @@
   }
   #v .ask-viktor img {
     border-radius: 50%;
+  }
+  @media (max-width: 900px), (pointer: coarse) {
+    #v .ask textarea {
+      min-height: 44px;
+      margin: 0;
+      padding: 10px 6px;
+    }
+  }
+  @media (max-width: 700px) {
+    /* One line in Slack, so the conversation keeps the space. */
+    #v .write.ask {
+      display: flex;
+      align-items: flex-end;
+      padding: 0 0 0 6px;
+    }
+    #v .write.ask textarea {
+      field-sizing: content;
+      max-height: 113px;
+    }
+    #v .write.ask .hint {
+      display: none;
+    }
+    #v .composer {
+      padding: 4px 8px;
+    }
+    #v .center:has(.joblog) {
+      gap: 6px;
+      padding-block: 0 8px;
+    }
   }
 </style>

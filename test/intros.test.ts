@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import schema from "../convex/schema";
 import { api, internal } from "../convex/_generated/api";
 import { replies, calendar, select } from "../convex/targeting";
+import { locate } from "../src/lib/Guide.svelte";
 test("suppression beats a stronger duplicate within one import", () => {
   const profile = {
     id: "duplicate",
@@ -122,6 +123,61 @@ test("the stronger connection wins, one provider receipt survives concurrent cla
     false,
     true,
   ]);
+});
+test("the guide follows an intro from preview to the sales inbox", async () => {
+  const { view, cmd, advance } = await setup();
+  let seen = "";
+  const stop = async (page = "dm", person = "maya") =>
+    locate({
+      connected: true,
+      page,
+      paused: false,
+      contact: (await view(page === "sales")).find(
+        (c) => c.profile.id === person,
+      ),
+      seen,
+    });
+  expect(await stop()).toBe("preview");
+  seen = (await view())[0]._id;
+  expect(await stop()).toBe("veto");
+  await cmd("jump");
+  await advance(10);
+  expect(await stop()).toBe("wait");
+  expect(await stop("sales")).toBe("early");
+  await cmd("advance", { revision: 1 });
+  await advance(10);
+  expect(await stop()).toBe("approve");
+  const maya = (await view()).find((c) => c.profile.id === "maya")!;
+  await cmd("approve", { revision: 2, text: maya.choices[0] });
+  await advance(10);
+  expect(await stop()).toBe("book");
+  await cmd("book");
+  expect(await stop()).toBe("handoff");
+  expect(await stop("sales")).toBe("inbox");
+  await cmd("skip", { person: "jo" });
+  expect(await stop("dm", "jo")).toBe("over");
+  // Every page of Viktor's own app has its own line, not "open the DM".
+  for (const page of ["chat", "job", "settings", "activity"])
+    expect(await stop(page)).toBe(page);
+});
+test("the guide doesn't promise a reply from Ben", async () => {
+  const { view, cmd, advance } = await setup();
+  const alex = { employee: "Alex" as const, person: "ben" };
+  await cmd("connect", alex);
+  const stop = async () =>
+    locate({
+      connected: true,
+      page: "dm",
+      paused: false,
+      contact: (await view(false, "Alex")).find((c) => c.profile.id === "ben"),
+      seen: "",
+    });
+  await cmd("jump", alex);
+  await advance(10);
+  expect(await stop()).toBe("quiet");
+  // Demo controls can still make him answer.
+  await cmd("inbound", { ...alex, text: "Can we book a demo?", event: "1" });
+  expect(await stop()).toBe("approve");
 });
 test("Slack previews the first ready intro without waiting for the rest or resetting its deadline", async () => {
   vi.stubEnv("INTRO_MODEL_URL", "http://model.test");

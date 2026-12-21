@@ -10,7 +10,7 @@ Use Node 22.13+ and run `npm ci`, then `npm run backend` and `npm run dev` in se
 
 Connect as Nina from the [#general post](LAUNCH.md). Open Maya’s profile. With AI enabled, ask **Viktor Job** “Why Maya over Jo?” then “Shorter, mention Brightside and keep the offer.” Review and save the rewrite in the DM. Asking alone doesn’t change a scheduled message.
 
-Use **Jump to send**, **Jump to reply**, approve a reply with Sam’s calendar, then **Jump to booking**. Check the Sales inbox. Without shortcuts, Maya replies after 22 seconds and books 38 seconds after the link. Demo controls let you switch employees, simulate objections or start over.
+Use **Jump to send**, **Jump to reply**, approve a reply with Sam’s calendar, then **Jump to booking**. Check the Sales inbox. Without shortcuts, Maya replies after 22 seconds and books 38 seconds after the link. A skippable tour walks through the same path. Switch employees or reset from the top bar, and use Demo controls to simulate objections.
 
 ## Who owns each step
 

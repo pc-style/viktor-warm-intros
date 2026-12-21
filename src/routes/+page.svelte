@@ -15,7 +15,6 @@
     History,
     Ellipsis,
     Star,
-    RotateCcw,
     Briefcase,
     Inbox,
     LayoutGrid,
@@ -31,12 +30,12 @@
   import { voices } from "../../convex/voice";
   import { validCalendar } from "../../convex/conversation";
   import LinkedIn from "../lib/LinkedIn.svelte";
+  import Guide from "../lib/Guide.svelte";
   const sandbox = import.meta.env.VITE_SANDBOX === "true";
   async function request(path: string, init?: RequestInit) {
     if (sandbox) return (await import("../lib/sandbox")).request(path, init);
     return fetch(path, init);
   }
-  let guide = $state(true);
   let employee = $state<Employee>("Nina");
   let workspace = $state<ReturnType<typeof Slack>>();
   let trail = $state(["general"]),
@@ -597,7 +596,7 @@
   {@render profileButton(c)}
 {/snippet}
 {#snippet controls(c: ContactRow)}
-  <div class="r actions">
+  <div class="r actions" data-tour="veto">
     {#if !c.revision && !c.pending && !c.blocked}
       {#if c.due && !editing && !data?.paused}<button
           class="primary"
@@ -627,7 +626,7 @@
   <div class="r person">
     {@render identity(c)}
   </div>
-  {#each c.history as m}<div class="quoted">
+  {#each c.history as m}<div class="quoted" data-tour="thread">
       <b>{m.incoming ? c.profile.name : c.profile.employee}</b>
       <div>{m.body}</div>
     </div>{/each}
@@ -645,7 +644,7 @@
         </button>{/if}
     </div>
   {:else if c.choices.length}
-    <div class="approval">
+    <div class="approval" data-tour="approve">
       <div class="dim">
         <History />
         {c.ranked
@@ -736,12 +735,16 @@
 <div id="v">
   <div class="r top">
     <small>Demo · No real sends</small>
-    <button class={{on: guide}} aria-pressed={guide} onclick={() => guide = !guide}>Guide</button>
-    <button class={{ on: page === "general" }} onclick={() => show("general")}>
+    <button
+      class={{ on: page === "general" }}
+      data-tour="general"
+      onclick={() => show("general")}
+    >
       #general
     </button>
     {#if connected}<button
         class={{ on: page === "dm" }}
+        data-tour="dm"
         onclick={() => show("dm")}
       >
         Viktor DM
@@ -750,20 +753,35 @@
         onclick={() => show("chat", current?.profile.id)}
       >
         Viktor Job
-      </button>{/if}<button class={{ on: sales }} onclick={() => show("sales")}>
+      </button>{/if}<button
+      class={{ on: sales }}
+      data-tour="sales"
+      onclick={() => show("sales")}
+    >
       Sales inbox
     </button>
-    <button
-      class="end"
-      aria-expanded={controlsOpen}
-      onclick={() => {
-        controlsOpen = !controlsOpen;
-        sim = false;
-      }}
-    >
-      <SlidersHorizontal />Demo controls
-    </button>
+    <Guide
+      {employee}
+      page={config ? "settings" : page}
+      {connected}
+      paused={!!data?.paused}
+      {busy}
+      hold={editing}
+      contact={current}
+      {run}
+      {show}
+      {switchEmployee}
+    />
     {#if connected && !editing && page === "dm" && current && !current.blocked && !current.pending}
+      <button
+        aria-expanded={controlsOpen}
+        onclick={() => {
+          controlsOpen = !controlsOpen;
+          sim = false;
+        }}
+      >
+        <SlidersHorizontal />Demo controls
+      </button>
       {#if current.due && current === next && !data?.paused}<button
           class="on"
           onclick={() => run("jump", next)}
@@ -783,65 +801,35 @@
           Jump to booking <ArrowRight />
         </button>{/if}{/if}
   </div>
-  {#if guide}
-    <div class="r guide">
-      <img src="/bot.webp" width="24" height="24" alt="Viktor" />
-      <div aria-live="polite">
-        {#if sales}
-          {current?.booked ? "Sam has the call and the full thread. Try another employee in Demo controls." : "Sales sees shared conversations here. The employee approves replies in Viktor DM."}
-        {:else if !connected}
-          You’re {team[employee]}. Choose <b>Connect & start intros</b> in #general to try a simulated LinkedIn account.
-        {:else if page !== "dm"}
-          Open <b>Viktor DM</b> to pick up your referrals.
-        {:else if data?.paused}Resume intros when you’re ready. You’ll get a fresh 15 minutes.
-        {:else if current?.booked}Booked. Open <b>Sales inbox</b> to see what Sam gets.
-        {:else if current?.linkSent}Use <b>Jump to booking</b> to see the handoff to Sam.
-        {:else if current?.choices.length}Pick or edit a reply. Only you can send it.
-        {:else if current?.revision === 1}Use <b>Jump to reply</b> or try your own response in Demo controls.
-        {:else if current?.due}Check the profile or edit the intro. <b>Jump to send</b> skips the 15-minute wait.
-        {:else if current?.blocked || !current}Try another employee or reset in Demo controls.
-        {:else}Follow the conversation below. You can switch employees in Demo controls.{/if}
-      </div>
-      <a href="https://github.com/pc-style/viktor-warm-intros/blob/main/demo/Warm-Intros.mp4" target="_blank" rel="noreferrer">AI walkthrough ↗</a>
-      <button aria-label="Close guide" onclick={() => guide = false}>×</button>
-    </div>
-  {/if}
-  {#if controlsOpen}<div class="r simulator">
-      <select
-        aria-label="View as employee"
-        disabled={busy}
-        value={employee}
-        onchange={(event) =>
-          switchEmployee(event.currentTarget.value as Employee)}
-      >
-        {#each employees as e}<option value={e}>{team[e]}</option>{/each}
-      </select>
-      {#if connected && !editing && page === "dm" && current && !current.blocked && !current.pending}
-        {#if current.due && current === next && !data?.paused}<button
-            onclick={() => (sim = !sim)}
+  {#if controlsOpen && connected && !editing && page === "dm" && current && !current.blocked && !current.pending}<div
+      class="r simulator"
+    >
+      {#if current.due && current === next && !data?.paused}<button
+          onclick={() => (sim = !sim)}
+        >
+          Scenarios
+        </button>
+      {:else if current.booked && !current.won}<button
+          onclick={() => run("convert")}
+        >
+          Simulate customer
+        </button>
+      {:else if current.revision && !current.booked}<button
+          class="on"
+          onclick={() => (sim = !sim)}
+        >
+          Simulate reply
+        </button>{#if current.ending && !current.reminder}<button
+            onclick={() => run("remind")}
           >
-            Scenarios
-          </button>
-        {:else if current.booked && !current.won}<button
-            onclick={() => run("convert")}
+            Preview 4h reminder
+          </button>{/if}{#if current.linkSent}<button
+            onclick={() => run("book")}
           >
-            Simulate customer
-          </button>
-        {:else if current.revision && !current.booked}<button
-            class="on"
-            onclick={() => (sim = !sim)}
-          >
-            Simulate reply
-          </button>{#if current.ending && !current.reminder}<button
-              onclick={() => run("remind")}
-            >
-              Preview 4h reminder
-            </button>{/if}{#if current.linkSent}<button
-              onclick={() => run("book")}
-            >
-              Simulate booking
-            </button>{/if}{/if}{/if}
-      <button onclick={() => run("reset")}><RotateCcw />Reset</button>
+            Simulate booking
+          </button>{/if}{:else}<small class="dim">
+          Nothing to simulate right now.
+        </small>{/if}
     </div>{/if}
   {#if problem}<div class="notice" role="alert">{problem}</div>{/if}
   {#if sim && current && !editing}<div class="r simulator">
@@ -927,6 +915,7 @@
                 <div class="r actions">
                   <button
                     class="primary"
+                    data-tour="connect"
                     disabled={busy}
                     onclick={() => (connected ? show("dm") : run("connect"))}
                   >
@@ -955,6 +944,7 @@
                   </p>
                   <button
                     class="primary"
+                    data-tour="connect"
                     disabled={busy}
                     onclick={() => run("connect")}
                   >
@@ -984,7 +974,7 @@
                         ? `I’ll send this ${format(current.due)} unless you skip or pause.`
                         : "You’ll have at least 15 minutes to make changes."}
                   </p>
-                  <div class="r person">
+                  <div class="r person" data-tour="preview">
                     {@render identity(current)}
                   </div>
                   <div class="dim">{current.reason}</div>
@@ -1015,7 +1005,9 @@
                             : "The original stays scheduled until you save. Saving restarts the 15 minutes."}
                       </small>
                     </div>
-                  {:else}<div class="quoted">{current.opener}</div>{/if}
+                  {:else}<div class="quoted" data-tour="preview">
+                      {current.opener}
+                    </div>{/if}
                   {#if current.source !== "model"}<div class="dim">
                       Template · AI unavailable
                     </div>{/if}
@@ -1143,13 +1135,14 @@
                   {c.profile.name}
                 </button>{/each}
             </div>
-            {#if current}<div class="r person">
+            {#if current}<div class="r person" data-tour="inbox">
                 {@render identity(current)}<small class="end subtle">
                   {current.reminder ? "Overdue · 4h" : current.status}
                 </small>
               </div>
               {#each current.history as m}<div
                   class={m.incoming ? "bubble" : "mine"}
+                  data-tour="inbox"
                 >
                   {m.body}
                 </div>{/each}{#if current.choices.length}<div class="answers">
@@ -1294,16 +1287,6 @@
   }
   #v .person {
     flex-wrap: wrap;
-  }
-  #v .simulator select {
-    color-scheme: dark;
-    color: white;
-    background: #29292e;
-    border: 1px solid #44444a;
-    padding: 6px;
-    border-radius: 6px;
-    font: inherit;
-    cursor: pointer;
   }
   #v .sl .person {
     justify-content: space-between;

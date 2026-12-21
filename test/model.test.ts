@@ -159,6 +159,38 @@ test.each([
   expect(send).toHaveBeenCalledTimes(1);
 });
 
+test.each([
+  [17000, 2, null],
+  [19000, 1, "http_529"],
+])(
+  "after a failure at %i ms makes %i calls within the deadline",
+  async (delay, calls, error) => {
+    send
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) =>
+            setTimeout(resolve, delay, failure(529, { "retry-after": "2" })),
+          ),
+      )
+      .mockResolvedValueOnce(reply(JSON.stringify(good)));
+    const started = Date.now();
+    const result = ask();
+    await vi.runAllTimersAsync();
+    expect((await result).error).toBe(error);
+    expect(send).toHaveBeenCalledTimes(calls);
+    expect(Date.now() - started).toBeLessThan(20000);
+  },
+);
+
+test("calls a malformed response body invalid output, not a network error", async () => {
+  send.mockResolvedValue(new Response("<html>bad gateway</html>"));
+  expect(await ask()).toEqual({
+    data: null,
+    usage: unspent,
+    error: "invalid_output",
+  });
+});
+
 test("stops a hanging request at the deadline", async () => {
   const deadline = new AbortController();
   const timeout = vi

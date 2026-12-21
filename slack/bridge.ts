@@ -348,16 +348,18 @@ export function bridge(
         return post(user, card(c), thread);
       else {
         const recent: string[] = JSON.parse(String(context?.recent ?? "[]"));
-        // Convex holds the model key, so the worker never needs one.
-        const result = await convex
-          .action(api.drafting.ask, {
+        // Convex holds the model key, so the worker never needs one. Its HTTP
+        // client has no timeout, so stop waiting here.
+        const result = await Promise.race([
+          convex.action(api.drafting.ask, {
             token,
             employee,
             focus: focus?.profile.id ?? "",
             recent,
             message: text.slice(0, 1200),
-          })
-          .catch(() => null);
+          }),
+          new Promise<null>((resolve) => setTimeout(resolve, 25000, null)),
+        ]).catch(() => null);
         const latest = await view(employee);
         if (!latest?.connected) return;
         const target =

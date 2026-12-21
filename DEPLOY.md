@@ -2,7 +2,7 @@
 
 The browser only talks to Vercel. The `/demo` server route calls Convex, and only Convex calls Anthropic.
 
-The build picks the mode. With `PUBLIC_CONVEX_URL` set, the site uses that Convex deployment. Without it, the workflow runs offline in each visitor’s browser with template drafts and no AI. A malformed URL fails the build, so Vercel keeps serving the previous deployment.
+The build picks the mode. With `PUBLIC_CONVEX_URL` set, the site uses that Convex deployment. Without it, the workflow runs offline in each visitor’s browser with template drafts and no AI. A hosted site also switches a tab to offline mode when Convex is down as the page first loads. A malformed URL fails the build, so Vercel keeps serving the previous deployment.
 
 ## Where each variable goes
 
@@ -13,6 +13,7 @@ The build picks the mode. With `PUBLIC_CONVEX_URL` set, the site uses that Conve
 | `ANTHROPIC_API_KEY` | Convex                  | Turns on generated text. **Never add it to Vercel.**                                              |
 | `MODEL_ENABLED`     | Convex                  | Set to `false` to stop every model call.                                                          |
 | `OUTREACH_ENABLED`  | Convex                  | Set to `false` to stop every send.                                                                |
+| `ADMIN_PASSWORD`    | Convex                  | Opens `/admin`. Use at least 16 characters, or the page stays closed. **Never add it to Vercel.** |
 | Usage limits        | Convex                  | List them with `git grep 'process\.env' convex`.                                                  |
 
 Leave `INTRO_PROVIDER` unset so LinkedIn stays simulated. The Convex URL isn’t a secret, and anyone who learns it can call the public functions directly. Enforce spending limits in Convex, not only in Vercel.
@@ -33,6 +34,7 @@ CONVEX_DEPLOY_KEY=prod:basic-caribou-365|…
 
 ```sh
 ANTHROPIC_API_KEY=…
+ADMIN_PASSWORD=…
 MODEL_ENABLED=true
 ```
 
@@ -50,7 +52,7 @@ Neither command prints a value. Don’t `source .env.deploy.local`: deploy keys 
 node --env-file=.env.deploy.local node_modules/convex/bin/main.js env list --names-only
 ```
 
-Delete `.env.convex.local` afterwards. To rotate the Anthropic key, recreate the file and run `env set` again. No redeploy is needed.
+Save the admin password somewhere safe, then delete `.env.convex.local`. To rotate the Anthropic key, recreate the file and run `env set` again. No redeploy is needed.
 
 ## Deploy Vercel
 
@@ -66,7 +68,7 @@ Don’t use `vercel redeploy` for the first hosted release. It rebuilds the sour
 
 ## Watch the daily call limit
 
-Convex warns at 15,000 function calls a day and **shuts the deployment off at 30,000** until midnight UTC. While it is off, the page shows “Couldn’t refresh. Retrying…” and doesn’t switch to offline mode by itself.
+Convex warns at 15,000 function calls a day and **shuts the deployment off at 30,000** until midnight UTC. While it is off, new visitors get offline mode, and reloading the page tries Convex again. A tab that already connected shows “Couldn’t refresh. Retrying…” until Convex returns, so its referrals aren’t lost.
 
 Each visible tab polls every 1.2 seconds, which is about 3,000 calls an hour, even before the visitor connects. Ten hours of open tabs in one day reach the shutoff. To recover the same day, raise the limit in the Convex dashboard or go back to offline.
 

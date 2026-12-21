@@ -104,7 +104,9 @@ export const view = query({
               ? "Drafting replies…"
               : "Writing intro…"
             : pending
-              ? "Checking delivery"
+              ? pending === "dispatching"
+                ? "Sending…"
+                : "Checking delivery"
               : r.won
                 ? "Customer"
                 : r.booked

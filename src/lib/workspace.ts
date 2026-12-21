@@ -22,7 +22,7 @@ export const documents = [
   {
     room: "#sales",
     name: "Referral handoff notes",
-    body: "Check the shared inbox before contacting a prospect. The teammate who knows them owns the conversation. When they ask to see Viktor, the teammate can share Sam’s booking link. Once booked, Sam takes the call. Don’t put private notes in this channel.",
+    body: "Check the Sales inbox before contacting a prospect. The teammate who knows them owns the conversation. When they ask to see Viktor, the teammate can share Sam’s booking link. Once booked, Sam takes the call. Don’t put private notes in this channel.",
   },
   {
     room: "#product",

@@ -300,7 +300,7 @@
               {a.name} · {a.status}
             </button>{/each}
           <button onclick={() => show("general")}>
-            Sam Lee posted in #general · Warm introductions
+            Sam Lee posted in #general · Warm intros
           </button>
         {:else if panel === "Drafts & sent"}
           {#each rooms.filter((r) => store.drafts[employee + "-" + roomKey(r, employee)]) as r}<button
@@ -343,7 +343,7 @@
             Files
           </button>{/if}
         {#if page === "#sales"}<button onclick={() => show("sales")}>
-            Shared inbox
+            Sales inbox
           </button>{/if}
         {#if page === "dm" && connected}<button onclick={() => show("job")}>
             My referrals
@@ -392,7 +392,7 @@
                 </button>{/each}
             </div>{/if}
           {#if connected && paused}<div class="notes">
-              New introductions paused
+              New intros are paused.
             </div>{/if}
           {#if connected}{@render composerSlot()}{/if}
         {:else}

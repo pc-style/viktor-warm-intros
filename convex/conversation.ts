@@ -360,6 +360,7 @@ export function command(
 const exclusions: Record<string, (c: Contact) => string> = {
   "Existing customer": (c) => `${c.profile.company} is already a customer`,
   Competitor: (c) => `${c.profile.company} competes with us`,
+  Student: () => "they’re still a student",
   "Outside target role": () => "not in a leadership or sales role",
   "Hold · unverified company": () => "I couldn’t verify the company",
   "Already contacted by a teammate": () => "a teammate already reached out",

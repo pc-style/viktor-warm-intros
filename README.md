@@ -37,3 +37,5 @@ Convex writes drafts, ranks replies and answers chat with Claude Haiku 5.5. Set 
 Reset the demo and connect LinkedIn to generate fresh drafts. If Claude is unavailable or returns an invalid draft, Viktor labels the fallback template. Existing previews never change underneath you.
 
 The model gets fictional writing samples, a prospect profile and up to five messages from that thread. It drafts questions or ranks approved replies for topics like pricing, privacy and scheduling. Convex controls sending, product claims and calendar eligibility. Intent detection uses English heuristics and can miss nuance. Review the wording before approving.
+
+`/admin` shows today’s calls, estimated spend, fallback rate, latency and recent failures in UTC. Run `npx convex env set ADMIN_PASSWORD "$(openssl rand -hex 24)"` to open it, then sign in with that password and any username. Passwords under 16 characters keep it closed. It stores counts, timings and a hashed session, never message text. It needs a Convex deployment, so it has nothing to show in the browser sandbox.

@@ -5,7 +5,8 @@ import { api, internal } from "./_generated/api";
 import { suggest } from "./assistant";
 import { voice, opening } from "./voice";
 import { calendar, decision, replies } from "./conversation";
-import { generateJSON } from "./model";
+import { generateJSON, type ModelError } from "./model";
+import { recordUsage } from "./usage";
 
 const turn = { ref: v.id("referrals"), revision: v.number() };
 export const ask = action({
@@ -34,7 +35,8 @@ export const ask = action({
     )
       throw Error("Invalid conversation");
     const person = state.contacts.find((c) => c.profile.id === focus);
-    const { data, error } = await suggest(
+    const started = Date.now();
+    const { data, usage, error } = await suggest(
       employee,
       state.contacts,
       state.paused,
@@ -43,6 +45,13 @@ export const ask = action({
       recent,
       message,
     );
+    await recordUsage(ctx, {
+      feature: "chat",
+      session: token,
+      usage,
+      error,
+      latencyMs: Date.now() - started,
+    });
     if (data) return data;
     console.warn(`Viktor chat failed (${error}); using the fallback answer`);
     return {
@@ -77,6 +86,7 @@ export const context = internalQuery({
       }));
     const { employee, name, company, role, about } = r.profile;
     return {
+      session: r.workspace ?? r.session,
       employee,
       shared: r.profile.shared,
       variant: r.variant,
@@ -108,8 +118,10 @@ const system = `You work at Viktor. Use the sender’s cadence, not their exampl
 export const generate = internalAction({
   args: turn,
   handler: async (ctx, args): Promise<void> => {
-    const input = await ctx.runQuery(internal.drafting.context, args);
-    if (!input) return;
+    const found = await ctx.runQuery(internal.drafting.context, args);
+    if (!found) return;
+    // The session is a credential. Keep it out of the prompt built from input.
+    const { session, ...input } = found;
     const last = input.history.at(-1);
     const prior = input.history.at(-2);
     const previous = prior?.from === "prospect" ? prior.text : "";
@@ -137,9 +149,11 @@ export const generate = internalAction({
         ? "Be blunt and friendly. Use fragments, under ten words."
         : "Use complete sentences, thoughtful and precise.";
     let drafts: string[] = [];
-    let failure = "invalid_draft";
+    let failure: ModelError | "invalid_draft" = "invalid_draft";
+    let spent = { inputTokens: 0, outputTokens: 0 };
+    const started = Date.now();
     try {
-      const { data, error } = await generateJSON({
+      const { data, usage, error } = await generateJSON({
         system: `${system} ${style} ${task} Sender samples: ${JSON.stringify(samples)}`,
         input: [
           JSON.stringify(
@@ -168,6 +182,7 @@ export const generate = internalAction({
         }),
         maxTokens: 400,
       });
+      spent = usage;
       if (!data) {
         failure = error;
         throw Error();
@@ -231,6 +246,13 @@ export const generate = internalAction({
     } catch {
       console.warn(`Draft generation failed (${failure}); using template`);
     }
+    await recordUsage(ctx, {
+      feature: last ? "reply" : "intro",
+      session,
+      usage: spent,
+      error: drafts.length ? null : failure,
+      latencyMs: Date.now() - started,
+    });
     await ctx.runMutation(internal.intros.saveDrafts, {
       ...args,
       drafts,

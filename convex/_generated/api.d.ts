@@ -19,6 +19,7 @@ import type * as model from "../model.js";
 import type * as provider from "../provider.js";
 import type * as targeting from "../targeting.js";
 import type * as team from "../team.js";
+import type * as usage from "../usage.js";
 import type * as voice from "../voice.js";
 
 import type {
@@ -39,6 +40,7 @@ declare const fullApi: ApiFromModules<{
   provider: typeof provider;
   targeting: typeof targeting;
   team: typeof team;
+  usage: typeof usage;
   voice: typeof voice;
 }>;
 

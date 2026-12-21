@@ -1,0 +1,31 @@
+{
+  "display_information": {
+    "name": "Warm Intros",
+    "description": "Try Viktor referrals in Slack with fictional LinkedIn profiles and simulated deliveries.",
+    "background_color": "#252136"
+  },
+  "features": {
+    "bot_user": { "display_name": "Warm Intros", "always_online": false },
+    "app_home": {
+      "home_tab_enabled": false,
+      "messages_tab_enabled": true,
+      "messages_tab_read_only_enabled": false
+    },
+    "slash_commands": [
+      {
+        "command": "/warm-intros",
+        "description": "Open your private referral pilot",
+        "should_escape": false
+      }
+    ]
+  },
+  "oauth_config": {
+    "scopes": { "bot": ["commands", "chat:write", "im:history"] }
+  },
+  "settings": {
+    "socket_mode_enabled": true,
+    "interactivity": { "is_enabled": true },
+    "event_subscriptions": { "bot_events": ["message.im"] },
+    "org_deploy_enabled": false
+  }
+}

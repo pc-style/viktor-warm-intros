@@ -1,0 +1,237 @@
+import { voice } from "./voice";
+
+export const calendar = "https://cal.com/viktor/sam";
+export const handoff = (employee: string) =>
+  ` ${voice(employee).invite} ${calendar}`;
+const normalize = (s: string) =>
+  s.toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, " ").trim();
+const optOut =
+  /\b(unsubscribe|opt[ -]?out|leave me alone|(?:remove|take|get|keep) (?:me|us|my (?:email|name|number|address)) (?:off|from|out)|remove (?:me|us)\b|no (?:more|further) (?:messages?|outreach|contact|emails?|follow.ups?)|(?:do not|don't|dont|never|quit|stop) (?:contact|messag|send|writ|reach|follow|email|text|ping|call)(?:\w*)\b|stop (?:this|these|the messages))\b|(?:^|\bplease |[.!?,] )(?:stop|stop it)(?:$|[.,!?;]| (?:please|thanks|now|thank you)\b)/;
+const decline =
+  /\b(no[, ]+thank(?:s| you)(?! needed)|not interested|(?:i|we)(?:'ll| will| am going to|'m going to) pass(?! (?:it|this) (?:on|along|to))|not for (?:me|us)|count me out|already use viktor)\b|^(?:no|nope|pass)[.! ]*$/;
+const schedule =
+  /\b(?:schedule|set up|book|grab|arrange|have|do|want|love|see|join|request|hop on|get|find|jump on|organize) (?:a |an |the |some |quick |short |intro |video |product |another |live |\d+[- ]minute )*(?:call|demo|meeting|chat|walkthrough|time|slot)\b|\b(?:let's (?:talk|chat|meet|book)|when (?:are you|is sam) (?:free|available)|what times? (?:work|are|can)|happy to (?:chat|meet)|walk (?:me|us) through|your availability|got time to|can we (?:talk|meet|chat))\b/;
+const link =
+  /\b(?:re[ -]?)?(?:send|share|drop|give|forward|have|get) (?:me |us )?(?:the |a |your |sam's )?(?:booking |calendar |cal |scheduling )?(?:link|calendar|invite|availability)\b/;
+const resource =
+  /\b(?:case stud(?:y|ies)|article|blog|docs?|documentation|(?:web)?site|recording|report|sample|example|video|deck|brochure|pricing page|whitepaper|guide|product page)\b/;
+const signal =
+  /\b(?:(?:i am |i'm |we're |we are |sounds? |very )?interested|happy to (?:take a look|see|try)|show (?:me|us)|(?:would|'d) love to (?:see|try|chat)|let's try|sounds (?:great|good)|count me in|i'm in|i'd like to try)\b/;
+const hesitation =
+  /\b(?:why switch|not convinced|already (?:use|do|have)|not sure|skeptical|maybe later|not ready|hold off|not now|just curious|only if|not yet|not looking|not a good time)\b/;
+const privacy =
+  /\b(?:privacy|confidential|security|gdpr|pii|names?|data|access|stor(?:e|ed|age)|retention|anonymi[sz]ed|permissions?)\b/;
+const pricing =
+  /\b(?:costs?|price|prices|pricing|charges?|subscription|how much|discount|budget|trial|fees?|free plan|paid plan|is (?:this|it) free)\b/;
+
+// An explicit stop always wins. Only carry context across consecutive incoming messages.
+export function decision(raw: string, sent = false, previous = "") {
+  return classify(
+    raw,
+    sent,
+    !!previous && classify(previous, sent, false).offer,
+  );
+}
+function classify(raw: string, sent: boolean, previousOffer: boolean) {
+  const text = normalize(raw);
+  const stop = optOut.test(text);
+  const clauses = text
+    .split(/\s+(?:but|however|instead)\s+|[.!?]+\s*/)
+    .filter(Boolean);
+  const renewed = clauses.some(
+    (c) =>
+      !decline.test(c) &&
+      schedule.test(c) &&
+      !/(?:don't|not |no |never )/.test(c),
+  );
+  const closed = stop
+    ? "Opted out"
+    : decline.test(text) && !renewed
+      ? "Not interested"
+      : null;
+  const booked =
+    /\b(?:already booked|(?:booked|scheduled) (?:a |the |my )?(?:call|meeting|slot|time|demo)|(?:call|demo|meeting) (?:scheduled|booked)|on (?:your|sam's) calendar already)\b/.test(
+      text,
+    );
+  const negative =
+    /\b(?:no (?:calls?|meetings?|demo|need|thanks)|not (?:ready|now|yet|looking)|without (?:a |the )?(?:call|meeting)|never|don't|dont|do not|can't|cannot|rather not|wouldn't|instead of|avoid|not to|not a good time|not up for|not going to)\b/.test(
+      text.replace(/no thanks needed/g, ""),
+    );
+  const secure = privacy.test(text.replace(/early access/g, ""));
+  const price = pricing.test(text);
+  const resending =
+    /\b(?:re[ -]?send|again|lost|expired|another link)\b/.test(text) &&
+    /\b(?:link|calendar|invite)\b/.test(text);
+  const explicit =
+    schedule.test(text) ||
+    ((link.test(text) || resending) && !resource.test(text));
+  const continuation =
+    previousOffer &&
+    /\b(?:works for (?:me|us)|works well|monday|tuesday|wednesday|thursday|friday|next week|tomorrow|afternoon|morning)\b/.test(
+      text,
+    );
+  const sample = /\b(?:example|sample|mock.up|illustration|preview)\b/.test(
+    text,
+  );
+  const asyncOnly =
+    /\b(?:in chat|in this thread|over email|by email|just here|right here|async|here instead|prefer (?:an? )?(?:email|message|text)|not (?:interested )?in (?:a )?(?:call|demo|meeting)|(?:email|text) (?:me|us) instead)\b/.test(
+      text,
+    );
+  const tentative = hesitation.test(text);
+  const offer: boolean =
+    !closed &&
+    !booked &&
+    !negative &&
+    !asyncOnly &&
+    (!sent || resending) &&
+    (explicit ||
+      /\b(?:can (?:we|you) do|how about|does|would) (?:next )?(?:monday|tuesday|wednesday|thursday|friday|tomorrow) (?:at |around |work)/.test(
+        text,
+      ) ||
+      (!secure &&
+        !tentative &&
+        !resource.test(text) &&
+        !price &&
+        (signal.test(text) || continuation)));
+  const topic = closed
+    ? "closed"
+    : booked
+      ? "booked"
+      : secure &&
+          sample &&
+          /\b(?:fictional|made.up|dummy|fake|synthetic)\b/.test(text)
+        ? "sample"
+        : secure
+          ? "privacy"
+          : price
+            ? "pricing"
+            : sample
+              ? "sample"
+              : /\btemplates?\b/.test(text)
+                ? "template"
+                : offer
+                  ? "meeting"
+                  : tentative || negative
+                    ? "hesitation"
+                    : resource.test(text)
+                      ? "resource"
+                      : "question";
+  return { topic, offer, closed, resending, price, secure };
+}
+
+export function replies(
+  text: string,
+  sent: boolean,
+  employee: string,
+  previous = "",
+  example?: string,
+) {
+  const { topic, offer, resending, price, secure, closed } = decision(
+    text,
+    sent,
+    previous,
+  );
+  if (closed) return [];
+  const style = voice(employee);
+  let lines: string[];
+  switch (topic) {
+    case "booked":
+      lines = [
+        "Thanks for letting me know. I’ll leave the call to Sam.",
+        "Perfect, you’re all set with Sam then.",
+        "Great, anything you want Sam to cover?",
+      ];
+      break;
+    case "pricing":
+      lines = [
+        "I don’t have a confirmed price. I can check with Sam.",
+        "I’d rather get you an accurate quote. How big is the team?",
+        "Let me check what it would cost for your setup.",
+      ];
+      break;
+    case "privacy":
+      lines = [
+        "I’d rather check with our team than guess.",
+        "We can use a made-up example and leave real details out.",
+        "Is there a specific rule I should ask our team about?",
+      ];
+      break;
+    case "sample":
+      lines = example
+        ? [
+            `A made-up example: ${example}`,
+            `Here’s how I’d write it with dummy numbers: ${example}`,
+            `For example, with fictional details: ${example} Is that the format you meant?`,
+          ]
+        : [
+            "Which part would you like an example of?",
+            "Would a made-up example work?",
+            "What would be useful to include?",
+          ];
+      break;
+    case "meeting":
+      lines = resending
+        ? [
+            "Of course, here it is again.",
+            "Yep, sending it again.",
+            "Sure, here you go.",
+          ]
+        : employee === "Nina"
+          ? [
+              "yep!",
+              "of course, happy to set that up.",
+              "sure, pick whatever time works.",
+            ]
+          : employee === "Alex"
+            ? ["Yep.", "Sounds good.", "Sure thing."]
+            : ["Of course.", "Yes, that works.", "Happy to put you in touch."];
+      break;
+    case "hesitation":
+      lines = [
+        "Fair enough. Happy to leave it there.",
+        "No rush at all.",
+        "I’d stick with what works for you.",
+      ];
+      break;
+    case "resource":
+      lines = [
+        "I’ll check what I can share here.",
+        "Which part would be most useful?",
+        "I can check with the team for something relevant.",
+      ];
+      break;
+    case "template":
+      lines = [
+        style.check,
+        "Which section matters most?",
+        "What would you want to test first?",
+      ];
+      break;
+    default:
+      lines = [
+        "What would you want to try first?",
+        "Happy to check that for you.",
+        "Would a made-up example help?",
+      ];
+  }
+  return lines.map((line) => {
+    const body =
+      employee === "Nina" ? line[0].toLowerCase() + line.slice(1) : line;
+    return (
+      body +
+      (secure && price ? " I’ll check pricing too." : "") +
+      (offer ? handoff(employee) : "")
+    );
+  });
+}
+
+export function validCalendar(text: string, allowed: boolean) {
+  const links =
+    text.match(/\b(?:https?:\/\/)?(?:www\.)?cal\.com\b[^\s]*/gi) ?? [];
+  return (
+    !links.length ||
+    (allowed &&
+      links.length === 1 &&
+      links[0].replace(/[.!?,)]*$/, "") === calendar)
+  );
+}

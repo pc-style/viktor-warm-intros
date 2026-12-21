@@ -19,7 +19,7 @@ export const ask = action({
   handler: async (
     ctx,
     { token, employee, focus, recent, message },
-  ): ReturnType<typeof suggest> => {
+  ): Promise<NonNullable<Awaited<ReturnType<typeof suggest>>["data"]>> => {
     const state = await ctx.runQuery(api.intros.view, {
       token,
       employee,
@@ -34,7 +34,7 @@ export const ask = action({
     )
       throw Error("Invalid conversation");
     const person = state.contacts.find((c) => c.profile.id === focus);
-    return suggest(
+    const { data, error } = await suggest(
       employee,
       state.contacts,
       state.paused,
@@ -43,6 +43,13 @@ export const ask = action({
       recent,
       message,
     );
+    if (data) return data;
+    console.warn(`Viktor chat failed (${error}); using the fallback answer`);
+    return {
+      intent: "answer",
+      person: "",
+      text: "I couldn’t reach the writing model. Your queue hasn’t changed. You can still edit or skip a draft here.",
+    };
   },
 });
 export const context = internalQuery({
@@ -130,69 +137,50 @@ export const generate = internalAction({
         ? "Be blunt and friendly. Use fragments, under ten words."
         : "Use complete sentences, thoughtful and precise.";
     let drafts: string[] = [];
+    let failure = "invalid_draft";
     try {
-      const result = await generateJSON(process.env.INTRO_MODEL_URL, {
-        messages: [
-          {
-            role: "system",
-            content: `${system} ${style} ${task} Sender samples: ${JSON.stringify(samples)}`,
-          },
-          {
-            role: "user",
-            content: JSON.stringify(
-              last
-                ? { ...input, options: ranked ? options : undefined }
-                : { prospect: input.prospect, evidence: input.evidence },
-            ),
-          },
-          {
-            role: "user",
-            content: last
-              ? ranked
-                ? "Rank the supplied replies."
-                : `Write ${count} different questions for this incoming message: ${JSON.stringify(last.text)}`
-              : "Ask about the specific task in this profile.",
-          },
+      const { data, error } = await generateJSON({
+        system: `${system} ${style} ${task} Sender samples: ${JSON.stringify(samples)}`,
+        input: [
+          JSON.stringify(
+            last
+              ? { ...input, options: ranked ? options : undefined }
+              : { prospect: input.prospect, evidence: input.evidence },
+          ),
+          last
+            ? ranked
+              ? "Rank the supplied replies."
+              : `Write ${count} different questions for this incoming message: ${JSON.stringify(last.text)}`
+            : "Ask about the specific task in this profile.",
         ],
-        temperature: 0.45,
-        max_tokens: 350,
-        response_format: {
-          type: "json_schema",
-          json_schema: {
-            name: "messages",
-            strict: true,
-            schema: {
-              type: "object",
-              properties: {
-                drafts: {
-                  type: "array",
-                  items: ranked
-                    ? { type: "integer", enum: [0, 1, 2] }
-                    : {
-                        type: "string",
-                        pattern: last
-                          ? "^(which|what|how|where|would) [^.!?0-9]{8,100}\\?$"
-                          : "^(how|what) [^.!?0-9]{8,150}\\?$",
-                      },
-                  minItems: count,
-                  maxItems: count,
-                },
-              },
-              required: ["drafts"],
-              additionalProperties: false,
-            },
-          },
-        },
+        schema: z.object({
+          drafts: z
+            .array(
+              ranked
+                ? z.literal([0, 1, 2])
+                : z
+                    .string()
+                    .describe(
+                      `One question of 15 to ${last ? 100 : 150} characters. Starts with ${last ? "which, what, how, where or would" : "how or what"}. Ends with its only question mark. No digits, periods or exclamation marks.`,
+                    ),
+            )
+            .length(count),
+        }),
+        maxTokens: 400,
       });
+      if (!data) {
+        failure = error;
+        throw Error();
+      }
       if (ranked) {
         const order = z
           .array(z.number().int().min(0).max(2))
           .length(3)
-          .parse(result.drafts);
+          .parse(data.drafts);
         if (new Set(order).size !== 3) throw Error();
         drafts = order.map((i) => options[i]);
       } else {
-        const texts = z.array(message).length(count).parse(result.drafts);
+        const texts = z.array(message).length(count).parse(data.drafts);
         if (new Set(texts.map((t) => t.toLowerCase())).size !== count)
           throw Error();
         drafts = texts.map((t) => {
@@ -241,9 +229,7 @@ export const generate = internalAction({
         });
       }
     } catch {
-      console.warn(
-        "Draft generation failed validation or model unavailable; using template",
-      );
+      console.warn(`Draft generation failed (${failure}); using template`);
     }
     await ctx.runMutation(internal.intros.saveDrafts, {
       ...args,

@@ -63,6 +63,13 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
+// Only the parts of an Anthropic Messages reply that the app reads.
+const claude = (value: unknown) =>
+  Response.json({
+    stop_reason: "end_turn",
+    content: [{ type: "text", text: JSON.stringify(value) }],
+    usage: { input_tokens: 800, output_tokens: 40 },
+  });
 async function setup(prefix = "") {
   vi.useFakeTimers();
   vi.setSystemTime(Date.UTC(2026, 11, 21, 10, 15));
@@ -124,7 +131,7 @@ test("the stronger connection wins, one provider receipt survives concurrent cla
   ]);
 });
 test("Slack previews the first ready intro without waiting for the rest or resetting its deadline", async () => {
-  vi.stubEnv("INTRO_MODEL_URL", "http://model.test");
+  vi.stubEnv("ANTHROPIC_API_KEY", "test-only");
   const { cmd, t, view } = await setup("slack:");
   const [maya, jo] = await view();
   await t.mutation(internal.intros.saveDrafts, {
@@ -269,78 +276,40 @@ test("private thread, duplicate events, stale approval and a confirmed link", as
   expect((await view(true))[0].status).toBe("Booked");
 });
 
-test.each(["gpt-6.3-astra", "gpt-6.2-sol"])(
-  "%s drafts via Responses without sending credentials to the local model",
-  async (model) => {
-    vi.stubEnv("INTRO_OPENAI_KEY", "test-only");
-    vi.stubEnv(
-      "INTRO_OPENAI_MODEL",
-      model === "gpt-6.2-sol" ? undefined : model,
-    );
-    vi.stubEnv("INTRO_MODEL_URL", "http://model.test");
-    const send = vi.fn(async (_url: string, _options: RequestInit) =>
-      Response.json({
-        status: "completed",
-        output: [
-          { type: "reasoning" },
-          {
-            type: "message",
-            content: [
-              {
-                type: "output_text",
-                text: JSON.stringify({
-                  drafts: ["how do you choose what makes the cut?"],
-                }),
-              },
-            ],
-          },
-        ],
-      }),
-    );
-    vi.stubGlobal("fetch", send);
-    const { view, advance, ledger } = await setup("slack:");
-    await advance(25);
-    expect(send).toHaveBeenCalledTimes(2);
-    for (const [url, opts] of send.mock.calls) {
-      expect(url).toBe("https://api.openai.com/v1/responses");
-      expect(opts).toMatchObject({
-        redirect: "error",
-        headers: { Authorization: "Bearer test-only" },
-      });
-      expect(JSON.parse(String(opts.body))).toMatchObject({
-        model,
-        store: false,
-        text: { format: { type: "json_schema", strict: true } },
-      });
-      expect(String(opts.body)).not.toContain("slack:");
-    }
-    expect((await view())[0]).toMatchObject({
-      source: "model",
-      awaitingPreview: true,
-    });
-    expect(await ledger()).toHaveLength(0);
-  },
-);
+test("the kill switch turns a configured model off", async () => {
+  vi.stubEnv("ANTHROPIC_API_KEY", "test-only");
+  vi.stubEnv("MODEL_ENABLED", "false");
+  const send = vi.fn();
+  vi.stubGlobal("fetch", send);
+  const { t, token, view, advance } = await setup("slack:");
+  await advance(25);
+  expect((await view())[0]).toMatchObject({ awaitingPreview: true });
+  expect((await view())[0].opener).toContain("Maya");
+  expect(
+    await t.action(api.drafting.ask, {
+      token,
+      employee: "Nina",
+      focus: "maya",
+      recent: [],
+      message: "Why Maya?",
+    }),
+  ).toMatchObject({ intent: "answer", text: expect.stringMatching(/\w/) });
+  expect(send).not.toHaveBeenCalled();
+});
 
 test("model uses only this prospect and sender, preserves the preview and drops stale replies", async () => {
-  vi.stubEnv("INTRO_MODEL_URL", "http://model.test");
+  vi.stubEnv("ANTHROPIC_API_KEY", "test-only");
   const inputs: any[] = [];
   vi.stubGlobal("fetch", async (_url: string, options: RequestInit) => {
-    const input = JSON.parse(
-      JSON.parse(String(options.body)).messages[1].content,
-    );
-    inputs.push({
-      ...input,
-      style: JSON.parse(String(options.body)).messages[0].content,
-    });
+    const { system, messages } = JSON.parse(String(options.body));
+    const input = JSON.parse(messages[0].content[0].text);
+    inputs.push({ ...input, style: system });
     const drafts = input.history?.length
       ? [2, 0, 1]
       : ["How do you prepare your Friday updates?"];
-    return Response.json({
-      choices: [{ message: { content: JSON.stringify({ drafts }) } }],
-    });
+    return claude({ drafts });
   });
-  const { view, cmd, advance, t, ledger } = await setup();
+  const { view, cmd, advance, t, token, ledger } = await setup();
   expect((await view())[0].due).toBeUndefined();
   await advance(50);
   const [maya] = await view();
@@ -379,6 +348,7 @@ test("model uses only this prospect and sender, preserves the preview and drops 
   await cmd("inbound", { event: "c", text: "stop" });
   await advance(50);
   expect(inputs).toHaveLength(3);
+  expect(JSON.stringify(inputs)).not.toContain(token);
   expect(await view(true)).toMatchObject([
     { status: "Opted out", choices: [] },
   ]);
@@ -388,17 +358,9 @@ test("model uses only this prospect and sender, preserves the preview and drops 
 });
 
 test("unsafe model links fall back to the preview and cannot replace it later", async () => {
-  vi.stubEnv("INTRO_MODEL_URL", "http://model.test");
+  vi.stubEnv("ANTHROPIC_API_KEY", "test-only");
   vi.stubGlobal("fetch", async () =>
-    Response.json({
-      choices: [
-        {
-          message: {
-            content: JSON.stringify({ drafts: ["How about evil.example?"] }),
-          },
-        },
-      ],
-    }),
+    claude({ drafts: ["How about evil.example?"] }),
   );
   const { t, view, advance } = await setup();
   await advance(10);

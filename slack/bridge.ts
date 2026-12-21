@@ -1,5 +1,4 @@
 import { randomUUID, createHash } from "node:crypto";
-import { suggest } from "../convex/assistant.ts";
 import { api } from "../convex/_generated/api.js";
 import type { DatabaseSync } from "node:sqlite";
 import type {
@@ -14,7 +13,7 @@ type Call<F extends FunctionReference<any>> = (
 type Backend = {
   query: Call<typeof api.intros.view>;
   mutation: Call<typeof api.intros.command>;
-  action: Call<typeof api.provider.connect>;
+  action: Call<typeof api.provider.connect> & Call<typeof api.drafting.ask>;
 };
 import type { WebClient } from "@slack/web-api";
 export type Contact = NonNullable<
@@ -128,7 +127,6 @@ export function bridge(
   convex: Backend,
   slack: Slack,
   salesIds: string[] = [],
-  assistant = suggest,
 ) {
   db.exec(`CREATE TABLE IF NOT EXISTS teams(team TEXT PRIMARY KEY,token TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS context(team TEXT,user TEXT,thread TEXT,focus TEXT,recent TEXT,PRIMARY KEY(team,user,thread));
@@ -350,16 +348,16 @@ export function bridge(
         return post(user, card(c), thread);
       else {
         const recent: string[] = JSON.parse(String(context?.recent ?? "[]"));
-        const result = await assistant(
-          employee,
-          state.contacts,
-          state.paused,
-          state.offset,
-          focus?.profile.name ?? "",
-          recent,
-          text,
-          AbortSignal.timeout(25000),
-        ).catch(() => null);
+        // Convex holds the model key, so the worker never needs one.
+        const result = await convex
+          .action(api.drafting.ask, {
+            token,
+            employee,
+            focus: focus?.profile.id ?? "",
+            recent,
+            message: text.slice(0, 1200),
+          })
+          .catch(() => null);
         const latest = await view(employee);
         if (!latest?.connected) return;
         const target =

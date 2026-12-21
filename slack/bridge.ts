@@ -141,6 +141,7 @@ export function bridge(
   const { token } = db
     .prepare("SELECT token FROM teams WHERE team=?")
     .get(team) as { token: string };
+  const secret = process.env.INTRO_SERVER_SECRET;
   const members = () =>
     db.prepare("SELECT user,employee FROM members WHERE team=?").all(team) as {
       user: string;
@@ -173,9 +174,10 @@ export function bridge(
     });
   const say = (user: string, text: string) => post(user, [section(text)]);
   const view = (employee: string, sales = false) =>
-    convex.query(api.intros.view, { token, employee, sales });
+    convex.query(api.intros.view, { secret, token, employee, sales });
   const cmd = (employee: string, op: string, c?: Contact, text?: string) =>
     convex.mutation(api.intros.command, {
+      secret,
       token,
       employee,
       op,
@@ -248,7 +250,7 @@ export function bridge(
       }
       const connected = (await view(employee))?.connected;
       if (!connected)
-        await convex.action(api.provider.connect, { employee, token });
+        await convex.action(api.provider.connect, { secret, employee, token });
       return say(
         user,
         connected

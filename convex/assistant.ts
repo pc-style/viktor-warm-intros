@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { voice } from "./voice.ts";
-import { generateJSON } from "./model.ts";
+import { generateJSON, type ModelError, type Usage } from "./model.ts";
 import {
   command,
+  linked,
   minutes,
   respond,
   settle,
@@ -54,6 +55,8 @@ For answer, write one to three short sentences of plain text, the way a sharp te
 For rewrite, start from the last wording you proposed in recent if there is one, otherwise from draft. Make the change they asked for and keep the rest. Match the writing samples. Use only facts from the JSON or the employee’s message. Leave out links, promises and prices. If they want the pitch gone, leave out Viktor and the product.`;
 
 // The model decides what the employee wants. settle() decides what the queue allows.
+// data is always a reply. usage is null when a plain command needed no model call.
+// error says why the model's own text wasn't used.
 export async function suggest(
   employee: string,
   contacts: Contact[],
@@ -62,11 +65,16 @@ export async function suggest(
   focus: string,
   recent: string[],
   message: string,
-): Promise<Suggestion> {
+): Promise<{
+  data: Suggestion;
+  usage: Usage | null;
+  error: ModelError | "invalid_draft" | null;
+}> {
   const queue = { contacts, paused, offset };
   // An explicit stop must work without the model, and must never come back as small talk.
   const explicit = command(message, queue, focus);
-  if (explicit) return settle(explicit, queue, focus);
+  if (explicit)
+    return { data: settle(explicit, queue, focus), usage: null, error: null };
   const input = JSON.stringify({
     employee,
     samples: voice(employee).samples,
@@ -97,17 +105,23 @@ export async function suggest(
       };
     }),
   });
-  const { data, error } = await generateJSON({
+  const { data, usage, error } = await generateJSON({
     system: instructions,
     input: [input, message.slice(0, 1200)],
     schema: suggestion,
     maxTokens: 500,
   });
-  if (data && usable(data)) return settle(data, queue, focus);
-  console.warn(
-    `Viktor chat failed (${error ?? "unusable_answer"}); answering from the queue`,
-  );
-  return respond(message, queue, focus);
+  if (data && usable(data)) {
+    const reply = settle(data, queue, focus);
+    const refused =
+      data.intent === "rewrite" &&
+      reply.intent === "answer" &&
+      linked(data.text, false);
+    return { data: reply, usage, error: refused ? "invalid_draft" : null };
+  }
+  const failure = error ?? "invalid_draft";
+  console.warn(`Viktor chat failed (${failure}); answering from the queue`);
+  return { data: respond(message, queue, focus), usage, error: failure };
 }
 
 // Nothing has changed yet when an answer is written, so it can't report a change.

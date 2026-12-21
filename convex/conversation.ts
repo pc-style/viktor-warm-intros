@@ -627,6 +627,10 @@ const tidy = (text: string) =>
     .slice(0, 3)
     .join(" ");
 
+export const linked = (text: string, calendarAllowed: boolean) =>
+  !validCalendar(text, calendarAllowed) ||
+  /https?:|www\./i.test(text.replace(calendar, ""));
+
 // Offer a control only when its command would work. Otherwise say why it won't.
 export function settle(
   { intent, person, text }: Suggestion,
@@ -673,10 +677,7 @@ export function settle(
       `${name} isn’t up yet. You can change the draft when I show it to you, before the 15 minutes start.`,
     );
   const draft = text.replace(/\s*—\s*/g, ", ").trim();
-  if (
-    !validCalendar(draft, !!c.ending) ||
-    /https?:|www\./i.test(draft.replace(calendar, ""))
-  )
+  if (linked(draft, !!c.ending))
     return no(
       `I keep links out of drafts. You can share Sam’s calendar once ${name} asks for a call.`,
     );

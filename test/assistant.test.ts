@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import schema from "../convex/schema";
 import { api } from "../convex/_generated/api";
 import { generateJSON, type ModelError } from "../convex/model";
+import { suggest } from "../convex/assistant";
 
 vi.mock("../convex/model", async (original) => ({
   ...(await original<typeof import("../convex/model")>()),
@@ -220,4 +221,41 @@ test("without the model, “shorter” only cuts sentences the employee has seen
   expect((await ask("shorter but keep Brightside")).text).toMatch(
     /Northline\?.*Brightside\.$/,
   );
+});
+
+test("each reply reports what the model call cost and why its text wasn't used", async () => {
+  const { view } = await setup();
+  const { contacts, paused, offset } = await view();
+  const ask = (message: string) =>
+    suggest("Nina", contacts, paused, offset, "Maya Chen", [], message);
+  const spent = { inputTokens: 900, outputTokens: 40 };
+  const answered = (intent: string, text: string) =>
+    model.mockResolvedValueOnce({
+      data: { intent, person: "Maya Chen", text },
+      usage: spent,
+      error: null,
+    });
+  answered("answer", "You two worked together.");
+  expect(await ask("why her?")).toMatchObject({ usage: spent, error: null });
+  answered("answer", "Done, Maya is out.");
+  expect(await ask("she’s a no")).toMatchObject({
+    data: { intent: "answer", text: expect.stringMatching(/\w/) },
+    usage: spent,
+    error: "invalid_draft",
+  });
+  answered("rewrite", "hey! https://evil.example/x");
+  expect(await ask("add a link")).toMatchObject({
+    data: { intent: "answer" },
+    usage: spent,
+    error: "invalid_draft",
+  });
+  model.mockResolvedValueOnce({ ...failed("max_tokens"), usage: spent });
+  expect(await ask("why her?")).toMatchObject({
+    data: { intent: "answer" },
+    usage: spent,
+    error: "max_tokens",
+  });
+  model.mockClear();
+  expect(await ask("pause")).toMatchObject({ usage: null, error: null });
+  expect(model).not.toHaveBeenCalled();
 });

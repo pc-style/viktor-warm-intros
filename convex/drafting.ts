@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { z } from "zod";
 import { action, internalAction, internalQuery } from "./_generated/server";
 import { api, internal } from "./_generated/api";
-import { suggest } from "./assistant";
+import { suggest, type Suggestion } from "./assistant";
 import { voice, opening } from "./voice";
 import { calendar, decision, replies } from "./conversation";
 import { generateJSON } from "./model";
@@ -19,7 +19,7 @@ export const ask = action({
   handler: async (
     ctx,
     { token, employee, focus, recent, message },
-  ): ReturnType<typeof suggest> => {
+  ): Promise<Suggestion> => {
     const state = await ctx.runQuery(api.intros.view, {
       token,
       employee,
@@ -34,7 +34,7 @@ export const ask = action({
     )
       throw Error("Invalid conversation");
     const person = state.contacts.find((c) => c.profile.id === focus);
-    return suggest(
+    const { data } = await suggest(
       employee,
       state.contacts,
       state.paused,
@@ -43,6 +43,7 @@ export const ask = action({
       recent,
       message,
     );
+    return data;
   },
 });
 export const context = internalQuery({

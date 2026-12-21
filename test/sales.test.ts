@@ -1,0 +1,248 @@
+import { convexTest } from "convex-test";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import schema from "../convex/schema";
+import { api } from "../convex/_generated/api";
+
+const generateJSON = vi.hoisted(() => vi.fn());
+vi.mock("../convex/model", async (original) => ({
+  ...(await original<typeof import("../convex/model")>()),
+  generateJSON,
+}));
+const modules = import.meta.glob("../convex/**/*.ts");
+type Name = "Nina" | "Leo" | "Alex";
+const written = {
+  who: "Maya runs a paid media agency of 18 people in London.",
+  connection: "Nina and Maya worked together at Brightside.",
+  cares: "Keeping their own one-page template.",
+  opener: "Hi Maya, Nina said you like your template. What has to stay in it?",
+};
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(Date.UTC(2026, 11, 21, 10, 15));
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  generateJSON.mockReset().mockRejectedValue(Error("No model configured"));
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+async function setup(employees: Name[] = ["Nina"]) {
+  const t = convexTest(schema, modules),
+    token = crypto.randomUUID();
+  const advance = async (ms: number) => {
+    await vi.advanceTimersByTimeAsync(ms);
+    await t.finishInProgressScheduledFunctions();
+    await vi.advanceTimersByTimeAsync(1);
+    await t.finishInProgressScheduledFunctions();
+  };
+  const cmd = (op: string, extra: object = {}) =>
+    t.mutation(api.intros.command, {
+      token,
+      op,
+      employee: "Nina",
+      person: "maya",
+      ...extra,
+    });
+  const sell = (op: "won" | "paid", person = "maya") =>
+    t.mutation(api.sales.update, { token, employee: "Alex", person, op });
+  const inbox = async () =>
+    (await t.query(api.intros.view, { token, sales: true, employee: "Alex" }))
+      .contacts;
+  const channel = async (employee: Name = "Alex") =>
+    (await t.query(api.intros.view, { token, sales: false, employee }))
+      .bookings;
+  // Drives a sent intro to a booked demo through the employee's own commands.
+  const book = async (employee: Name = "Nina", person = "maya") => {
+    const who = { employee, person };
+    await cmd("inbound", { ...who, text: "Can we book a demo?", event: "ask" });
+    const state = await t.query(api.intros.view, {
+      token,
+      sales: false,
+      employee,
+    });
+    const r = state.contacts.find((c) => c.profile.id === person)!;
+    await cmd("approve", { ...who, text: r.choices[0], revision: r.revision });
+    await advance(10);
+    await cmd("book", who);
+  };
+  for (const employee of employees)
+    await t.action(api.provider.connect, { token, employee });
+  await advance(900010);
+  return { t, token, advance, cmd, sell, inbox, channel, book };
+}
+
+test("a private thread never reaches the inbox, #sales, the summary writer or Sales actions", async () => {
+  generateJSON.mockResolvedValue(written);
+  const { t, token, advance, cmd, sell, inbox, channel, book } = await setup([
+    "Nina",
+    "Leo",
+  ]);
+  await cmd("private");
+  await book();
+  await advance(60000);
+  const everySalesSurface = async () =>
+    JSON.stringify([
+      await inbox(),
+      await channel("Nina"),
+      await channel("Leo"),
+      await channel("Alex"),
+      (await t.query(api.intros.view, { token, sales: true, employee: "Nina" }))
+        .bookings,
+    ]);
+  expect(await everySalesSurface()).toContain("Rosa Kim");
+  expect(await everySalesSurface()).not.toMatch(/Maya|Northline|Brightside/);
+  expect(generateJSON).not.toHaveBeenCalled();
+  await expect(sell("won")).rejects.toThrow("Not shared");
+
+  await cmd("share");
+  await advance(10);
+  expect((await inbox()).find((c) => c.profile.id === "maya")).toMatchObject({
+    stage: "Booked",
+    brief: written,
+    briefed: true,
+  });
+  expect(await channel()).toMatchObject([{ person: "maya", employee: "Nina" }]);
+  await sell("won");
+
+  await cmd("private");
+  expect(await everySalesSurface()).not.toMatch(/Maya|Northline|Brightside/);
+  await expect(sell("paid")).rejects.toThrow("Not shared");
+});
+
+test("a thread made private before its summary is written stays away from the model until shared", async () => {
+  generateJSON.mockResolvedValue(written);
+  const { advance, cmd, inbox, book } = await setup();
+  await book();
+  await cmd("private");
+  await advance(60000);
+  expect(generateJSON).not.toHaveBeenCalled();
+  await cmd("share");
+  expect((await inbox())[0]).toMatchObject({ briefing: true, briefed: false });
+  await advance(10);
+  expect((await inbox())[0]).toMatchObject({ briefing: false, brief: written });
+  expect(generateJSON).toHaveBeenCalledOnce();
+});
+
+test("disconnecting LinkedIn hides booked leads and their #sales posts", async () => {
+  const { cmd, sell, inbox, channel, book } = await setup();
+  await book();
+  expect(await channel()).toHaveLength(1);
+  await cmd("disconnect");
+  expect(await inbox()).toEqual([]);
+  expect(await channel()).toEqual([]);
+  await expect(sell("won")).rejects.toThrow("Not shared");
+});
+
+test("the summary sees only this shared thread, and #sales never quotes it", async () => {
+  generateJSON.mockResolvedValue(written);
+  const { advance, cmd, inbox, channel, book } = await setup(["Nina", "Leo"]);
+  await cmd("inbound", { text: "We keep client names out.", event: "names" });
+  await book();
+  await advance(10);
+  const sent = JSON.stringify(generateJSON.mock.calls);
+  expect(sent).toContain("We keep client names out.");
+  expect(sent).toContain("our Fridays at Brightside");
+  expect(sent).not.toMatch(/Rosa|Fieldwork|Jo Morris/);
+  expect((await inbox())[0].brief).toEqual(written);
+  expect(JSON.stringify(await channel())).not.toMatch(/client names|template/);
+});
+
+test.each([
+  ["no model", null],
+  ["an invented number", { ...written, who: "Maya runs a team of 250." }],
+  ["a link", { ...written, opener: "Hi Maya, see https://evil.example now" }],
+  ["a missing field", { ...written, cares: undefined }],
+])("falls back to known facts on %s", async (_, reply) => {
+  if (reply) generateJSON.mockResolvedValue(reply);
+  const { advance, cmd, inbox, book } = await setup();
+  await cmd("inbound", { text: "Can it use our template?", event: "tpl" });
+  await book();
+  await advance(10);
+  const [lead] = await inbox();
+  expect(lead).toMatchObject({ briefing: false, briefed: false });
+  expect(lead.brief!.who).toContain("Paid media agency, 18 employees");
+  expect(lead.brief!.connection).toContain("Worked with Nina");
+  expect(lead.brief!.cares).toBe(
+    "Using their own template. “Can we book a demo?”",
+  );
+  expect(lead.brief!.opener).toMatch(/^Hi Maya, I’m Sam\. Nina told me/);
+});
+
+test("an opt-out is never presented as something the prospect cares about", async () => {
+  const { cmd, inbox } = await setup();
+  await cmd("inbound", { text: "No thanks, please remove me.", event: "no" });
+  expect((await inbox())[0]).toMatchObject({
+    stage: "Closed",
+    status: "Opted out",
+    brief: { cares: "" },
+  });
+});
+
+test("a lead moves from intro to paid bonus, with booked calls listed first", async () => {
+  const { advance, cmd, sell, inbox, book } = await setup(["Nina", "Leo"]);
+  const stages = async () =>
+    (await inbox()).map((c) => [c.profile.id, c.stage]);
+  const at = async (person: string) =>
+    (await inbox()).find((c) => c.profile.id === person)!.lastActivity;
+  await expect(sell("won")).rejects.toThrow("ready");
+  await advance(1000);
+  await cmd("inbound", {
+    employee: "Leo",
+    person: "rosa",
+    text: "What is it?",
+    event: "q",
+  });
+  expect(await stages()).toEqual([
+    ["rosa", "Replied"],
+    ["maya", "Intro sent"],
+  ]);
+  await book();
+  await expect(sell("paid")).rejects.toThrow("ready");
+  const ask = (event: string) =>
+    cmd("inbound", { employee: "Leo", person: "rosa", text: "And?", event });
+  await advance(1000);
+  await ask("q2");
+  expect(await stages()).toEqual([
+    ["maya", "Booked"],
+    ["rosa", "Replied"],
+  ]);
+  const booked = await at("maya");
+  await advance(1000);
+  await sell("won");
+  expect((await inbox())[0]).toMatchObject({ stage: "Won", won: true });
+  expect((await inbox())[0].paidAt).toBeUndefined();
+  expect(await at("maya")).toBeGreaterThan(booked);
+  await advance(1000);
+  await ask("q3");
+  await advance(1000);
+  await sell("paid");
+  // Paying a bonus is bookkeeping. It must not reorder the list under the rep.
+  expect((await stages())[1]).toEqual(["maya", "Won"]);
+  const { paidAt } = (await inbox())[1];
+  expect(paidAt).toBeGreaterThan(0);
+  await advance(1000);
+  await sell("paid");
+  expect((await inbox())[1].paidAt).toBe(paidAt);
+});
+
+test("behind the gateway only Sales can mark a referral won", async () => {
+  vi.stubEnv("INTRO_PROVIDER", "gateway");
+  vi.stubEnv(
+    "INTRO_MEMBERS",
+    JSON.stringify({
+      nina: { workspace: "acme", employee: "Nina" },
+      sam: { workspace: "acme", sales: true },
+    }),
+  );
+  const t = convexTest(schema, modules);
+  const args = { token: "", employee: "Nina", person: "p1", op: "won" } as const;
+  await expect(
+    t.withIdentity({ tokenIdentifier: "nina" }).mutation(api.sales.update, args),
+  ).rejects.toThrow("Unauthorized");
+  await expect(
+    t.withIdentity({ tokenIdentifier: "sam" }).mutation(api.sales.update, args),
+  ).rejects.toThrow("Not shared");
+});

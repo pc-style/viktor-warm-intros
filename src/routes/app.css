@@ -452,9 +452,6 @@ body {
   opacity: 0.45;
   cursor: default;
 }
-#v .tiny {
-  display: none;
-}
 #v .sl .r.logo {
   padding: 6px 10px 16px;
   font-size: 17px;
@@ -495,12 +492,6 @@ body {
   #v .rail,
   #v .wide {
     display: none;
-  }
-  #v .tiny {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    font-size: 12px;
   }
   #v main,
   #v .sl main {

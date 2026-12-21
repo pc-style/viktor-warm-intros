@@ -31,6 +31,7 @@
   import { voices } from "../../convex/voice";
   import { validCalendar } from "../../convex/conversation";
   import LinkedIn from "../lib/LinkedIn.svelte";
+  import SalesInbox from "../lib/SalesInbox.svelte";
   const sandbox = import.meta.env.VITE_SANDBOX === "true";
   async function request(path: string, init?: RequestInit) {
     if (sandbox) return (await import("../lib/sandbox")).request(path, init);
@@ -41,7 +42,7 @@
   let workspace = $state<ReturnType<typeof Slack>>();
   let trail = $state(["general"]),
     position = $state(0);
-  type View = FunctionReturnType<typeof api.intros.view>;
+  type View = FunctionReturnType<typeof api.intros.view> | null;
   type ContactRow = NonNullable<View>["contacts"][number];
   let profileId = $state("");
   let data = $state<View>(null),
@@ -188,17 +189,6 @@
   }
   const proposed = $derived(
     draftKey === key ? draft : (current?.choices[0] ?? ""),
-  );
-  const outcomes = $derived(
-    ["question", "example"].map((variant) => {
-      const sent = contacts.filter((c) => c.variant === variant && c.revision);
-      return {
-        label: variant === "question" ? "Question first" : "Example first",
-        sent: sent.length,
-        interested: sent.filter((c) => c.interested).length,
-        booked: sent.filter((c) => c.booked).length,
-      };
-    }),
   );
   let seq = 0,
     resetId = $state(0);
@@ -590,9 +580,7 @@
 {/snippet}
 {#snippet identity(c: ContactRow)}
   <span>
-    <b>{c.profile.name}</b> · {c.profile.role} at {c.profile.company}{sales
-      ? ` · via ${c.profile.employee}`
-      : ""}
+    <b>{c.profile.name}</b> · {c.profile.role} at {c.profile.company}
   </span>
   {@render profileButton(c)}
 {/snippet}
@@ -794,7 +782,7 @@
         {:else if page !== "dm"}
           Open <b>Viktor DM</b> to pick up your referrals.
         {:else if data?.paused}Resume intros when you’re ready. You’ll get a fresh 15 minutes.
-        {:else if current?.booked}Booked. Open <b>Sales inbox</b> to see what Sam gets.
+        {:else if current?.booked}{current.private ? "Booked. This thread is private, so Sales can’t see it." : "Booked. Viktor told #sales. Open Sales inbox to see what Sam gets."}
         {:else if current?.linkSent}Use <b>Jump to booking</b> to see the handoff to Sam.
         {:else if current?.choices.length}Pick or edit a reply. Only you can send it.
         {:else if current?.revision === 1}Use <b>Jump to reply</b> or try your own response in Demo controls.
@@ -889,6 +877,7 @@
           {show}
           {connected}
           {activity}
+          bookings={data?.bookings ?? []}
           {composerSlot}
           paused={!!data?.paused}
         >
@@ -1054,27 +1043,27 @@
             }}
           >
             <Plug />Integrations
-          </button>{/if}{#if employee === "Nina"}<img
+          </button>{/if}{#if sales}<span
+            class="initial"
+            title="Sam Lee"
+            style:margin-top="auto">S</span
+          >{:else if employee === "Nina"}<img
             src="/nina.webp"
             alt="Nina"
           />{:else}<span class="initial">{employee[0]}</span>{/if}
       </nav>
-      <aside>
+      {#if sales}<SalesInbox
+          leads={contacts}
+          bind:selected
+          loading={busy && !data}
+          {busy}
+          {run}
+          openProfile={(c) => (profileId = c._id)}
+        />{:else}<aside>
         {#if connected}<button class="ask-viktor" onclick={() => show("chat")}>
             <img src="/bot.webp" alt="" />Ask Viktor
           </button>{/if}
-        <b class="label">
-          {sales ? "Shared inbox" : "Jobs"}
-        </b>{#if sales}{#each contacts as c}<button
-              class={{ on: current === c }}
-              onclick={() => (selected = c.profile.id)}
-            >
-              <span>
-                {c.profile.name}<span class="address">
-                  {c.profile.company} · {c.status}
-                </span>
-              </span>
-            </button>{/each}{:else}<button
+        <b class="label">Jobs</b><button
             class="on"
             onclick={() => show("job")}
           >
@@ -1083,11 +1072,11 @@
               />{/if}
           </button><button onclick={() => show("activity")}>
             <Compass />Browse jobs
-          </button>{/if}
+          </button>
       </aside>
       <main>
         <header class="r">
-          {#if sales}<Inbox />Shared inbox · Sales{:else}<span class="tile">
+          <span class="tile">
               <Star />
             </span>Warm intros
             <button
@@ -1106,64 +1095,10 @@
               onclick={() => (config = !config)}
             >
               <Ellipsis />
-            </button>{/if}
+            </button>
         </header>
         <section class="center">
-          {#if sales}
-            {#if contacts.length}<details>
-                <summary>
-                  {contacts.length} shared · {contacts.filter((c) => c.booked)
-                    .length} booked · {contacts.filter((c) => c.won).length} won
-                </summary>
-                {#each outcomes as o}<div class="r line">
-                    {o.label}<span class="end dim">
-                      {o.sent} sent · {o.interested} interested · {o.booked} booked
-                    </span>
-                  </div>{/each}
-                {#each employees as member}
-                  {#if contacts.some((c) => c.profile.employee === member)}<div
-                      class="r line"
-                    >
-                      {team[member]}<span class="end dim">
-                        {contacts.filter((c) => c.profile.employee === member)
-                          .length} shared · {contacts.filter(
-                          (c) => c.profile.employee === member && c.booked,
-                        ).length} booked · ${contacts.filter(
-                          (c) => c.profile.employee === member && c.won,
-                        ).length * 100} credit
-                      </span>
-                    </div>{/if}
-                {/each}
-              </details>{/if}
-            <div class="tiny">
-              {#each contacts as c}<button
-                  class={{ on: current === c }}
-                  onclick={() => (selected = c.profile.id)}
-                >
-                  {c.profile.name}
-                </button>{/each}
-            </div>
-            {#if current}<div class="r person">
-                {@render identity(current)}<small class="end subtle">
-                  {current.reminder ? "Overdue · 4h" : current.status}
-                </small>
-              </div>
-              {#each current.history as m}<div
-                  class={m.incoming ? "bubble" : "mine"}
-                >
-                  {m.body}
-                </div>{/each}{#if current.choices.length}<div class="answers">
-                  <b>Suggested replies</b> · Awaiting {current.profile
-                    .employee}’s approval{#each current.choices as t}<div
-                      class="choice"
-                    >
-                      {t.replace(current.ending, "")}
-                    </div>{/each}
-                  {#if current.ending}<div class="dim">
-                      Each ends with: {current.ending}
-                    </div>{/if}
-                </div>{/if}{:else}<p>No shared referrals yet.</p>{/if}
-          {:else if config}<b>LinkedIn · {team[employee]}</b>
+          {#if config}<b>LinkedIn · {team[employee]}</b>
             <p>
               Disconnecting stops queued intros and hides your threads from
               Sales until you reconnect. Sent messages stay on LinkedIn.
@@ -1280,7 +1215,7 @@
                   </div>{/if}{/each}
             </div>{/if}
         </section>
-      </main>
+      </main>{/if}
     {/if}
   </div>
 </div>

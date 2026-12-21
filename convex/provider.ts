@@ -74,7 +74,7 @@ const people = [
 ];
 const profiles: Record<
   string,
-  { about: string; location: string; signal: string }
+  { about: string; location: string; signal?: string }
 > = {
   rosa: {
     signal:
@@ -100,6 +100,35 @@ const profiles: Record<
     location: "Austin, Texas",
     about:
       "I run newsletter partnerships. We build sponsorship proposals around each brand’s audience and past campaigns.",
+  },
+  oliver: {
+    location: "Toronto, Canada",
+    about:
+      "I look after operations at Metric. We help retail teams see last week’s sales, stock and staffing in one place.",
+  },
+  priya: {
+    location: "Berlin, Germany",
+    about:
+      "I started June after watching my mum run a clinic from three calendars. We make booking software for practices with fewer than ten people.",
+  },
+  dana: {
+    location: "Portland, Oregon",
+    about: "Between things. Previously a buyer for garden shops.",
+  },
+  eli: {
+    location: "Austin, Texas",
+    about:
+      "I build scheduling tools at Branch for plumbers, electricians and everyone else who works out of a van.",
+  },
+  ana: {
+    location: "Toronto, Canada",
+    about:
+      "Second-year student. I like paper prototypes and interviews that run over.",
+  },
+  alex: {
+    location: "London, United Kingdom",
+    about:
+      "I run Twin. We build assistants that prepare the paperwork and leave the decision to a person.",
   },
 };
 const mock: Network = {

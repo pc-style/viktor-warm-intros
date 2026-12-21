@@ -1,4 +1,6 @@
-import { voice } from "./voice";
+import { voice } from "./voice.ts";
+import type { Doc } from "./_generated/dataModel";
+import type { Suggestion } from "./assistant";
 
 export const calendar = "https://cal.com/viktor/sam";
 export const handoff = (employee: string) =>
@@ -235,3 +237,458 @@ export function validCalendar(text: string, allowed: boolean) {
       links[0].replace(/[.!?,)]*$/, "") === calendar)
   );
 }
+
+// The employee's side of the DM. These rules catch explicit commands before the model
+// and answer from the queue whenever the model can't.
+export type Contact = Pick<
+  Doc<"referrals">,
+  | "profile"
+  | "reason"
+  | "due"
+  | "opener"
+  | "private"
+  | "blocked"
+  | "revision"
+  | "drafting"
+  | "awaitingPreview"
+  | "booked"
+  | "won"
+> & {
+  status: string;
+  pending: string | null;
+  history: Pick<Doc<"messages">, "incoming" | "body">[];
+  choices: string[];
+  ending: string;
+};
+export type Queue = { contacts: Contact[]; paused: boolean; offset: number };
+
+const first = (c: Contact) => c.profile.name.split(" ")[0];
+const words = (s: string) =>
+  normalize(s)
+    .replace(/'s\b/g, "")
+    .replace(/[^\p{L}\p{N}']+/gu, " ")
+    .trim();
+const called = (c: Contact, name: string) =>
+  [words(c.profile.name), words(first(c))].includes(name);
+const named = (text: string, contacts: Contact[]) => {
+  const has = (name: string) => ` ${text} `.includes(` ${words(name)} `);
+  const full = contacts.filter((c) => has(c.profile.name));
+  return contacts.filter(
+    (c) =>
+      full.includes(c) ||
+      (has(first(c)) && !full.some((other) => first(other) === first(c))),
+  );
+};
+const say = (text: string, person = ""): Suggestion => ({
+  intent: "answer",
+  person,
+  text,
+});
+
+const please =
+  "^(?:(?:ok|okay|hey|hi|viktor|please|pls|just|actually|yes|yeah|no|nah|can you|could you|would you|i want to|i'd like to|let's)[ ,]+)*";
+const end =
+  "(?=$|[.,!?;]| (?:for now|for today|today|now|again|please|pls|thanks|thank you|because|since|instead|this time)\\b)";
+const queueWords =
+  "(?: (?:all|everything|it|the|my|any|more|new|of|sending|outreach|intros?|introductions?|messages?|queue|again))*";
+const pauseAll = RegExp(
+  `${please}(?:pause|stop|halt|hold off|(?:don't|do not) send (?:anything|any|more|them))${queueWords}${end}`,
+);
+const resumeAll = RegExp(
+  `${please}(?:resume|unpause|restart|start sending|start (?:the |my )?intros)${queueWords}${end}`,
+);
+const people: [Suggestion["intent"], RegExp][] = [
+  [
+    "private",
+    RegExp(
+      `${please}(?:keep|make|mark|hide) (.+?) (?:private|hidden|(?:from|out of) (?:the )?sales(?: inbox)?)${end}`,
+    ),
+  ],
+  [
+    "share",
+    RegExp(
+      `${please}(?:(?:share|unhide) (.+?) with (?:the )?sales(?: inbox| team)?|(?:make|mark) (.+?) (?:shared|visible))${end}`,
+    ),
+  ],
+  ["skip", RegExp(`${please}(?:leave|take) (.+?) (?:out|off)${end}`)],
+  [
+    "skip",
+    RegExp(
+      `${please}(?:skip(?! to\\b)|drop|remove|leave out|(?:don't|do not|never|stop) (?:contact(?:ing)?|messag(?:e|ing)|introduc(?:e|ing)|reach(?:ing)? out to|writ(?:e|ing) to|send(?:ing)? (?:.+ )?to)) (.+?)${end}`,
+    ),
+  ],
+];
+
+// Only a message that is plainly a command counts. "Should I skip Jo?" is a question.
+export function command(
+  message: string,
+  { contacts }: Queue,
+  focus: string,
+): Suggestion | null {
+  const text = normalize(message);
+  if (pauseAll.test(text)) return { intent: "pause", person: "", text: "" };
+  if (resumeAll.test(text)) return { intent: "resume", person: "", text: "" };
+  for (const [intent, pattern] of people) {
+    const match = pattern.exec(text);
+    if (!match) continue;
+    const target = words(match[1] ?? match[2]);
+    const who = target
+      .replace(
+        /\b(?:the|my|this|that|one|person|intro|message|chat|thread|conversation|with|to|for|her|him|them|it)\b/g,
+        "",
+      )
+      .replace(/\s+/g, " ")
+      .trim();
+    // "Take that out" is about the wording. Only a pronoun for a person, or "skip this",
+    // means whoever the DM is showing.
+    if (
+      !who &&
+      intent === "skip" &&
+      !/\b(?:her|him|them|one|person)\b/.test(target) &&
+      !/\bskip\b/.test(match[0])
+    )
+      continue;
+    const matches = contacts.filter((c) =>
+      who ? called(c, who) : c.profile.name === focus,
+    );
+    if (matches.length === 1)
+      return { intent, person: matches[0].profile.name, text: "" };
+  }
+  return null;
+}
+
+const exclusions: Record<string, (c: Contact) => string> = {
+  "Existing customer": (c) => `${c.profile.company} is already a customer`,
+  Competitor: (c) => `${c.profile.company} competes with us`,
+  "Outside target role": () => "not in a leadership or sales role",
+  "Hold · unverified company": () => "I couldn’t verify the company",
+  "Already contacted by a teammate": () => "a teammate already reached out",
+  "Opted out": () => "they asked us not to get in touch",
+  "Not interested": () => "they said no thanks",
+  Skipped: () => "you skipped them",
+  "Outreach stopped": () => "you stopped the outreach",
+};
+const exclusion = (c: Contact) =>
+  exclusions[c.blocked!]?.(c) ?? c.blocked!.toLowerCase();
+const ruledOut = (c: Contact) =>
+  c.revision
+    ? `I’ve stopped with ${first(c)}: ${exclusion(c)}.`
+    : `I left ${first(c)} out: ${exclusion(c)}.`;
+export const minutes = (c: Contact, { offset }: Queue) =>
+  Math.max(0, Math.ceil((c.due! - offset - Date.now()) / 60000));
+function when(c: Contact, queue: Queue) {
+  const left = minutes(c, queue);
+  return left < 1
+    ? "any moment now"
+    : left <= 90
+      ? `in ${left} minute${left === 1 ? "" : "s"}`
+      : `in about ${Math.round(left / 60)} hours`;
+}
+
+function progress(c: Contact, queue: Queue) {
+  const name = first(c);
+  if (c.blocked) return ruledOut(c);
+  if (c.pending) return `I’m checking whether ${name}’s message arrived.`;
+  if (c.won)
+    return `${c.profile.company} became a customer, so you earned $100 in demo credit.`;
+  if (c.booked)
+    return `${name} booked a call with Sam, who takes it from here.`;
+  if (c.drafting) return `I’m still writing ${name}’s draft.`;
+  if (c.choices.length)
+    return `${name} wrote back. I’ve drafted replies, and nothing goes out until you approve one.`;
+  if (c.status === "Link sent")
+    return `${name} has Sam’s calendar, and I’m waiting for a booking.`;
+  if (c.revision)
+    return c.history.at(-1)?.incoming
+      ? `${name} wrote back, and no reply has gone out.`
+      : `Your message to ${name} went out. No reply yet.`;
+  if (queue.paused)
+    return `New intros are paused, so ${name}’s waits until you resume.`;
+  return c.due
+    ? `${name}’s intro goes out ${when(c, queue)} unless you skip, edit or pause.`
+    : `${name} is in the queue. You’ll see the draft here before the 15 minutes start.`;
+}
+
+function bond(c: Contact) {
+  const { workedTogether, lastContactDays: days } = c.profile;
+  const touch = days == null ? "" : `were last in touch ${days} days ago`;
+  return workedTogether
+    ? `You worked with ${first(c)}${touch && ` and ${touch}`}.`
+    : `I don’t see that you and ${first(c)} worked together${touch && `, and you ${touch}`}.`;
+}
+function why(c: Contact) {
+  if (c.blocked) return ruledOut(c);
+  const { signal, facts } = c.profile;
+  return [bond(c), signal, facts?.task && `I can help with ${facts.task}.`]
+    .filter(Boolean)
+    .join(" ");
+}
+function compare(a: Contact, b: Contact) {
+  if (a.blocked || b.blocked)
+    return [a, b].map((c) => (c.blocked ? ruledOut(c) : bond(c))).join(" ");
+  const closer = [a, b].filter((c) => c.profile.workedTogether);
+  return `${bond(a)} ${bond(b)}${closer.length === 1 ? ` That’s why ${first(closer[0])} comes first.` : ""}`;
+}
+
+// Without a model, only trim. Every sentence left is one the employee already saw.
+function trim(text: string, c: Contact, queue: Queue): Suggestion {
+  const draft = c.choices[0] ?? c.opener;
+  const keep = [
+    ...text.matchAll(
+      /\b(?:mention|include|keep|add) (?:the |our |my |an? )?(\w{3,})/g,
+    ),
+  ].map(([, word]) => (/^(?:offer|pitch)$/.test(word) ? "viktor" : word));
+  const has = (line: string, word: string) => normalize(line).includes(word);
+  const kept = keep.every((word) => has(draft, word));
+  if (
+    kept &&
+    /\b(?:short|shorter|shorten|trim|cut|brief|briefer|concise|tighter|salesy|pitch)\b/.test(
+      text,
+    )
+  ) {
+    const lines = draft.split(/(?<=[.!?])\s+/);
+    const question = lines.findIndex((line) => line.endsWith("?"));
+    return {
+      intent: "rewrite",
+      person: c.profile.name,
+      text: lines
+        .filter(
+          (line, i) =>
+            i === 0 ||
+            i === question ||
+            line.includes(calendar) ||
+            keep.some((word) => has(line, word)),
+        )
+        .join(" "),
+    };
+  }
+  if (kept && keep.length)
+    return say(`${first(c)}’s draft already covers that.`, c.profile.name);
+  return say(
+    `I can only trim drafts right now, not reword them. You can edit ${first(c)}’s yourself.${c.due && !queue.paused ? ` It still goes out ${when(c, queue)} as written.` : ""}`,
+    c.profile.name,
+  );
+}
+
+function explain(message: string, queue: Queue, focus: string): Suggestion {
+  const { contacts, paused } = queue;
+  const text = words(message);
+  const mentioned = named(text, contacts);
+  const current = contacts.find((r) => r.profile.name === focus);
+  const c = mentioned[0] ?? current;
+  const about = (reply: string) => say(reply, c?.profile.name);
+  const asks = (pattern: RegExp) => pattern.test(text);
+  const question = asks(
+    /^(?:why|who|when|what|how|did|does|is|should|can i)\b/,
+  );
+
+  if (mentioned.length && asks(/\bpause\b/))
+    return about(
+      `I can’t pause one person. I can skip ${first(mentioned[0])} or pause all new intros. Which would you like?`,
+    );
+  if (
+    c &&
+    !question &&
+    asks(
+      /\b(?:short|shorter|shorten|trim|cut|brief|briefer|concise|tighter|salesy|pitch|reword|rewrite|rephrase|mention|include|add|remove|change|casual|formal|friendlier|warmer|tone|longer)\b|\btake .+ out\b/,
+    )
+  )
+    return trim(text, c, queue);
+  if (
+    /\$\s?\d/.test(message) ||
+    asks(/\b(?:bonus|credit|commission|paid|money|earn|reward|payout)\b/)
+  )
+    return say(
+      "You earn $100 for each person you introduce who becomes a customer. A reply or a call doesn’t count on its own. In this demo it’s credit, not real money.",
+    );
+  if (asks(/\b(?:private|privacy|sales)\b|\bwho (?:can|will) see\b/))
+    return say(
+      "Sales can see a thread once its intro goes out. Mark someone private and that thread stays between us.",
+    );
+  if (asks(/\b(?:minutes?|veto|window|stop|undo|unsend|recall|cancel)\b/))
+    return about(
+      `Once I show you a draft, you have 15 minutes to skip, edit or pause. After that I send it, and I can’t take it back.${c?.due && !paused ? ` ${first(c)}’s goes out ${when(c, queue)}.` : ""}`,
+    );
+  const pair =
+    mentioned.length === 1 && current && asks(/\b(?:over|instead of|before)\b/)
+      ? [...new Set([current, ...mentioned])]
+      : mentioned;
+  if (pair.length > 1)
+    return question || message.includes("?") || pair !== mentioned
+      ? about(compare(pair[0], pair[1]))
+      : say(
+          `One person at a time, please. ${first(pair[0])} or ${first(pair[1])} first?`,
+        );
+  if (
+    !mentioned.length &&
+    asks(
+      /\b(?:rule|ruled|left|leave|excluded?|skipped|reject(?:ed)?)\b|\bwho.*\bnot\b/,
+    )
+  ) {
+    const out = contacts
+      .filter((r) => r.blocked && !r.revision)
+      .map((r) => `${first(r)} (${exclusion(r)})`);
+    const last =
+      out.length > 4 ? `${out.length - 3} more` : out[out.length - 1];
+    const rest = out.slice(0, out.length > 4 ? 3 : -1).join(", ");
+    return say(
+      out.length
+        ? `I left out ${rest && `${rest} and `}${last}.`
+        : "I haven’t left anyone out.",
+    );
+  }
+  if (c && question && asks(/\bskip\b/) && !c.blocked && !c.revision)
+    return about(
+      `If you skip ${first(c)}, nothing goes out and I move on to the next person. ${bond(c)}`,
+    );
+  if (
+    c &&
+    asks(
+      mentioned.length
+        ? /\b(?:why|pick|picked|choose|chose|who|about)\b/
+        : /\b(?:pick|picked|choose|chose)\b|\bwhy (?:her|him|them|this|first)\b|^why$/,
+    )
+  )
+    return about(why(c));
+  if (asks(/\b(?:approve|for me|on my behalf|as me)\b/))
+    return say(
+      "I send the first intro if you don’t stop it. After someone writes back, I only draft, and you approve every reply.",
+    );
+  if (asks(/\b(?:how many|how often|per day|a day|daily)\b/))
+    return say(
+      "At most one new intro a day, so it never looks like a blast from your account.",
+    );
+  if (asks(/\b(?:real|simulated|fake|demo)\b/))
+    return say(
+      "This is a demo. The people, LinkedIn and bookings are simulated, so nothing reaches a real person.",
+    );
+  if (!mentioned.length && asks(/\b(?:sam|calls?|meeting|booking|booked)\b/))
+    return say(
+      "Sam in Sales takes the call once someone books, so you don’t have to pitch or join.",
+    );
+  if (
+    c &&
+    asks(/^(?:please )?send\b.*\b(?:it|this|now)\b/) &&
+    !c.choices.length
+  )
+    return about(
+      `I always wait the full 15 minutes before an intro goes out. ${progress(c, queue)}`,
+    );
+  if (
+    c &&
+    asks(
+      /^(?:please )?(?:send|show|open|read)\b.*\b(?:it|this|now|draft|intro|thread|message|reply)\b/,
+    )
+  )
+    return { intent: "show", person: c.profile.name, text: "" };
+  if (c && mentioned.length) return about(progress(c, queue));
+  if (
+    asks(
+      /\b(?:status|next|pending|queue|reply|replied|respond(?:ed)?|answered|sent|heard|happening|going on|go out|goes out)\b|\bwhen\b.*\b(?:send|sending|it|this)\b/,
+    )
+  ) {
+    const open = contacts.filter((r) => !r.blocked);
+    const waiting = open.find((r) => !r.revision);
+    return say(
+      open
+        // One line says a pause holds everyone who hasn't been contacted.
+        .filter((r) => !paused || r.revision || r === waiting)
+        .slice(0, 2)
+        .map((r) => progress(r, queue))
+        .join(" ") || "Nobody is in your queue right now.",
+    );
+  }
+  if (
+    asks(
+      /^(?:thanks|thank you|thx|ty|cheers|great|nice|cool|perfect|ok|okay)\b/,
+    )
+  )
+    return say("Anytime. I’ll bring you anything that needs a decision.");
+  const offer = `I can tell you why I picked ${c && !c.blocked ? first(c) : "someone"}, change a draft, or skip or pause intros.`;
+  return say(
+    asks(
+      /^(?:hi|hey|hello|yo|morning|good morning|help)\b|\bwhat (?:can|do) you\b|\bhow are you\b/,
+    )
+      ? `Hey. ${offer}`
+      : `That’s outside what I can help with here. ${offer}`,
+  );
+}
+
+// Plain chat text, however the model formatted it.
+const tidy = (text: string) =>
+  text
+    .replace(/^\s*(?:#{1,6}|[-*•]|\d+\.)\s+/gm, "")
+    .replace(/\*\*|__|`/g, "")
+    .replace(/\s*—\s*/g, ", ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .split(/(?<=[.!?][”")]?)\s+(?=[\p{Lu}“"$])/u)
+    .slice(0, 3)
+    .join(" ");
+
+// Offer a control only when its command would work. Otherwise say why it won't.
+export function settle(
+  { intent, person, text }: Suggestion,
+  queue: Queue,
+  focus: string,
+): Suggestion {
+  const { contacts, paused } = queue;
+  if (intent === "pause" && paused)
+    return say("New intros are already paused. You can still answer replies.");
+  if (intent === "resume" && !paused)
+    return say("New intros are already running.");
+  if (intent === "pause" || intent === "resume")
+    return { intent, person: "", text: "" };
+  const matches = named(words(person || focus), contacts);
+  const c = matches.length === 1 ? matches[0] : undefined;
+  if (intent === "answer") return say(tidy(text), person && c?.profile.name);
+  if (!c) return say("Which person did you mean?");
+  const name = first(c);
+  const no = (reason: string) => say(reason, c.profile.name);
+  const yes = { intent, person: c.profile.name, text: "" };
+  if (intent === "private")
+    return c.private ? no(`${name} is already private.`) : yes;
+  if (intent === "share")
+    return c.private
+      ? yes
+      : no(`${name} isn’t private, so Sales sees the thread once it’s sent.`);
+  if (c.blocked) return no(ruledOut(c));
+  if (intent === "show") return yes;
+  if (c.pending)
+    return no(
+      `${name}’s message may already be out, so I can’t change it. I’m checking the receipt.`,
+    );
+  if (intent === "skip")
+    return c.revision
+      ? no(
+          `${name}’s intro already went out, so I can’t take it back. Nothing else goes out without your approval.`,
+        )
+      : yes;
+  if (c.drafting) return no(progress(c, queue));
+  if (c.revision && !c.choices.length)
+    return no(`There’s no draft for ${name} to change. ${progress(c, queue)}`);
+  if (!c.revision && !c.due && !c.awaitingPreview && !paused)
+    return no(
+      `${name} isn’t up yet. You can change the draft when I show it to you, before the 15 minutes start.`,
+    );
+  const draft = text.replace(/\s*—\s*/g, ", ").trim();
+  if (
+    !validCalendar(draft, !!c.ending) ||
+    /https?:|www\./i.test(draft.replace(calendar, ""))
+  )
+    return no(
+      `I keep links out of drafts. You can share Sam’s calendar once ${name} asks for a call.`,
+    );
+  if (normalize(draft) === normalize(c.choices[0] ?? c.opener))
+    return no(
+      `I didn’t find a better version of ${name}’s draft. Tell me what to change, or edit it yourself.`,
+    );
+  return { ...yes, text: draft };
+}
+
+export const respond = (message: string, queue: Queue, focus: string) =>
+  settle(
+    command(message, queue, focus) ?? explain(message, queue, focus),
+    queue,
+    focus,
+  );

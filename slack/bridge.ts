@@ -408,6 +408,17 @@ export function bridge(
             ],
             thread,
           );
+        if (result.intent === "resume")
+          return post(
+            user,
+            [
+              section(
+                "Start new intros again? You’ll get a fresh 15 minutes on the next one.",
+              ),
+              actions(button("Resume", "resume")),
+            ],
+            thread,
+          );
         if (result.intent === "answer" && result.text) {
           remember(user, thread, target?.profile.name ?? "", [
             ...recent,

@@ -1,0 +1,217 @@
+import { convexTest } from "convex-test";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import schema from "../convex/schema";
+import { api } from "../convex/_generated/api";
+import { generateJSON } from "../convex/model";
+
+vi.mock("../convex/model", async (original) => ({
+  ...(await original<typeof import("../convex/model")>()),
+  generateJSON: vi.fn(),
+}));
+const model = vi.mocked(generateJSON);
+const reply = (intent: string, person = "", text = "") =>
+  model.mockResolvedValueOnce({ intent, person, text });
+
+const modules = import.meta.glob("../convex/**/*.ts");
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(Date.UTC(2026, 11, 21, 10, 15));
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  model.mockReset().mockRejectedValue(Error("Model HTTP 529"));
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+// Nina's DM shows Maya's scheduled draft. Jo is next and three people are ruled out.
+async function setup() {
+  const t = convexTest(schema, modules),
+    token = "web:" + crypto.randomUUID(),
+    employee = "Nina";
+  const run = (op: string, person = "maya", extra = {}) =>
+    t.mutation(api.intros.command, { token, employee, op, person, ...extra });
+  const view = async () =>
+    (await t.query(api.intros.view, { token, employee, sales: false }))!;
+  const contact = async (id: string) =>
+    (await view()).contacts.find((c) => c.profile.id === id)!;
+  const ask = (message: string, recent: string[] = [], focus = "maya") =>
+    t.action(api.drafting.ask, { token, employee, focus, recent, message });
+  const send = async () => {
+    await run("jump");
+    await vi.advanceTimersByTimeAsync(10);
+    await t.finishInProgressScheduledFunctions();
+  };
+  await t.action(api.provider.connect, { token, employee });
+  await run("previewed", "maya", { text: (await contact("maya")).opener });
+  return { token, run, view, contact, ask, send };
+}
+
+test("the model answers from this employee's queue, in plain chat text", async () => {
+  const { ask, token } = await setup();
+  reply(
+    "answer",
+    "Maya Chen",
+    "### You two worked together — Jo you haven’t.\n- **That** matters.\n- A lot.\n- Trust me.",
+  );
+  expect(await ask("Why her over Jo?", ["who’s first?", "Maya."])).toEqual({
+    intent: "answer",
+    person: "Maya Chen",
+    text: "You two worked together, Jo you haven’t. That matters. A lot.",
+  });
+  const sent = JSON.stringify(model.mock.calls[0]);
+  for (const fact of [
+    "Why her over Jo?",
+    "who’s first?",
+    "Last in touch 70 days ago",
+    "Existing customer",
+    "our Fridays at Brightside",
+  ])
+    expect(sent).toContain(fact);
+  expect(sent).toMatch(/workedTogether\W+true\b/);
+  expect(sent).toMatch(/minutesUntilSend\W+15\b/);
+  expect(sent).not.toContain(token);
+});
+
+test("a rewrite can be saved as the scheduled draft", async () => {
+  const { ask, run, contact } = await setup();
+  const text = "hey Maya! still doing Fridays the Brightside way?";
+  reply("rewrite", "Maya Chen", text);
+  const proposal = await ask("shorter, mention Brightside");
+  expect(proposal).toEqual({ intent: "rewrite", person: "Maya Chen", text });
+  const { opener } = await contact("maya");
+  expect(opener).not.toBe(text);
+  await run("edit", "maya", {
+    revision: 0,
+    original: opener,
+    text: proposal.text,
+  });
+  expect((await contact("maya")).opener).toBe(text);
+});
+
+test.each([
+  ["pause", "pause", ""],
+  ["Please stop sending intros", "pause", ""],
+  ["don’t send anything today", "pause", ""],
+  ["skip Jo", "skip", "Jo Morris"],
+  ["Can you skip Jo Morris, please?", "skip", "Jo Morris"],
+  ["don't message Jo", "skip", "Jo Morris"],
+  ["leave Jo out, she just changed jobs", "skip", "Jo Morris"],
+  ["skip her", "skip", "Maya Chen"],
+  ["keep Jo private", "private", "Jo Morris"],
+])(
+  "“%s” offers a command that works, even if the model is down",
+  async (message, intent, person) => {
+    const { ask, run, view } = await setup();
+    expect(await ask(message)).toEqual({ intent, person, text: "" });
+    expect(model).not.toHaveBeenCalled();
+    const before = await view();
+    const target = before.contacts.find((c) => c.profile.name === person);
+    await run(intent, target?.profile.id);
+    const after = await view();
+    expect(after.paused).toBe(intent === "pause");
+    const row = after.contacts.find((c) => c.profile.name === person);
+    expect(row?.blocked).toBe(
+      intent === "skip" ? "Skipped" : person ? null : undefined,
+    );
+    expect(row?.private).toBe(person ? intent === "private" : undefined);
+  },
+);
+
+test("resume and share undo pause and private", async () => {
+  const { ask, run, view, contact } = await setup();
+  await run("pause");
+  await run("private");
+  expect((await ask("resume")).intent).toBe("resume");
+  expect(await ask("share Maya with Sales")).toMatchObject({
+    intent: "share",
+    person: "Maya Chen",
+  });
+  await run("resume");
+  await run("share");
+  expect((await view()).paused).toBe(false);
+  expect((await contact("maya")).private).toBe(false);
+});
+
+test.each([
+  "Should I skip Jo?",
+  "what happens if I skip Jo?",
+  "don't skip Jo",
+  "skip the pitch",
+  "take that out",
+  "pause Jo",
+  "skip Jo and Maya",
+  "stop mentioning Brightside",
+])("“%s” is not a skip or pause", async (message) => {
+  const { ask } = await setup();
+  expect((await ask(message)).intent).not.toMatch(/skip|pause/);
+  expect(model).toHaveBeenCalledOnce();
+});
+
+test.each<[string, string, string, RegExp, string[]?]>([
+  ["rewrite", "Oliver Grant", "hey!", /Metric is already a customer/],
+  ["rewrite", "Jo Morris", "hey Jo!", /Jo isn’t up yet/],
+  ["rewrite", "Maya Chen", "hey! https://evil.example/x", /links out/],
+  ["rewrite", "Maya Chen", "hey! cal.com/viktor/sam", /links out/],
+  ["skip", "Zed Nobody", "", /Which person/],
+  ["resume", "", "", /already running/],
+  ["share", "Maya Chen", "", /isn’t private/],
+  ["pause", "", "", /already paused/, ["pause"]],
+  ["private", "Maya Chen", "", /already private/, ["private"]],
+  ["skip", "Maya Chen", "", /already went out/, ["send"]],
+  ["rewrite", "Maya Chen", "hey again!", /No reply yet/, ["send"]],
+])(
+  "the model's %s for “%s” (%s) gets a reason instead of a dead button",
+  async (intent, person, text, expected, before = []) => {
+    const { ask, run, send } = await setup();
+    for (const op of before) await (op === "send" ? send() : run(op));
+    reply(intent, person, text);
+    const result = await ask("go ahead with that");
+    expect(result.intent).toBe("answer");
+    expect(result.text).toMatch(expected);
+  },
+);
+
+test.each(["Done, Jo is out of the queue.", "Sure! I’ve skipped Jo for you."])(
+  "never passes on a change that didn't happen: %s",
+  async (claim) => {
+    const { ask, contact } = await setup();
+    reply("answer", "Jo Morris", claim);
+    const { text } = await ask("Jo’s a no from me");
+    expect(text).toMatch(/Jo is in the queue/);
+    expect((await contact("jo")).blocked).toBeNull();
+  },
+);
+
+// Haiku errors, refusals and malformed replies all land here.
+test.each<[string, RegExp]>([
+  ["Why Maya over Jo?", /worked with Maya.*19 days.*Jo.*70 days/],
+  ["Why her over Jo?", /worked with Maya.*19 days.*Jo.*70 days/],
+  ["Who did you rule out and why?", /Dana.*Oliver.*customer.*Priya/],
+  ["what's the 15 minute thing?", /15 minutes to skip, edit or pause/],
+  ["when does this go out?", /Maya’s intro goes out in 15 minutes/],
+  ["do I get the $100 for a call?", /becomes a customer.*call doesn’t count/],
+  ["can Sales see this?", /private/],
+  ["what's the weather in Warsaw?", /outside what I can help with/],
+  ["make it warmer", /edit Maya’s yourself.*still goes out in 15 minutes/],
+])("without the model, “%s” still gets a grounded answer", async (q, text) => {
+  const { ask } = await setup();
+  const failed = await ask(q);
+  expect(failed.intent).toBe("answer");
+  expect(failed.text).toMatch(text);
+  expect(failed.text.split(/[.!?]\s/).length).toBeLessThanOrEqual(3);
+  reply("shrug", "", "not a known intent");
+  expect(await ask(q)).toEqual(failed);
+});
+
+test("without the model, “shorter” only cuts sentences the employee has seen", async () => {
+  const { ask, contact } = await setup();
+  const { opener } = await contact("maya");
+  const short = await ask("Make it shorter and less salesy");
+  expect(short).toMatchObject({ intent: "rewrite", person: "Maya Chen" });
+  expect(short.text).toMatch(/^hey Maya!.*Northline\?$/);
+  expect(opener.startsWith(short.text)).toBe(true);
+  expect((await ask("shorter but keep Brightside")).text).toMatch(
+    /Northline\?.*Brightside\.$/,
+  );
+});

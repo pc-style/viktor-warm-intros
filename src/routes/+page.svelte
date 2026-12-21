@@ -516,12 +516,16 @@
             {:else if a.intent === "pause"}{data?.paused
                 ? "New intros are paused."
                 : "Pause new intros? You can still answer existing threads."}
+            {:else if a.intent === "resume"}{data?.paused
+                ? "Start new intros again? You’ll get a fresh 15 minutes on the next one."
+                : "New intros are running."}
             {:else if !target}Which person did you mean?
             {:else if a.intent === "rewrite"}<div>
                 For {target.profile.name}, I’d try:
               </div>
               <div class="quote">{a.text}</div>
             {:else if a.intent === "private"}Keep {a.person} out of the Sales inbox?
+            {:else if a.intent === "share"}Let Sales see {a.person}’s thread?
             {:else if a.intent === "skip"}Leave {a.person} out? I’ll wait for you
               to confirm.
             {:else}{a.person} · {target.status}{/if}
@@ -533,6 +537,12 @@
                     onclick={() => run("pause")}
                   >
                     Pause outreach
+                  </button>
+                {:else if a.intent === "resume" && data?.paused}<button
+                    class="outline"
+                    onclick={() => run("resume")}
+                  >
+                    Resume
                   </button>
                 {:else if target}
                   {#if a.intent === "rewrite" && !editing && target.revision === turn.revision && target.opener === turn.original && !target.pending && (target.choices.length || (target.due && !data?.paused))}
@@ -556,6 +566,12 @@
                       onclick={() => run("private", target)}
                     >
                       Keep private
+                    </button>
+                  {:else if a.intent === "share" && target.private}<button
+                      class="outline"
+                      onclick={() => run("share", target)}
+                    >
+                      Share with Sales
                     </button>
                   {:else if a.intent === "skip" && !target.blocked && !target.revision && !target.pending}<button
                       class="outline"

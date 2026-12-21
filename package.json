@@ -24,9 +24,12 @@
   },
   "devDependencies": {
     "@sveltejs/adapter-static": "^4.0.1",
+    "@types/jsdom": "^30.0.0",
     "@types/node": "^26.6.12",
+    "axe-core": "^4.14.1",
     "convex-sandbox": "npm:convex-test@^0.0.41",
     "convex-test": "^0.0.76",
+    "jsdom": "^31.3.0",
     "prettier": "^3.10.3",
     "prettier-plugin-svelte": "^4.2.0",
     "svelte-check": "^4.8.1",

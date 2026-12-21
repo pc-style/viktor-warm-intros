@@ -41,9 +41,9 @@ export default defineConfig(({ mode }) => {
         },
       },
       sveltekit({
-        // Asking the model can take 25 seconds before the page gives up.
+        // The page waits up to 25 seconds for an answer. Convex runs in US East.
         adapter: process.env.VERCEL
-          ? vercelAdapter({ maxDuration: 30 })
+          ? vercelAdapter({ maxDuration: 30, regions: ["iad1"] })
           : nodeAdapter(),
       }),
     ],

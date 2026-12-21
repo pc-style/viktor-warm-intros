@@ -6,25 +6,27 @@ The build picks the mode. With `PUBLIC_CONVEX_URL` set, the site uses that Conve
 
 ## Where each variable goes
 
-| Variable            | Set it in               | Purpose                                                                                   |
-| ------------------- | ----------------------- | ----------------------------------------------------------------------------------------- |
-| `PUBLIC_CONVEX_URL` | Vercel, Production only | The `https://….convex.cloud` URL. Previews without it stay offline and can’t spend money. |
-| Anti-bot settings   | Vercel                  | List them with `git grep 'process\.env' src`.                                             |
-| `ANTHROPIC_API_KEY` | Convex                  | Turns on generated text. **Never add it to Vercel.**                                      |
-| `MODEL_ENABLED`     | Convex                  | Set to `false` to stop every model call.                                                  |
-| `OUTREACH_ENABLED`  | Convex                  | Set to `false` to stop every send.                                                        |
-| Usage limits        | Convex                  | List them with `git grep 'process\.env' convex`.                                          |
+| Variable            | Set it in               | Purpose                                                                                           |
+| ------------------- | ----------------------- | ------------------------------------------------------------------------------------------------- |
+| `PUBLIC_CONVEX_URL` | Vercel, Production only | `https://basic-caribou-365.convex.cloud`. Previews without it stay offline and can’t spend money. |
+| Anti-bot settings   | Vercel                  | List them with `git grep 'process\.env' src`.                                                     |
+| `ANTHROPIC_API_KEY` | Convex                  | Turns on generated text. **Never add it to Vercel.**                                              |
+| `MODEL_ENABLED`     | Convex                  | Set to `false` to stop every model call.                                                          |
+| `OUTREACH_ENABLED`  | Convex                  | Set to `false` to stop every send.                                                                |
+| Usage limits        | Convex                  | List them with `git grep 'process\.env' convex`.                                                  |
 
 Leave `INTRO_PROVIDER` unset so LinkedIn stays simulated. The Convex URL isn’t a secret, and anyone who learns it can call the public functions directly. Enforce spending limits in Convex, not only in Vercel.
 
 ## Deploy Convex
 
-In the Convex dashboard, open the production deployment’s settings and generate a deploy key that can deploy and edit environment variables. Create two files in an editor, so no secret lands in your shell history. Git ignores both.
+Convex hosts the backend in team `pc-style`, project `viktor-demo`, production deployment `basic-caribou-365` (US East). Vercel runs the server route next to it, in `iad1`.
+
+In the Convex dashboard, open that deployment’s settings and generate a deploy key that can deploy and edit environment variables. Create two files in an editor, so no secret lands in your shell history. Git ignores both.
 
 `.env.deploy`
 
 ```sh
-CONVEX_DEPLOY_KEY=prod:…
+CONVEX_DEPLOY_KEY=prod:basic-caribou-365|…
 ```
 
 `.env.convex`
@@ -52,7 +54,7 @@ Delete `.env.convex` afterwards. To rotate the Anthropic key, recreate the file 
 
 ## Deploy Vercel
 
-`npx convex deploy` ends with the deployment URL. Give it to Vercel, then rebuild:
+Give Vercel the URL `https://basic-caribou-365.convex.cloud`, then rebuild:
 
 ```sh
 npx vercel link
@@ -61,6 +63,12 @@ npx vercel redeploy viktor-warm-intros.vercel.app
 ```
 
 Later pushes to `main` deploy the site but not Convex. When a change touches `convex/`, run `npx convex deploy --env-file .env.deploy` first.
+
+## Watch the daily call limit
+
+Convex warns at 15,000 function calls a day and **shuts the deployment off at 30,000** until midnight UTC. While it is off, the page shows “Couldn’t refresh. Retrying…” and doesn’t switch to offline mode by itself.
+
+Each visible tab polls every 1.2 seconds, which is about 3,000 calls an hour, even before the visitor connects. Ten hours of open tabs in one day reach the shutoff. To recover the same day, raise the limit in the Convex dashboard or go back to offline.
 
 ## Go back to offline
 

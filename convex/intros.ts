@@ -8,6 +8,7 @@ import {
 } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
+import { modelEnabled } from "./model";
 import { authorize, enabled, remoteMode } from "./provider";
 import { person } from "./schema";
 import { employee } from "./team";
@@ -335,13 +336,7 @@ async function record(
         revision: r.revision + 1,
       });
   }
-  if (
-    incoming &&
-    !closed &&
-    !r.blocked &&
-    !r.booked &&
-    (process.env.INTRO_MODEL_URL || process.env.INTRO_OPENAI_KEY)
-  )
+  if (incoming && !closed && !r.blocked && !r.booked && modelEnabled())
     await generate(ctx, r._id, r.revision + 1);
 }
 export const remind = internalMutation({
@@ -622,11 +617,7 @@ export const importNetwork = internalMutation({
         rejected: false,
         booked: false,
       });
-      if (
-        !hold &&
-        (process.env.INTRO_MODEL_URL || process.env.INTRO_OPENAI_KEY)
-      )
-        await generate(ctx, ref, 0);
+      if (!hold && modelEnabled()) await generate(ctx, ref, 0);
     }
     for (const m of members)
       if (affected.has(m._id) && m._id !== id) await schedule(ctx, m);

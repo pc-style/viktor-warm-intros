@@ -62,7 +62,6 @@ export async function suggest(
   focus: string,
   recent: string[],
   message: string,
-  signal?: AbortSignal,
 ): Promise<Suggestion> {
   const queue = { contacts, paused, offset };
   // An explicit stop must work without the model, and must never come back as small talk.
@@ -98,35 +97,16 @@ export async function suggest(
       };
     }),
   });
-  try {
-    const result = suggestion.parse(
-      await generateJSON(
-        process.env.INTRO_MODEL_URL,
-        {
-          messages: [
-            { role: "system", content: instructions },
-            { role: "user", content: input },
-            { role: "user", content: message.slice(0, 1200) },
-          ],
-          temperature: 0.25,
-          max_tokens: 500,
-          response_format: {
-            type: "json_schema",
-            json_schema: {
-              name: "suggestion",
-              strict: true,
-              schema: z.toJSONSchema(suggestion, { target: "openapi-3.0" }),
-            },
-          },
-        },
-        signal,
-      ),
-    );
-    if (usable(result)) return settle(result, queue, focus);
-  } catch {
-    // The error can quote the request, so log only that it happened.
-  }
-  console.warn("Viktor chat model failed; answering from the queue");
+  const { data, error } = await generateJSON({
+    system: instructions,
+    input: [input, message.slice(0, 1200)],
+    schema: suggestion,
+    maxTokens: 500,
+  });
+  if (data && usable(data)) return settle(data, queue, focus);
+  console.warn(
+    `Viktor chat failed (${error ?? "unusable_answer"}); answering from the queue`,
+  );
   return respond(message, queue, focus);
 }
 

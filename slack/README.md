@@ -9,8 +9,8 @@ DM `status`, `why Maya?`, `skip Maya`, `show Maya`, `pause` or `resume`. The clo
 
 Reply in a preview thread: “Why her over Jo?” or “Make it shorter and drop the pitch.” Review the proposed wording in Slack before saving. A rewrite request alone does not stop the clock. Use Skip or Pause to veto immediately. SQLite keeps up to two recent question/answer pairs per employee and thread. Disconnect clears this context, not Slack’s own history.
 
-## Optional OpenAI generation
+## Optional AI
 
-Use a dedicated, funded OpenAI project with Responses API write permission. Provide `INTRO_OPENAI_KEY` privately to the Slack worker for conversation and to Convex for new drafts and reply ranking. Restart the worker after changing its environment. Both use `gpt-6.2-sol` by default. Set `INTRO_OPENAI_MODEL=gpt-6.3-astra` only if you want Astra instead. Never put the key in a public variable or the browser. Keep the demo private: triggering new drafts can incur API charges.
+The worker holds no model key. It asks Convex, which calls Claude Haiku 5.5 when `ANTHROPIC_API_KEY` is set there. See [Optional AI](../README.md#optional-ai). Keep the demo private: triggering new drafts can incur API charges.
 
-With OpenAI enabled, the worker sends the employee’s question, recent context, writing samples, and their own queue including private items to OpenAI with `store: false`. Convex sends one prospect’s context at a time. Without a key the worker uses the local server in the root README. If generation fails, draft templates and explicit Slack controls still work.
+With AI on, Convex sends Anthropic the employee’s question, recent context, writing samples, and their own queue including private items. Drafts send one prospect’s context at a time. If generation fails, draft templates and explicit Slack controls still work.

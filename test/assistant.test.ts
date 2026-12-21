@@ -2,22 +2,28 @@ import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import schema from "../convex/schema";
 import { api } from "../convex/_generated/api";
-import { generateJSON } from "../convex/model";
+import { generateJSON, type ModelError } from "../convex/model";
 
 vi.mock("../convex/model", async (original) => ({
   ...(await original<typeof import("../convex/model")>()),
   generateJSON: vi.fn(),
 }));
 const model = vi.mocked(generateJSON);
+const usage = { inputTokens: 0, outputTokens: 0 };
 const reply = (intent: string, person = "", text = "") =>
-  model.mockResolvedValueOnce({ intent, person, text });
+  model.mockResolvedValueOnce({
+    data: { intent, person, text },
+    usage,
+    error: null,
+  });
+const failed = (error: ModelError) => ({ data: null, usage, error });
 
 const modules = import.meta.glob("../convex/**/*.ts");
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(Date.UTC(2026, 11, 21, 10, 15));
   vi.spyOn(console, "warn").mockImplementation(() => {});
-  model.mockReset().mockRejectedValue(Error("Model HTTP 529"));
+  model.mockReset().mockResolvedValue(failed("http_529"));
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -196,12 +202,12 @@ test.each<[string, RegExp]>([
   ["make it warmer", /edit Maya’s yourself.*still goes out in 15 minutes/],
 ])("without the model, “%s” still gets a grounded answer", async (q, text) => {
   const { ask } = await setup();
-  const failed = await ask(q);
-  expect(failed.intent).toBe("answer");
-  expect(failed.text).toMatch(text);
-  expect(failed.text.split(/[.!?]\s/).length).toBeLessThanOrEqual(3);
-  reply("shrug", "", "not a known intent");
-  expect(await ask(q)).toEqual(failed);
+  const answer = await ask(q);
+  expect(answer.intent).toBe("answer");
+  expect(answer.text).toMatch(text);
+  expect(answer.text.split(/[.!?]\s/).length).toBeLessThanOrEqual(3);
+  model.mockResolvedValueOnce(failed("refusal"));
+  expect(await ask(q)).toEqual(answer);
 });
 
 test("without the model, “shorter” only cuts sentences the employee has seen", async () => {

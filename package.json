@@ -15,6 +15,7 @@
     "@lucide/svelte": "^1.94.0",
     "@slack/bolt": "^5.2.1",
     "@sveltejs/adapter-node": "^6.0.7",
+    "@sveltejs/adapter-vercel": "^7.0.5",
     "@sveltejs/kit": "^3.5.3",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "convex": "^1.52.0",
@@ -23,7 +24,6 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@sveltejs/adapter-static": "^4.0.1",
     "@types/node": "^26.6.12",
     "convex-sandbox": "npm:convex-test@^0.0.41",
     "convex-test": "^0.0.76",

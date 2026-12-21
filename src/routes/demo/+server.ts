@@ -6,7 +6,7 @@ import { api } from "../../../convex/_generated/api";
 import { employees, type Employee } from "../../../convex/team";
 
 const client = new ConvexHttpClient(
-  process.env.PUBLIC_CONVEX_URL ?? "http://127.0.0.1:3210",
+  process.env.PUBLIC_CONVEX_URL || "http://127.0.0.1:3210",
 );
 const result = async (token: string, sales: boolean, employee: Employee) =>
   json(await client.query(api.intros.view, { token, sales, employee }), {

@@ -1,16 +1,51 @@
 import { sveltekit } from "@sveltejs/kit/vite";
-import { defineConfig } from "vite";
-import adapter from "@sveltejs/adapter-node";
-import staticAdapter from "@sveltejs/adapter-static";
-const sandbox = process.env.VITE_SANDBOX === "true";
-export default defineConfig({
-  resolve: { alias: { "./_generated/server": new URL("./src/lib/registrations.ts", import.meta.url).pathname } },
-  define: sandbox ? { global: "globalThis", "process.env": "{}" } : {},
-  plugins: [{
-    name: "explicit-sandbox-modules",
-    enforce: "pre",
-    transform(code,id) {
-      if (id.endsWith("/convex-sandbox/dist/index.js")) return code.replace('import.meta.glob("../../../convex/**/*.*s")', '{}');
-    }
-  }, sveltekit({ adapter: sandbox ? staticAdapter({ fallback: "index.html", strict: false }) : adapter() })],
+import { defineConfig, loadEnv } from "vite";
+import nodeAdapter from "@sveltejs/adapter-node";
+import vercelAdapter from "@sveltejs/adapter-vercel";
+
+export default defineConfig(({ mode }) => {
+  // The build fixes the mode, so the page and /demo can't disagree about it.
+  // Without a Convex URL, the page runs the workflow in the browser instead.
+  const convexUrl = loadEnv(mode, process.cwd(), "PUBLIC_").PUBLIC_CONVEX_URL;
+  return {
+    resolve: {
+      alias: {
+        "./_generated/server": new URL(
+          "./src/lib/registrations.ts",
+          import.meta.url,
+        ).pathname,
+      },
+    },
+    define: {
+      "import.meta.env.VITE_SANDBOX": JSON.stringify(String(!convexUrl)),
+    },
+    environments: {
+      // Convex functions read process.env. The browser copy must never see one.
+      client: { define: { global: "globalThis", "process.env": "{}" } },
+      ssr: {
+        define: convexUrl
+          ? { "process.env.PUBLIC_CONVEX_URL": JSON.stringify(convexUrl) }
+          : {},
+      },
+    },
+    plugins: [
+      {
+        name: "explicit-sandbox-modules",
+        enforce: "pre",
+        transform(code, id) {
+          if (id.endsWith("/convex-sandbox/dist/index.js"))
+            return code.replace(
+              'import.meta.glob("../../../convex/**/*.*s")',
+              "{}",
+            );
+        },
+      },
+      sveltekit({
+        // Asking the model can take 25 seconds before the page gives up.
+        adapter: process.env.VERCEL
+          ? vercelAdapter({ maxDuration: 30 })
+          : nodeAdapter(),
+      }),
+    ],
+  };
 });

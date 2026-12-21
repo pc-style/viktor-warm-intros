@@ -5,3 +5,4 @@ build/
 .convex/
 .amp/portals/
 .slack/
+test-results/

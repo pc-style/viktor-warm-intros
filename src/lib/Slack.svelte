@@ -259,6 +259,18 @@
       fresh = id;
       save();
     },
+    remove: (id) =>
+      store.sent.some((m) => m.id === id && m.from === employee)
+        ? () => {
+            store.sent = store.sent.filter(
+              (m) => m.id !== id && m.parent !== id,
+            );
+            if (thread === id) thread = "";
+            // The last message read may be the one that's gone.
+            markRead(page);
+            save();
+          }
+        : undefined,
   });
   async function openThread(id: string) {
     thread = id;

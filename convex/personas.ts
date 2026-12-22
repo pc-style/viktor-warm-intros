@@ -145,13 +145,7 @@ export function scripted(
 ): { move: Move; text: string } {
   if (!turn) return { move: "reply", text: script.first };
   if (body.includes(calendar)) return { move: "book", text: "" };
-  if (
-    turn === 2 &&
-    /\b(template|blank|section|test|example|made-up|dummy|fictional)\b/i.test(
-      body,
-    )
-  )
-    return { move: "reply", text: script.second };
+  if (turn === 2) return { move: "reply", text: script.second };
   return { move: "ignore", text: "" };
 }
 

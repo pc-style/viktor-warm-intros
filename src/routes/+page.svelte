@@ -262,12 +262,18 @@
         focus: current?.profile.id ?? "",
         recent: turns
           .filter((t) => t.answer)
-          .slice(-2)
-          .flatMap((t) => [t.question.slice(0, 800), t.answer!.text]),
+          .slice(-6)
+          .flatMap((t) => [t.question.slice(0, 800), shown(t.answer!)]),
       },
     ];
     await respond(chats[employee].at(-1)!);
   }
+  // How an earlier answer reads back to Viktor, who otherwise only sees its text.
+  const shown = ({ intent, person, text }: Answer) =>
+    (intent === "answer"
+      ? text
+      : `[${intent === "rewrite" ? "draft you proposed" : `button: ${intent}`}${person && ` for ${person}`}] ${text}`
+    ).slice(0, 800);
   let asked = 0;
   async function respond(turn: Turn) {
     const owner = employee,
@@ -442,13 +448,13 @@
     if (reading) seen = waiting;
   });
   const dmState = $derived(`${key}:${current?.status}:${events.length}`);
-  let shown = 0;
+  let rendered = 0;
   $effect(() => {
     const state = dmState,
       place = page,
-      fresh = events.length !== shown,
+      fresh = events.length !== rendered,
       open = place === "dm" || place === "chat";
-    shown = open ? events.length : 0;
+    rendered = open ? events.length : 0;
     if (!open) return;
     tick().then(() => {
       if (page !== place || state !== dmState || editing) return;
@@ -740,7 +746,7 @@
         : "New intros are running."}
     {:else if !target}Which person did you mean?
     {:else if a.intent === "rewrite"}<div>
-        For {target.profile.name}, I’d try:
+        {a.note || `For ${target.profile.name}, I’d try:`}
       </div>
       <div class="quote"><Reveal id={turn.id} text={a.text} /></div>
     {:else if a.intent === "private"}{target.private

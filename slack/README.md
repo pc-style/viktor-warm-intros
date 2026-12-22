@@ -7,7 +7,7 @@
 
 DM `status`, `why Maya?`, `skip Maya`, `undo`, `show Maya`, `pause` or `resume`. The clock starts after Slack accepts a preview. Saving a new opener resets it. To avoid waiting 15 minutes, DM `fast forward Maya`. **Why these people?** under a preview opens the scores and who was ruled out. With AI on, Maya, Rosa and Jo answer what was actually sent: Maya is keen, Rosa is careful with confidential notes and Jo is lukewarm. Without it they follow a short script. Ben never answers. AI drafts or ranks the employee's options. Only an employee can approve replies. No real LinkedIn messages or calendar reservations are made.
 
-Reply in a preview thread: “Why her over Jo?” or “Make it shorter and drop the pitch.” Review the proposed wording in Slack before saving. A rewrite request alone does not stop the clock. Use Skip or Pause to veto immediately. SQLite keeps up to two recent question/answer pairs per employee and thread. Disconnect clears this context, not Slack’s own history.
+Reply in a preview thread: “Why her over Jo?” or “Make it shorter and drop the pitch.” Review the proposed wording in Slack before saving. A rewrite request alone does not stop the clock. Use Skip or Pause to veto immediately. SQLite keeps up to six recent question/answer pairs per employee and thread. Disconnect clears this context, not Slack’s own history.
 
 ## Optional AI
 

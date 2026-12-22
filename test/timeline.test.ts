@@ -85,7 +85,7 @@ async function office(real = Date.UTC(2031, 4, 4, 23, 59, 30)) {
     );
   await connect();
   return {
-    ...{ t, connect, cmd, view, wait, at, contact, open, skip, answer },
+    ...{ t, token, connect, cmd, view, wait, at, contact, open, skip, answer },
     ...{ only, posts, stamps },
   };
 }
@@ -484,8 +484,9 @@ test("a model's answer keeps the time it was due, and a skip can't run past it",
     ],
     "",
   );
-  const { cmd, only, open, wait, skip, at, view, contact, stamps, posts } =
+  const { t, token, cmd, only, open, wait, skip, at, view, ...rest } =
     await office();
+  const { contact, stamps, posts } = rest;
   await wait(5);
   await only("maya");
   await wait(5);
@@ -494,6 +495,18 @@ test("a model's answer keeps the time it was due, and a skip can't run past it",
   await wait(15000);
   await wait(5);
   expect(await stamps("maya")).toEqual(["Thu 10:35 AM"]);
+  // Viktor reads the demo clock in chat, also while it runs fast.
+  await wait(10000);
+  await t.action(api.drafting.ask, {
+    token,
+    employee: "Nina",
+    focus: "maya",
+    recent: [],
+    message: "is that a good time to write her?",
+  });
+  const request = JSON.parse(String(vi.mocked(fetch).mock.lastCall![1]!.body));
+  const state = JSON.parse(request.messages[0].content[0].text);
+  expect(clockTime(Date.parse(state.now))).toBe("10:45 AM");
   const release = hold();
   await cmd("until", { text: String((await view()).timeline!.next!.at) });
   await vi.advanceTimersByTimeAsync(5);

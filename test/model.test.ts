@@ -95,6 +95,20 @@ test("sends a request Haiku 5.5 accepts and returns the data with its token usag
   });
 });
 
+test("thinks first only when the caller asks for effort", async () => {
+  send.mockResolvedValue(reply('{"note":"ok"}'));
+  await generateJSON({
+    system: "Write a note.",
+    input: ["Go."],
+    schema: z.object({ note: z.string() }),
+    maxTokens: 4000,
+    effort: "medium",
+  });
+  const body = JSON.parse(String(send.mock.calls[0][1]!.body));
+  expect(body.thinking).toEqual({ type: "adaptive" });
+  expect(body.output_config.effort).toBe("medium");
+});
+
 test("reads JSON inside a code fence with text around it", async () => {
   send.mockResolvedValue(
     reply("Here you go:\n```json\n" + JSON.stringify(good) + "\n```\nDone."),

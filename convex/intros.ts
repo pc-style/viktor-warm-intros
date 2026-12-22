@@ -592,18 +592,21 @@ async function deliver(
     ref,
     revision,
     text,
+    notice,
     at,
   }: {
     ref: Id<"referrals">;
     revision: number;
     text?: string | null;
+    notice?: string;
     at?: number;
   },
 ) {
   const r = await ctx.db.get("referrals", ref);
   if (!r || r.revision !== revision) return;
   // Clear this first: every early return below means no reply is coming.
-  if (r.typing) await ctx.db.patch("referrals", ref, { typing: false });
+  if (r.typing || notice)
+    await ctx.db.patch("referrals", ref, { typing: false, notice });
   if (text === undefined || r.blocked || r.booked || remoteMode()) return;
   const s = await ctx.db.get("sessions", r.session);
   if (!s?.connected || s.remote) return;
@@ -617,6 +620,7 @@ export const simulate = internalMutation({
   args: {
     ...turnArgs,
     text: v.optional(v.union(v.string(), v.null())),
+    notice: v.optional(v.string()),
     at: v.optional(v.number()),
   },
   handler: deliver,

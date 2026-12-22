@@ -31,7 +31,7 @@ const nanoUSD = ({ inputTokens, outputTokens }: Usage) =>
 
 // Anthropic may bill a call we stopped waiting for but never tells us its usage.
 // Assume the largest prompt and output cap the app sends, so spend errs high.
-const timedOut: Usage = { inputTokens: 4000, outputTokens: 500 };
+const timedOut: Usage = { inputTokens: 12000, outputTokens: 4000 };
 
 /**
  * Records one finished model call for /admin. Call it from the action once you

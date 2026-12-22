@@ -107,7 +107,7 @@ export const POST: RequestHandler = async ({
         employee: z.enum(employees),
         focus: z.string().max(80),
         message: z.string().trim().min(1).max(1200),
-        recent: z.array(z.string().max(800)).max(4),
+        recent: z.array(z.string().max(800)).max(12),
       })
       .safeParse(body);
     if (!question.success) error(400);

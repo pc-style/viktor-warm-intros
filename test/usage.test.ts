@@ -176,11 +176,8 @@ test("logs intros, replies and chat with what the visitor got", async () => {
   expect(rows[1]).toMatchObject({ inputTokens: 800, outputTokens: 40 });
   expect(rows[1].latencyMs).toBe(5);
   expect(rows[5]).toMatchObject({ inputTokens: 0, outputTokens: 0 });
-  // Five answered calls at $0.0001, plus 4,000 in and 500 out for the timeout.
-  expect((await today()).totals!.nanoUSD / 1e9).toBeCloseTo(
-    0.0005 + 0.00065,
-    9,
-  );
+  // Five answered calls at $0.0001, plus 12,000 in and 4,000 out for the timeout.
+  expect((await today()).totals!.nanoUSD / 1e9).toBeCloseTo(0.0005 + 0.0032, 9);
   // One visitor, one hash, and no way back to the token or the conversation.
   expect(new Set(rows.map((r) => r.session)).size).toBe(1);
   expect(JSON.stringify(rows)).not.toMatch(

@@ -16,6 +16,8 @@ Use **Jump to send**, **Jump to reply**, approve a reply with Sam’s calendar, 
 
 SvelteKit gives each browser a workspace cookie. Slack chat and edits live in the tab. Convex stores referrals, events, drafts and receipts. The role switcher simulates identity. The employee approves replies because the prospect sees their name. If a meeting request goes unanswered for four hours, Viktor flags it internally without messaging the prospect. Sales reads shared, sent referrals and takes booked calls. The $100 credit per converted referral is a demo assumption, not a real payout.
 
+**Why the intro doesn’t mention the $100.** Viktor leaves it out of the messages he drafts. The intro is one person writing to someone they know about a specific problem, and opening with a bonus would make it read like an ad. The company pays the bonus, not the prospect, and only if they become a customer. The tradeoff is that someone could feel misled if they find out later, so employees should answer honestly when asked. Some places require paid referrals to be disclosed, so check the rules before sending real messages.
+
 Each account imports its own connections and company facts. Convex claims each provider person ID once per workspace. Nina can take over Leo’s unsent intro to Maya because they worked together, but never after a veto, privacy choice or delivery reservation. Opt-outs and prior contact follow the person. Customer exclusions follow the company. Missing facts, irrelevant roles and competitors stay out. The 15-minute veto starts when Slack accepts the preview or the browser shows it in the DM. Saving edits or resuming starts a fresh window.
 
 ## What can go wrong

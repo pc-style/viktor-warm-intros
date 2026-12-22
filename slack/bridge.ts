@@ -44,10 +44,10 @@ const button = (label: string, op: string, c?: Contact, draft?: string) => ({
 });
 export const welcome = [
   section(
-    "Earn $100 for every customer you introduce to Viktor. Think of a former teammate writing Friday reports or sorting through interview notes. I’ll find people I can help, draft the intro and let Sam take the call.",
+    "Know someone who could use Viktor? You get $100 if they become a customer. I’ll look through your connections and write the message. If they want a call, Sam takes it.",
   ),
   section(
-    "I’ll DM each draft at least 15 minutes before it sends automatically, at most one a day. Skip anyone or pause anytime. You approve replies. Sales sees sent threads unless you mark them private. This pilot uses fictional accounts and simulated commissions.",
+    "I message one person a day at most, and you’ll see it here at least 15 minutes before it sends on its own. Edit it, skip the person or pause me. You approve every reply. Sales can read a thread once the first message is sent, unless you mark it private. This pilot uses made-up accounts and pretend payouts.",
   ),
   actions(button("Connect demo LinkedIn", "connect")),
 ];
@@ -63,7 +63,7 @@ function card(c: Contact) {
   if (c.blocked)
     return [
       section(
-        `${who}\n${c.history.at(-1)?.body ?? ""}\n${c.blocked}. No more outreach.`,
+        `${who}\n${c.history.at(-1)?.body ?? ""}\n${c.blocked}. I won’t message them again.`,
       ),
       actions(privacy),
     ];
@@ -77,13 +77,13 @@ function card(c: Contact) {
   if (!c.revision)
     return [
       section(
-        `${p.name} at ${p.company} caught my eye. ${p.workedTogether ? "You used to work together. " : ""}${p.signal ?? c.reason}\n\nHere’s what I’d say:`,
+        `I’d message ${p.name} at ${p.company} next. ${p.workedTogether ? "You used to work together. " : ""}${p.signal ?? c.reason}\n\nHere’s the draft:`,
       ),
       section(c.opener),
       section(
         c.due
           ? "This is the scheduled draft. You can still change it or skip it."
-          : "You have at least 15 minutes to change this before I send it on demo LinkedIn. One intro a day, max. How does it sound?",
+          : "You’ve got at least 15 minutes to change it before I send it on demo LinkedIn.",
       ),
       actions(
         button("Skip", "skip", c),
@@ -253,7 +253,7 @@ export function bridge(
         user,
         connected
           ? `You’re already connected as ${employee}. Want to see who’s next?`
-          : `On it. I’ll check ${employee}’s demo connections against the customer list and look for people you’ve actually worked with. I’ll bring you the first draft here before anything goes out.`,
+          : `You’re connected as ${employee}. I’m checking your demo connections against the customer list now. You’ll see the first draft here before anything goes out.`,
       );
     }
     if (op === "message" && /^inbox$/i.test(text) && salesIds.includes(user)) {
@@ -274,7 +274,7 @@ export function bridge(
               ),
               ...c.choices.map((t, i) => section(`${i + 1}. ${t}`)),
             ])
-          : [section("No shared introductions yet.")],
+          : [section("No shared intros yet.")],
       );
     }
     if (!employee) return post(user, welcome);
@@ -518,7 +518,7 @@ export function bridge(
           type: "modal",
           callback_id: "intro_save",
           private_metadata: value,
-          title: plain(c.revision ? "Edit reply" : "Edit introduction"),
+          title: plain(c.revision ? "Edit reply" : "Edit intro"),
           submit: plain(c.revision ? "Approve and send" : "Save draft"),
           blocks: [
             {
@@ -547,7 +547,7 @@ export function bridge(
     const feedback = {
       pause: "New intros paused. You can still answer existing threads.",
       resume: "Resumed. I’ll send fresh previews.",
-      disconnect: "Disconnected. No new introductions will go out.",
+      disconnect: "Disconnected. No new intros will go out.",
       skip: `I’ll leave ${c?.profile.name} out.${next ? ` Next up: ${next.profile.name}.` : ""}`,
       private:
         "Hidden from the Sales inbox. Earlier Slack snapshots can’t be recalled.",

@@ -146,7 +146,12 @@ test("logs intros, replies and chat with what the visitor got", async () => {
   await ask();
   await command("jump");
   await settle();
-  respond = () => ({ drafts: [2, 0, 1] });
+  respond = () => ({
+    asksAboutBonus: false,
+    direct: "happy to set that up.",
+    curious: "happy to. what should Sam prepare?",
+    brief: "let’s do it.",
+  });
   await command("inbound", { event: "a", text: "Can we schedule a call?" });
   await settle();
   // An abort at the deadline: no usage reported, though it may still be billed.

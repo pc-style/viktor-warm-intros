@@ -129,6 +129,7 @@ export default defineSchema({
     feature: v.union(
       v.literal("intro"),
       v.literal("reply"),
+      v.literal("prospect"),
       v.literal("chat"),
       v.literal("summary"),
     ),

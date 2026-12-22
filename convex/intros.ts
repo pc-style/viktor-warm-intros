@@ -15,6 +15,7 @@ import { person } from "./schema";
 import { employee } from "./team";
 import { explain, priority, select, tie } from "./targeting";
 import { openings, shared, stage, template } from "./handoff";
+import { replyDelay } from "./personas";
 import {
   decision,
   calendar,
@@ -228,10 +229,11 @@ async function generate(
   revision: number,
 ) {
   await ctx.db.patch("referrals", ref, { drafting: true, source: undefined });
-  await ctx.scheduler.runAfter(0, internal.drafting.generate, {
-    ref,
-    revision,
-  });
+  await ctx.scheduler.runAfter(
+    0,
+    revision ? internal.replies.suggest : internal.drafting.generate,
+    { ref, revision },
+  );
   // Actions are at-most-once. A lost result must not leave the queue stuck.
   await ctx.scheduler.runAfter(30000, internal.intros.saveDrafts, {
     ref,
@@ -372,9 +374,9 @@ async function record(
     !r.booked &&
     !remoteMode()
   ) {
-    const step = prospectStep(r.profile.id, r.revision, body);
-    if (step)
-      await ctx.scheduler.runAfter(step.delay, internal.intros.simulate, {
+    const delay = replyDelay(r.profile.id, r.revision, body);
+    if (delay)
+      await ctx.scheduler.runAfter(delay, internal.replies.prospect, {
         ref: r._id,
         revision: r.revision + 1,
       });
@@ -449,57 +451,16 @@ export const finish = internalMutation({
   },
 });
 
-// Fictional prospects have different priorities. A receipt, never an attempted send,
-// starts their clock. A real inbound event or a disconnect supersedes the script.
-function prospectStep(id: string, turn: number, body: string) {
-  if (
-    /\b(?:goodbye|leave it there|won’t bother|won't bother|never mind)\b/i.test(
-      body,
-    )
-  )
-    return;
-  if (turn === 0) {
-    switch (id) {
-      case "maya":
-        return {
-          delay: 22000,
-          text: "haha yep, still Fridays. we’re down to one page now though. can it use our own template? happy to take a look",
-        };
-      case "rosa":
-        return {
-          delay: 47000,
-          text: "Interesting. Our interview notes are confidential. Could we try a made-up example here first?",
-        };
-      case "jo":
-        return {
-          delay: 86000,
-          text: "Thanks for thinking of me! We just hired someone for this, so I’ll pass.",
-        };
-      // Ben reads the message but doesn't reply.
-      default:
-        return;
-    }
-  }
-  if (id === "maya" || id === "rosa") {
-    if (body.includes(calendar)) return { delay: 38000, text: null };
-    if (
-      turn === 2 &&
-      /\b(template|blank|section|test|example|made-up|dummy|fictional)\b/i.test(
-        body,
-      )
-    )
-      return {
-        delay: 27000,
-        text:
-          id === "maya"
-            ? "the last bit, where we explain what changed. can we book a demo for next week?"
-            : "A fictional study works for me. Can we schedule a call with Sam?",
-      };
-  }
-}
+// Fictional prospects answer through replies.ts. A receipt, never an attempted send,
+// starts their clock. A real inbound event or a disconnect supersedes them.
+// Null text books the call.
 export const simulate = internalMutation({
-  args: { ref: v.id("referrals"), revision: v.number() },
-  handler: async (ctx, { ref, revision }) => {
+  args: {
+    ref: v.id("referrals"),
+    revision: v.number(),
+    text: v.union(v.string(), v.null()),
+  },
+  handler: async (ctx, { ref, revision, text }) => {
     const r = await ctx.db.get("referrals", ref);
     if (!r || r.revision !== revision || r.blocked || r.booked || remoteMode())
       return;
@@ -507,11 +468,9 @@ export const simulate = internalMutation({
     if (!s?.connected || s.remote) return;
     const last = await thread(ctx, r).first();
     if (!last || last.incoming) return;
-    const step = prospectStep(r.profile.id, revision - 1, last.body);
-    if (!step) return;
-    if (step.text === null) {
+    if (text === null) {
       if (r.linkSent) await book(ctx, r);
-    } else await record(ctx, r, `sim:${revision}`, step.text, true);
+    } else await record(ctx, r, `sim:${revision}`, text, true);
   },
 });
 
@@ -926,7 +885,7 @@ export const command = mutation({
       revision === 1 &&
       !r.booked
     ) {
-      await ctx.scheduler.runAfter(0, internal.intros.simulate, {
+      await ctx.scheduler.runAfter(0, internal.replies.prospect, {
         ref: r._id,
         revision,
       });

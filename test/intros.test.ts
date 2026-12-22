@@ -351,7 +351,11 @@ test("a company that became a customer stays out after a skip", async () => {
 test("undoing a skip made while the draft was being written gets a new draft", async () => {
   vi.stubEnv("ANTHROPIC_API_KEY", "test-only");
   vi.stubGlobal("fetch", async () =>
-    claude({ drafts: ["how do you pick what makes the Friday page?"] }),
+    claude({
+      drafts: [
+        "nine slides down to a one-page report, our Fridays at Brightside could never. how’d you pick what stayed?",
+      ],
+    }),
   );
   const { cmd, view, advance } = await setup("web:");
   await cmd("skip");
@@ -360,7 +364,7 @@ test("undoing a skip made while the draft was being written gets a new draft", a
   await advance(50);
   const [maya] = await view();
   expect(maya).toMatchObject({ source: "model", awaitingPreview: true });
-  expect(maya.opener).toContain("makes the Friday page?");
+  expect(maya.opener).toContain("how’d you pick what stayed?");
 });
 test("private thread, duplicate events, stale approval and a confirmed link", async () => {
   const { cmd, advance, view, ledger } = await setup();
@@ -417,7 +421,10 @@ test("model uses only this prospect and sender, preserves the preview and drops 
     inputs.push({ ...input, style: system });
     const drafts = input.history?.length
       ? [2, 0, 1]
-      : ["How do you prepare your Friday updates?"];
+      : [
+          "How do you prepare your Friday updates?", // Ignores the shared memory.
+          "Nine slides to one page, our Fridays at Brightside could never. How’d you pick what stayed?",
+        ];
     return claude({ drafts });
   });
   const { view, cmd, advance, t, token, ledger } = await setup();
@@ -426,12 +433,13 @@ test("model uses only this prospect and sender, preserves the preview and drops 
   const [maya] = await view();
   expect(maya.source).toBe("model");
   expect(maya.opener).toContain(
-    "hey Maya! how do you prepare your Friday updates?",
+    "hey Maya! nine slides to one page, our Fridays at Brightside could never. how’d you pick what stayed?",
   );
   expect(inputs).toHaveLength(2);
   const input = inputs.find((i) => i.prospect.name === "Maya Chen");
   expect(input.style).toContain("lowercase");
   expect(input.prospect.about).toContain("Friday");
+  expect(input.memory).toBe("our Fridays at Brightside");
   expect(JSON.stringify(input)).not.toContain("Sparrow");
   await advance(899940);
   expect(await ledger()).toHaveLength(0);

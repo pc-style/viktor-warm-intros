@@ -249,9 +249,11 @@ test("without the model, “shorter” only cuts sentences the employee has seen
   expect(await ask("Make it shorter and less salesy")).toEqual(short);
   expect(short).toMatchObject({ intent: "rewrite", person: "Maya Chen" });
   expect(short.text).toMatch(/^hey Maya!.*Northline\?$/);
-  expect(opener.startsWith(short.text)).toBe(true);
+  expect(short.text).not.toContain("Viktor");
+  for (const line of short.text.split(/(?<=[.!?])\s+/))
+    expect(opener).toContain(line);
   expect((await ask("shorter but keep Brightside")).text).toMatch(
-    /Northline\?.*Brightside\.$/,
+    /Brightside\..*Northline\?$/,
   );
 });
 

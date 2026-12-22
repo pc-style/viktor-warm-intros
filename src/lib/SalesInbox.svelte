@@ -32,7 +32,8 @@
     lead = $derived(leads.find((c) => c.profile.id === selected));
   // Pick once. New activity reorders the list and must not swap the open lead.
   $effect(() => {
-    if (lead) return;
+    // Someone can arrive here to read one lead, which isn't there until the list loads.
+    if (lead || loading) return;
     reading = false;
     if (leads.length) selected = leads[0].profile.id;
   });

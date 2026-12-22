@@ -491,7 +491,7 @@
         <div>
           {card.text}{#if card.press}{" "}<b>{card.press}</b>.{/if}
           {#if stop === "end"}<a href={video} target="_blank" rel="noreferrer">
-              Watch it with AI drafts ↗
+              Watch the launch video ↗
             </a>{/if}
         </div>
         <div class="r steer">

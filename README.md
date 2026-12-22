@@ -1,8 +1,10 @@
 # Warm intros
 
-[Launch post](LAUNCH.md) · [One-page README](demo/Warm-Intros-README.pdf) · [51-second walkthrough](demo/Warm-Intros.mp4) · [Uncut browser run](demo/Browser-run.mp4)
+[Launch post](LAUNCH.md) · [One-page README](demo/Warm-Intros-README.pdf) · [Launch video](VIDEO.md) · [Uncut browser run](demo/Browser-run.mp4)
 
-Without a Convex URL, the site runs the Convex functions in memory in your browser. Each tab starts fresh, with fictional people and template drafts. [DEPLOY.md](DEPLOY.md) covers the hosted setup. The recordings show the full app with GPT-6.2 Sol enabled.
+https://github.com/user-attachments/assets/6493b249-70bd-44b3-9976-426845e84ede
+
+Without a Convex URL, the site runs the Convex functions in memory in your browser. Each tab starts fresh, with fictional people and template drafts. [DEPLOY.md](DEPLOY.md) covers the hosted setup. The browser run shows the full app with GPT-6.2 Sol enabled.
 
 Use Node 22.13+ and run `npm ci`, then `npm run backend` and `npm run dev` in separate terminals. `npm test` exercises the Convex workflows. The browser sandbox works without credentials. The optional [Slack app](slack/README.md) sends real Slack DMs in a separate workspace. LinkedIn, enrichment, credits and bookings stay simulated.
 

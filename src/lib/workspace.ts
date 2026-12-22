@@ -1,8 +1,39 @@
 import { team, type Employee } from "../../convex/team";
+import { staff } from "../../convex/world/staff";
+import { earlier, today } from "./messages";
 
 export const people = { ...team, Sam: "Sam Lee" };
 export type Member = keyof typeof people;
-export type Post = { from: Member; text: string; time: string; room: string };
+export const profiles: Record<
+  Member,
+  { role: string; city: string; joined: string }
+> = {
+  ...staff,
+  Sam: { role: "Sales Lead", city: "London", joined: "July 2023" },
+};
+export type Post = {
+  from: Member;
+  text: string;
+  time: string;
+  room: string;
+  // Working days ago. Left out for today.
+  day?: number;
+  // A reply under Sam's launch post.
+  thread?: boolean;
+};
+export function dayLabel(ago = 0) {
+  if (!ago) return "Today";
+  const date = new Date();
+  while (ago) {
+    date.setDate(date.getDate() - 1);
+    if (date.getDay() % 6) ago--;
+  }
+  return date.toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+  });
+}
 export const channels = ["general", "#sales", "#product", "#wins", "#random"];
 export const rooms = [...channels, ...Object.keys(people), "dm"];
 export const title = (room: string) =>
@@ -31,34 +62,51 @@ export const documents = [
   },
 ];
 export const posts: Post[] = [
+  ...earlier,
   {
     room: "general",
+    thread: true,
     from: "Alex",
     time: "10:17 AM",
     text: "If two of us know the same person, who sends it?",
   },
   {
     room: "general",
+    thread: true,
     from: "Sam",
     time: "10:18 AM",
     text: "Just one of you. We give it to the person with the closer connection.",
   },
   {
+    room: "general",
+    thread: true,
+    from: "Aisha",
+    time: "10:21 AM",
+    text: "What if they work somewhere that already uses us? I’d hate to pitch my own customer.",
+  },
+  {
+    room: "general",
+    thread: true,
+    from: "Hugo",
+    time: "10:22 AM",
+    text: "Viktor checks the customer list first, and I’ve just cleaned it up.",
+  },
+  {
     room: "#sales",
     from: "Leo",
-    time: "9:06 AM",
+    time: "10:26 AM",
     text: "Do we take over the thread when someone asks for a demo?",
   },
   {
     room: "#sales",
     from: "Sam",
-    time: "9:11 AM",
+    time: "10:31 AM",
     text: "No, let the person who knows them reply. I’ll take the call once it’s booked.",
   },
   {
     room: "#sales",
     from: "Nina",
-    time: "9:14 AM",
+    time: "10:34 AM",
     text: "got it. i’ll keep the conversation on linkedin then",
   },
   {
@@ -113,13 +161,13 @@ export const posts: Post[] = [
   {
     room: "Leo:Nina",
     from: "Leo",
-    time: "9:31 AM",
+    time: "10:21 AM",
     text: "You worked with Maya at Brightside, right? I only know her from a workshop.",
   },
   {
     room: "Leo:Nina",
     from: "Nina",
-    time: "9:32 AM",
+    time: "10:22 AM",
     text: "yeah! we used to sit next to each other",
   },
   {
@@ -140,4 +188,5 @@ export const posts: Post[] = [
     time: "10:11 AM",
     text: `Hey ${name}, posting the referral details in #general in a minute. Let me know if anything’s unclear.`,
   })),
+  ...today,
 ];

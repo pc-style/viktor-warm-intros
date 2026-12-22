@@ -10,6 +10,7 @@ import { z } from "zod";
 import { companies } from "./targeting";
 import { employee, team } from "./team";
 import { details } from "./demoProfiles";
+import { network as acquaintances } from "./world/network";
 import { action } from "./_generated/server";
 import { person } from "./schema";
 export type Connection = Infer<typeof person>;
@@ -59,6 +60,7 @@ export async function authorize(
     identity: user!.tokenIdentifier,
   };
 }
+// The prospects with hand-written profiles. Everyone else lives in world/.
 const people = [
   ["maya", "Maya Chen", "Northline", "Founder", "Leo"],
   ["maya", "Maya Chen", "Northline", "Founder", "Nina"],
@@ -67,7 +69,7 @@ const people = [
   ["ben", "Ben Cho", "Waypoint", "Founder", "Alex"],
   ["oliver", "Oliver Grant", "Metric", "COO", "Nina"],
   ["priya", "Priya Shah", "June", "Founder", "Nina"],
-  ["dana", "Dana Kim", "Unknown", "Founder", "Nina"],
+  ["dana", "Dana Kim", "Stealth startup", "Founder", "Nina"],
   ["eli", "Eli Foster", "Branch", "Founder", "Leo"],
   ["ana", "Ana Park", "Orbit", "Student", "Alex"],
   ["alex", "Alex West", "Twin", "CEO", "Alex"],
@@ -107,7 +109,7 @@ const mock: Network = {
   connections: async (_, owner) =>
     people
       .filter((row) => row[4] === owner)
-      .map(([id, name, company, role, employee]) => ({
+      .map(([id, name, company, role, employee]): Connection => ({
         id,
         name,
         company,
@@ -137,7 +139,8 @@ const mock: Network = {
               ? "Already contacted by a teammate"
               : undefined,
         workedTogether: employee === "Nina" && company === "Northline",
-      })),
+      }))
+      .concat(acquaintances(owner)),
   send: (ctx, a) =>
     ctx.runMutation(internal.provider.accept, { attempt: a.key, body: a.body }),
   lookup: (ctx, { key }) =>

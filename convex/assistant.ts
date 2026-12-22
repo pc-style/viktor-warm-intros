@@ -4,7 +4,7 @@ import { generateJSON } from "./model.ts";
 import type { Doc } from "./_generated/dataModel";
 type Contact = Pick<
   Doc<"referrals">,
-  "profile" | "reason" | "due" | "opener" | "private"
+  "profile" | "reason" | "due" | "opener" | "private" | "blocked"
 > & {
   status: string;
   history: Doc<"messages">[];
@@ -49,22 +49,31 @@ export async function suggest(
         history,
         choices,
         private: hidden,
+        blocked,
       }) => ({
         name: p.name,
         company: p.company,
         role: p.role,
-        reason,
-        example: p.facts?.example,
         status,
-        private: hidden,
-        minutesUntilSend:
-          due && !paused
-            ? Math.max(0, Math.ceil((due - offset - Date.now()) / 60000))
-            : undefined,
-        draft: history.length ? choices[0] : opener,
-        conversation: history
-          .slice(-3)
-          .map((m) => [m.incoming ? p.name : employee, m.body.slice(0, 400)]),
+        // Most of a network is ruled out. Its status is all there is to say.
+        ...(!blocked || history.length
+          ? {
+              reason,
+              example: p.facts?.example,
+              private: hidden,
+              minutesUntilSend:
+                due && !paused
+                  ? Math.max(0, Math.ceil((due - offset - Date.now()) / 60000))
+                  : undefined,
+              draft: history.length ? choices[0] : opener,
+              conversation: history
+                .slice(-3)
+                .map((m) => [
+                  m.incoming ? p.name : employee,
+                  m.body.slice(0, 400),
+                ]),
+            }
+          : {}),
       }),
     ),
   });

@@ -12,6 +12,8 @@
     ArrowRight,
   } from "@lucide/svelte";
   import type { Connection } from "../../convex/provider";
+  import { team, type Employee } from "../../convex/team";
+  import { page as pageOf } from "../../convex/world/pages";
   let { profile, close }: { profile: Connection; close: () => void } = $props();
   let dialog: HTMLDialogElement;
   onMount(() => {
@@ -19,6 +21,20 @@
     return () => dialog.close();
   });
   const info = $derived(profile.details);
+  // People from convex/world. Maya, Jo, Rosa and Ben are written by hand.
+  const page = $derived(profile.met ? pageOf(profile) : undefined);
+  const mutual = $derived(
+    page?.mutual.filter((name) => name !== team[profile.employee as Employee]),
+  );
+  // The files in static/. Everyone else gets initials and their company's color.
+  const portraits = ["ben", "jo", "maya", "rosa"];
+  const initials = $derived(
+    profile.name
+      .split(" ")
+      .map((part) => part[0])
+      .join("")
+      .slice(0, 2),
+  );
   const sections = [
     ["About", CircleUserRound],
     ["Activity", Newspaper],
@@ -41,7 +57,7 @@
         in
       </button>
       <span>Demo profile</span>
-      {#if info}{#each sections as [title, Icon]}<button
+      {#if info}{#each sections.filter(([title]) => title !== "About" || profile.about) as [title, Icon]}<button
             class="section"
             onclick={() => jump(title)}
           >
@@ -56,14 +72,16 @@
     <div>
       <article class="intro">
         <div class="cover">
-          {#if info}<img src="/{info.city}.webp" alt="" />{/if}
+          {#if info?.city}<img src="/{info.city}.webp" alt="" />{/if}
         </div>
         <div class="bio">
-          {#if info}<img
+          {#if portraits.includes(profile.id)}<img
               class="portrait"
               src="/{profile.id}.webp"
               alt=""
-            />{/if}
+            />{:else}<span class="portrait initials" aria-hidden="true">
+              {initials}
+            </span>{/if}
           <div class="identity">
             <div>
               <h1>{profile.name} <small>· 1st</small></h1>
@@ -76,6 +94,13 @@
               {#if info}<b class="counts">
                   {info.followers} followers · 500+ connections
                 </b>{/if}
+              {#if mutual?.length}<div class="muted">
+                  {mutual[0]}{mutual.length > 2
+                    ? ` and ${mutual.length - 1} other mutual connections`
+                    : mutual.length > 1
+                      ? ` and ${mutual[1]} are mutual connections`
+                      : " is a mutual connection"}
+                </div>{/if}
             </div>
             {#if info}<div class="affiliation">
                 <button onclick={() => jump("Experience")}>
@@ -105,11 +130,18 @@
         <article id="Activity">
           <h2>Activity</h2>
           <div class="row">
-            <img class="mini" src="/{profile.id}.webp" alt="" />
+            {#if portraits.includes(profile.id)}<img
+                class="mini"
+                src="/{profile.id}.webp"
+                alt=""
+              />{:else}<span class="mini initials" aria-hidden="true">
+                {initials}
+              </span>{/if}
             <div>
               <strong>{profile.name}</strong>
               <div class="muted">
-                {profile.role} at {profile.company} · 2d · <Globe2 size={13} />
+                {profile.role} at {profile.company} · {page?.latest.age ?? "2d"} ·
+                <Globe2 size={13} />
               </div>
             </div>
           </div>
@@ -132,7 +164,9 @@
             <div>
               <strong>{info.title}</strong>
               <div>{info.previous} · Full-time</div>
-              <div class="muted">{info.year - 4} – {info.year}</div>
+              <div class="muted">
+                {page?.before.from.slice(0, 4) ?? info.year - 4} – {info.year}
+              </div>
             </div>
           </div>
         </article>
@@ -143,6 +177,7 @@
             <div>
               <strong>{info.school}</strong>
               <div>{info.degree}</div>
+              {#if page}<div class="muted">{page.studied.join(" – ")}</div>{/if}
             </div>
           </div>
         </article>
@@ -158,7 +193,8 @@
                 {profile.employee} and {profile.name.split(" ")[0]}
                 {profile.workedTogether ? "worked together" : "are connected"}
               </strong>
-              {#if profile.workedTogether}<p>
+              {#if profile.met}<p>{profile.met}</p>
+              {:else if profile.workedTogether}<p>
                   They were teammates at {info.previous}.
                 </p>{/if}
             </div>
@@ -416,6 +452,19 @@
   .mini {
     width: 44px;
     border-radius: 50%;
+  }
+  .initials {
+    display: grid;
+    place-items: center;
+    background: var(--brand);
+    color: white;
+    font-size: 56px;
+    font-weight: 600;
+  }
+  .mini.initials {
+    flex: none;
+    height: 44px;
+    font-size: 16px;
   }
   .muted :global(svg) {
     vertical-align: middle;

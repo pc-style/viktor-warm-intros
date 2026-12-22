@@ -27,6 +27,8 @@
     rooms,
     roomKey,
     title,
+    profiles,
+    dayLabel,
     type Post,
     type Member,
   } from "./workspace";
@@ -80,8 +82,31 @@
     ...Object.keys(people).filter((p) => p !== employee),
   ]);
   const all = $derived([...posts, ...store.sent]);
-  const thread = posts.filter((p) => p.room === "general");
-  const roomPosts = $derived(all.filter((m) => m.room === room));
+  const thread = posts.filter((p) => p.thread);
+  const about = $derived(profiles[page as Member]);
+  const roomPosts = $derived(all.filter((m) => m.room === room && !m.thread));
+  // Like Slack, the sidebar lists people you've talked to. Directories has everyone.
+  const recent = $derived(
+    directory.filter((p) => {
+      const key = roomKey(p, employee);
+      return (
+        p === employee ||
+        p === page ||
+        store.stars.includes(employee + "-" + key) ||
+        all.some((m) => m.room === key)
+      );
+    }),
+  );
+  // Everyone still waiting is under My referrals.
+  const active = $derived(
+    activity.filter((a) => !["Queued", "Paused"].includes(a.status)),
+  );
+  // Open where the conversation is: at Sam's launch post in #general, else at the end.
+  $effect(() => {
+    if (!log || page === "dm") return;
+    const post = log.querySelector<HTMLElement>(".thread-start");
+    log.scrollTop = post ? post.offsetTop - log.offsetTop : log.scrollHeight;
+  });
   const nav = [
     { label: "Home", icon: House },
     { label: "DMs", icon: MessagesSquare },
@@ -137,6 +162,21 @@
     Alex: "#6251a0",
     Sam: "#ab6048",
   };
+  const tints = [
+    "#2f6b4f",
+    "#8a3f5e",
+    "#7a5a1e",
+    "#3d5a99",
+    "#8c4a2f",
+    "#4b6472",
+    "#744a8c",
+    "#5a6b2a",
+    "#9a3b3b",
+    "#2b5f8a",
+    "#6b5b4b",
+  ];
+  const tint = (name: string) =>
+    color[name] ?? tints[Object.keys(people).indexOf(name) % tints.length];
 </script>
 
 <svelte:window
@@ -154,12 +194,12 @@
       alt=""
     />{:else if name === "dm"}<img src="/bot.webp" alt="" />{:else}<span
       class={big ? "portrait" : "initial"}
-      style:background={color[name]}
+      style:background={tint(name)}
     >
       {name[0]}
     </span>{/if}
 {/snippet}
-{#snippet entry(r: string)}
+{#snippet entry(r: string, role = "")}
   <button
     class={["r entry", { active: page === r && !panel }]}
     onclick={() => show(r)}
@@ -167,6 +207,7 @@
     {#if channels.includes(r)}<Hash />{title(r).slice(1)}{:else}{@render avatar(
         r,
       )}{title(r)}{r === employee ? " (you)" : ""}{/if}
+    {#if role}<small>{role}</small>{/if}
     {#if store.stars.includes(employee + "-" + roomKey(r, employee))}<Star
         size={13}
         fill="currentColor"
@@ -240,7 +281,7 @@
     >
       <ChevronDown />Direct messages
     </button>
-    {#if dmsOpen}{#each directory as p}{@render entry(p)}{/each}{/if}
+    {#if dmsOpen}{#each recent as p}{@render entry(p)}{/each}{/if}
     <hr />
     <div class="r entry">Apps</div>
     {@render entry("dm")}
@@ -322,7 +363,10 @@
                 ch,
               )}{/each}
             <hr />{/if}
-          {#each directory as p}{@render entry(p)}{/each}{@render entry("dm")}
+          {#each directory as p}{@render entry(
+              p,
+              profiles[p as Member].role,
+            )}{/each}{@render entry("dm")}
           {#if panel === "Directories"}<hr />
             {#each ["Files", "Activity", "Drafts & sent"] as name}<button
                 onclick={() => open(name)}
@@ -354,11 +398,24 @@
         </section>
       {:else}
         {#key page}<div class="log" bind:this={log}>
-            <div class="day"><b>Today</b></div>
-            {#if page === "general" || page === "dm"}{@render children()}{/if}
-            {#if page === employee}<p class="notes">
-                Your notes · Only visible to you
+            {#snippet divider(day?: number)}<div class="day">
+                <b>{dayLabel(day)}</b>
+              </div>{/snippet}
+            {#snippet feed(list: Post[])}{#each list as post, i}
+                {#if !i || post.day !== list[i - 1].day}{@render divider(
+                    post.day,
+                  )}{/if}
+                {@render message(post)}
+              {/each}{/snippet}
+            {#if about}<p class="notes">
+                {page === employee
+                  ? "Your notes · Only visible to you"
+                  : `${about.role} · ${about.city} · Joined ${about.joined}`}
               </p>{/if}
+            {#if page === "general"}{@render feed(
+                roomPosts.filter((m) => !store.sent.includes(m)),
+              )}{:else if page === "dm"}{@render divider()}{/if}
+            {#if page === "general" || page === "dm"}{@render children()}{/if}
             {#snippet message(post: Post)}
               <div class="post">
                 {@render avatar(post.from, true)}
@@ -371,9 +428,8 @@
             {#if page === "general"}
               <details class="thread">
                 <summary>
-                  {#each thread as post}{@render avatar(
-                      post.from,
-                      false,
+                  {#each new Set(thread.map((p) => p.from)) as name}{@render avatar(
+                      name,
                     )}{/each}
                   {thread.length} replies
                   <time>Last reply at {thread.at(-1)?.time}</time>
@@ -381,13 +437,13 @@
                 {#each thread as post}{@render message(post)}{/each}
               </details>
             {/if}
-            {#each page === "general" ? store.sent.filter((m) => m.room === room) : roomPosts as post}
-              {@render message(post)}
-            {/each}
+            {#if page === "general"}{#each store.sent.filter((m) => m.room === room) as post}{@render message(
+                  post,
+                )}{/each}{:else}{@render feed(roomPosts)}{/if}
           </div>{/key}
         {#if page === "dm"}
-          {#if activity.length > 1}<div class="switcher r">
-              {#each activity as a}<button onclick={() => show("dm", a.id)}>
+          {#if active.length > 1}<div class="switcher r">
+              {#each active as a}<button onclick={() => show("dm", a.id)}>
                   {a.name} · {a.status}
                 </button>{/each}
             </div>{/if}
@@ -475,6 +531,10 @@
   }
   :global(#v) .entry {
     white-space: nowrap;
+  }
+  .entry small {
+    color: #616061;
+    font-weight: 400;
   }
   :global(#v) .entry:hover {
     background: #e9dfea;

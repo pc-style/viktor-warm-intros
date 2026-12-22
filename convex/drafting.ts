@@ -27,7 +27,7 @@ export const ask = action({
     });
     if (
       !state?.connected ||
-      state.contacts.length > 20 ||
+      state.contacts.length > 100 ||
       message.length > 1200 ||
       recent.length > 4 ||
       recent.some((t) => t.length > 800)

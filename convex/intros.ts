@@ -145,6 +145,8 @@ export const view = query({
       offset: s?.offset ?? 0,
       contacts: contacts.sort(
         (a, b) =>
+          Number(!!a.blocked && !a.revision) -
+            Number(!!b.blocked && !b.revision) ||
           (a.due ?? Infinity) - (b.due ?? Infinity) ||
           priority(b.profile) - priority(a.profile),
       ),
@@ -591,8 +593,9 @@ export const importNetwork = internalMutation({
         .unique();
       if (claim) {
         if (p.suppression || p.facts?.exclude) {
+          // Coworkers share contacts. One already ruled out leaves the queue as it was.
+          if (!claim.blocked) affected.add(claim.session);
           await block(ctx, claim, p.suppression ?? p.facts!.exclude!);
-          affected.add(claim.session);
           continue;
         }
         if (

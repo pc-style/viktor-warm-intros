@@ -1,3 +1,5 @@
+import { coworkers } from "./world/voices.ts";
+
 // Fictional, opt-in examples. Never learn style from someone else's messages.
 export const voices: Record<
   string,
@@ -42,6 +44,7 @@ export const voices: Record<
     example:
       "Hey Ben. Still writing Monday’s shortlist by hand? Thought of you. Viktor can draft it from interview notes.",
   },
+  ...coworkers,
 };
 
 export const voice = (employee: string) =>

@@ -28,7 +28,7 @@ test("Slack rewrites stay in their thread, require review and expire after a man
   await bot.handle("employee2", "connect");
   await bot.sync();
   const jo = await t.run(async (ctx) => {
-    const rows = await ctx.db.query("referrals").take(20);
+    const rows = await ctx.db.query("referrals").collect();
     const id = rows.find((row) => row.profile.id === "jo")!._id;
     await ctx.db.patch("referrals", id, { drafting: true });
     return id;

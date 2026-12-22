@@ -281,11 +281,14 @@
       }
       const rects = all.map((el) => el.getBoundingClientRect());
       const clip = all[0]?.closest(".log, main")?.getBoundingClientRect();
-      const left = Math.min(...rects.map((r) => r.left)) - 6,
-        right = Math.max(...rects.map((r) => r.right)) + 6,
+      const left = Math.max(Math.min(...rects.map((r) => r.left)) - 6, 2),
+        right = Math.min(
+          Math.max(...rects.map((r) => r.right)) + 6,
+          innerWidth - 2,
+        ),
         top = Math.max(
           Math.min(...rects.map((r) => r.top)) - 6,
-          clip?.top ?? 0,
+          clip?.top ?? 2,
         ),
         bottom = Math.min(
           Math.max(...rects.map((r) => r.bottom)) + 6,
@@ -336,7 +339,11 @@
     if (!moved) return;
     moved = false;
     const target = node.querySelector<HTMLElement>(".go") ?? anchors(at)[0];
-    if (target.tabIndex < 0) target.tabIndex = -1;
+    if (target.tabIndex < 0) {
+      target.tabIndex = -1;
+      // The tour's ring already marks it.
+      target.style.outline = "none";
+    }
     target.focus({ preventScroll: true });
   }
 </script>
@@ -357,13 +364,23 @@
   <button
     bind:this={pill}
     class={{ on }}
-    aria-label={on ? (box || hold ? "Hide tour" : "Show tour") : undefined}
+    aria-label={on
+      ? box || hold
+        ? "Hide tour"
+        : "Show tour"
+      : connected
+        ? "Resume tour"
+        : undefined}
     onclick={toggle}
   >
-    {on ? "Tour" : connected ? "Resume tour" : "Take the tour"}
+    {on || (connected && vw <= 700)
+      ? "Tour"
+      : connected
+        ? "Resume tour"
+        : "Take the tour"}
   </button>
   <label class="r" data-tour="who">
-    You’re
+    <span class="wide">You’re</span>
     <select
       aria-label="You’re (switch employee)"
       disabled={busy}
@@ -378,13 +395,14 @@
   </label>
   <button
     data-tour="who"
+    aria-label="Reset demo"
     disabled={busy}
     onclick={() => {
       ended = false;
       run("reset");
     }}
   >
-    <RotateCcw />Reset demo
+    <RotateCcw />{vw > 700 ? "Reset demo" : "Reset"}
   </button>
   <a href={video} target="_blank" rel="noreferrer">AI walkthrough ↗</a>
 </div>
@@ -473,11 +491,6 @@
     gap: 4px;
     flex-wrap: wrap;
   }
-  @media (max-width: 810px) {
-    :global(#v) .bar {
-      display: contents;
-    }
-  }
   .bar a {
     color: var(--lilac);
     white-space: nowrap;
@@ -496,6 +509,28 @@
     border-radius: 6px;
     padding: 5px 6px;
     cursor: pointer;
+  }
+  @media (max-width: 900px) {
+    :global(#v) .bar {
+      display: contents;
+    }
+    /* The last card links it too. */
+    .bar a {
+      display: none;
+    }
+  }
+  @media (max-width: 700px) {
+    label {
+      padding: 0;
+    }
+    /* A full-size target around the same small pill the buttons show. */
+    select {
+      border: solid transparent;
+      border-width: 6px 0;
+      border-radius: 14px;
+      background-clip: padding-box;
+      padding: 0 2px 0 8px;
+    }
   }
   .ring {
     position: fixed;

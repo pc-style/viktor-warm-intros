@@ -437,6 +437,20 @@
     padding: 10px;
     color: #555;
   }
+  @media (max-width: 900px), (pointer: coarse) {
+    button {
+      min-height: 44px;
+    }
+    .logo {
+      min-height: 0;
+      position: relative;
+    }
+    .logo::after {
+      content: "";
+      position: absolute;
+      inset: -5px;
+    }
+  }
   @media (max-width: 960px) {
     .layout {
       grid-template-columns: 1fr 270px;
@@ -455,6 +469,10 @@
     }
   }
   @media (max-width: 760px) {
+    dialog {
+      font-size: 16px;
+      -webkit-text-size-adjust: 100%;
+    }
     .layout {
       display: block;
       width: 100%;
@@ -481,14 +499,9 @@
       margin: 0;
     }
     .actions button {
-      font-size: 14px;
+      flex: 1;
+      justify-content: center;
       padding: 6px 12px;
-    }
-    nav {
-      gap: 6px;
-    }
-    .logo {
-      transform: scale(0.9);
     }
   }
 </style>

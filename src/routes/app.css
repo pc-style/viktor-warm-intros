@@ -25,6 +25,10 @@ body {
   -webkit-font-smoothing: antialiased;
   border-radius: 12px;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  /* The app gets whatever the demo bars leave. Very short screens scroll. */
+  height: max(100dvh, 560px);
 }
 #v * {
   box-sizing: border-box;
@@ -52,10 +56,16 @@ body {
     background 0.13s,
     scale 0.13s;
 }
-#v button:hover,
 #v .on {
   background: var(--line);
   color: var(--ink);
+}
+/* Touch keeps :hover after a tap, which would look like the selected state. */
+@media (hover: hover) {
+  #v button:hover {
+    background: var(--line);
+    color: var(--ink);
+  }
 }
 #v button:active {
   scale: 0.96;
@@ -155,7 +165,7 @@ body {
   font-size: 13px;
   color: var(--dim);
 }
-#v .top small {
+#v .top > small {
   margin-right: 9px;
 }
 /* Viktor speaking over the app: the welcome, LinkedIn consent and tour cards. */
@@ -582,7 +592,7 @@ body {
   width: 22px;
   height: 22px;
 }
-#v .top button {
+#v :is(.top, .bar) > button {
   font-size: 13px;
 }
 #v .sl .post {
@@ -601,6 +611,9 @@ body {
   #v .rail {
     width: 58px;
   }
+  #v .rail button {
+    padding-inline: 0;
+  }
   #v .center {
     padding: 16px;
   }
@@ -608,7 +621,7 @@ body {
     max-width: 85%;
   }
 }
-@media (max-width: 810px) {
+@media (max-width: 700px) {
   #v aside,
   #v .sl aside,
   #v .rail,
@@ -637,7 +650,7 @@ body {
     padding: 5px;
     gap: 1px;
   }
-  #v .top button {
+  #v :is(.top, .bar) > button {
     padding: 4px 7px;
     font-size: 12px;
   }
@@ -649,7 +662,7 @@ body {
   }
 }
 @media (max-width: 500px) {
-  #v .frame:not(.sl) header button svg,
+  #v .frame:not(.sl) header button:not(.end) svg,
   #v .hide {
     display: none;
   }
@@ -672,14 +685,11 @@ body {
   #v .ghost {
     font-size: 14px;
   }
-  #v .top button {
+  #v :is(.top, .bar) > button {
     font-size: 12px;
   }
   #v header .title {
     font-size: 13px;
-  }
-  #v .line {
-    align-items: start;
   }
   #v .foot {
     font-size: 12px;
@@ -736,20 +746,11 @@ body {
   overflow-wrap: anywhere;
 }
 @media (max-width: 400px) {
-  #v .top button {
+  #v :is(.top, .bar) > button {
     padding: 4px 5px;
   }
   #v .top svg {
     display: none;
-  }
-  #v .line {
-    flex-wrap: wrap;
-  }
-  #v .line > div {
-    width: 100%;
-  }
-  #v .line .end {
-    margin-left: 0;
   }
   #v .title .tile {
     display: none;
@@ -757,7 +758,7 @@ body {
 }
 
 #v .frame.sl {
-  display: block;
+  flex-direction: column;
   background: #4a154b;
   padding: 0 5px 5px 0;
   --bg: white;
@@ -1066,6 +1067,10 @@ body {
   #v .dock {
     width: 55px;
   }
+  #v .sl .dock button {
+    padding-inline: 0;
+    font-size: 11px;
+  }
   #v .team {
     font-size: 16px;
   }
@@ -1073,7 +1078,7 @@ body {
     padding: 3px 8px;
   }
 }
-@media (max-width: 810px) {
+@media (max-width: 700px) {
   #v .workspace {
     min-height: 555px;
   }
@@ -1088,8 +1093,7 @@ body {
     height: 33px;
   }
 }
-@media (max-width: 600px) {
-  #v .dock,
+@media (max-width: 700px) {
   #v .sl .searchbar,
   #v .fmt {
     display: none;
@@ -1226,7 +1230,7 @@ body {
   #v .top {
     row-gap: 3px;
   }
-  #v .top button {
+  #v :is(.top, .bar) > button {
     font-size: 12px;
     padding: 4px 6px;
   }
@@ -1258,7 +1262,7 @@ body {
   #v .sl .workspace .post {
     padding: 6px 10px 17px;
   }
-  #v .top button {
+  #v :is(.top, .bar) > button {
     padding: 3px 5px;
   }
 }
@@ -1343,4 +1347,218 @@ body {
   font-size: 10px;
   margin: 7px 0;
   gap: 6px;
+}
+
+/* Touch sizes. One floor for every control, so it has to beat the dense
+   desktop heights above. Fields stay at 16px because iOS zooms into less. */
+@media (max-width: 900px), (pointer: coarse) {
+  #v :is(button, summary, select, input) {
+    min-height: 44px !important;
+  }
+  #v :is(button, select) {
+    min-width: 44px !important;
+  }
+  #v :is(textarea, input, select) {
+    font-size: 16px !important;
+  }
+  #v .draft-edit {
+    field-sizing: content;
+  }
+  #v summary:not(.thread summary) {
+    padding-block: 11px;
+  }
+  #v .sl .searchbar {
+    height: 52px;
+  }
+  #v .searchbar span {
+    height: 44px;
+  }
+  #v .tabs {
+    height: auto;
+  }
+}
+
+/* Phones: full-screen conversation, tab bars at the bottom. */
+@media (max-width: 700px) {
+  #v {
+    border-radius: 0;
+    -webkit-text-size-adjust: 100%;
+  }
+  /* First line: places. Second line: demo tools. Both have to fit 390px. */
+  #v .top {
+    gap: 0;
+    padding: 0 4px;
+  }
+  #v :is(.top, .bar) > button {
+    flex: 1 0 auto;
+    padding: 0 6px;
+    font-size: 13px;
+    /* The border is part of the target but not of the visible pill. */
+    border-block: 6px solid transparent;
+    border-radius: 14px;
+    background-clip: padding-box;
+  }
+  #v .top::after {
+    content: "";
+    order: 1;
+    width: 100%;
+    border-top: 1px solid var(--line);
+  }
+  #v .top > small {
+    flex: 0 0 60px;
+    margin: 0 2px 0 6px;
+    line-height: 15px;
+  }
+  #v .top .bar > *,
+  #v .top .bar ~ button {
+    order: 2;
+    flex: none;
+    margin-left: 2px;
+  }
+  #v .top svg {
+    display: none;
+  }
+  #v .top .bar ~ [aria-expanded] {
+    margin-left: auto;
+  }
+  #v .top > [aria-expanded] svg {
+    display: block;
+    width: 18px;
+    height: 18px;
+  }
+  @media (max-width: 389px) {
+    #v .top > small {
+      display: none;
+    }
+    #v .top .bar > *,
+    #v .top .bar ~ button {
+      margin-left: 0;
+    }
+    #v .top .bar ~ button {
+      padding: 0 3px;
+    }
+  }
+
+  #v .frame.sl {
+    font-size: 16px;
+    line-height: 23px;
+  }
+  #v .workspace header {
+    padding: 0 4px;
+    gap: 0;
+    height: 46px;
+    min-height: 46px;
+  }
+  #v .workspace header :is(strong, h1) {
+    margin-left: 8px;
+  }
+  #v .browsing header :is(strong, h1) {
+    margin-left: 14px;
+  }
+  #v .sl .post > :is(img, .portrait) {
+    width: 34px;
+    height: 34px;
+  }
+  #v .sl .workspace .post {
+    padding-inline: 12px;
+    gap: 10px;
+  }
+  #v .letter {
+    line-height: 23px;
+  }
+  #v .sl .actions {
+    gap: 8px;
+  }
+  #v .sl .actions button {
+    flex: 1 1 auto;
+    font-size: 15px;
+  }
+  /* The send button fills the box, so clipping would hide its focus ring. */
+  #v .sl .write {
+    overflow: visible;
+  }
+  #v .sl .write .end {
+    border-radius: 0 8px 8px 0;
+  }
+  #v .browse button {
+    font-size: 16px;
+    font-weight: 400;
+  }
+  #v .browse .entry {
+    gap: 12px;
+  }
+
+  #v .frame:not(.sl) {
+    flex-direction: column;
+  }
+  #v .rail {
+    display: flex;
+    order: 1;
+    flex-direction: row;
+    justify-content: space-around;
+    gap: 0;
+    width: 100%;
+    padding: 4px 6px;
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+  #v .rail :is(img, .initial) {
+    display: none;
+  }
+  #v .rail button {
+    flex: 1;
+    font-size: 11px;
+  }
+  #v .rail button svg {
+    width: 44px;
+    height: 32px;
+    padding: 7px;
+  }
+  #v .frame:not(.sl) header {
+    padding: 2px 4px 2px 12px;
+    gap: 4px;
+  }
+  #v .frame:not(.sl) header button {
+    padding-inline: 10px;
+    font-size: 14px;
+  }
+  #v .frame:not(.sl) header button.end svg {
+    width: 20px;
+    height: 20px;
+  }
+  #v .center {
+    font-size: 16px;
+    line-height: 23px;
+  }
+  #v .center small {
+    font-size: 14px;
+  }
+  #v .line {
+    flex-wrap: wrap;
+  }
+  #v .line > div {
+    width: 100%;
+  }
+  #v .line > div ~ .end {
+    margin: 0 auto 0 0;
+  }
+  #v button.line {
+    justify-content: space-between;
+  }
+  #v .center .outline {
+    font-size: 14px;
+  }
+  #v .tiny {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    flex: none;
+    font-size: 14px;
+  }
+  #v .tiny button {
+    flex: none;
+  }
+  /* These touch a clipping edge, so an outer ring would be cut off. */
+  #v :is(.top, .bar, .switcher, .tiny) > button:focus-visible {
+    outline-offset: -2px;
+  }
 }

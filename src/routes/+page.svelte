@@ -4,12 +4,8 @@
     ArrowUp,
     MessageSquare,
     ListTree,
-    Send,
     SlidersHorizontal,
-    Plus,
-    Smile,
     Plug,
-    Compass,
     LoaderCircle,
     ArrowRight,
     History,
@@ -18,12 +14,15 @@
     RotateCcw,
     Briefcase,
     Inbox,
-    LayoutGrid,
+    Bell,
     Check,
     Pause,
     Play,
   } from "@lucide/svelte";
   import Slack from "../lib/Slack.svelte";
+  import Message, { avatar, text } from "../lib/Message.svelte";
+  import Composer from "../lib/Composer.svelte";
+  import { now } from "../lib/workspace";
   import type { FunctionReturnType } from "convex/server";
   import type { api } from "../../convex/_generated/api";
   import "./app.css";
@@ -99,6 +98,7 @@
   type Answer = FunctionReturnType<typeof api.drafting.ask>;
   type Turn = {
     question: string;
+    time: string;
     answer?: Answer;
     original?: string;
     revision?: number;
@@ -139,7 +139,7 @@
       .flatMap((t) => [t.question.slice(0, 800), t.answer?.text ?? ""]);
     const focus = current?.profile.id ?? "";
     question = "";
-    chats[owner] = [...turns.slice(-9), { question: message }];
+    chats[owner] = [...turns.slice(-9), { question: message, time: now() }];
     const turn = chats[owner].at(-1)!;
     await tick();
     lastMessage?.scrollIntoView({ block: "nearest" });
@@ -452,6 +452,15 @@
         ? `in ${minutes} min (${local})`
         : `on ${local}`;
   }
+  /** When Viktor picked up this queue. */
+  const cardTime = $derived(
+    contacts.length
+      ? new Date(contacts[0]._creationTime).toLocaleTimeString("en-US", {
+          hour: "numeric",
+          minute: "2-digit",
+        })
+      : "10:15 AM",
+  );
   const activity = $derived(
     contacts
       .filter((c) => !c.blocked || c.revision)
@@ -468,14 +477,23 @@
   <title>Warm intros · Viktor</title><link rel="icon" href="/bot.webp" />
 </svelte:head>
 {#snippet composerSlot()}
-  {#if !slack && !question && !asking}<button
+  {#if !question && !asking}<button
       class="suggestion"
       onclick={() => insert(hint)}
     >
       {hint}
     </button>{/if}
-  <form
-    class={slack ? "write ask" : "composer ask"}
+  {#if slack}<Composer
+      bind:input
+      bind:value={question}
+      label="Message Viktor"
+      sendLabel="Send to Viktor"
+      maxlength={1200}
+      disabled={asking}
+      typing={asking || current?.drafting ? "Viktor" : ""}
+      send={ask}
+    />{:else}<form
+    class="composer ask"
     onsubmit={(e) => {
       e.preventDefault();
       ask();
@@ -484,11 +502,7 @@
     <textarea
       bind:this={input}
       aria-label="Message Viktor"
-      placeholder={asking
-        ? "Viktor is working…"
-        : slack
-          ? "Message Viktor"
-          : "Add to what I’m doing"}
+      placeholder={asking ? "Viktor is working…" : "Add to what I’m doing"}
       rows="1"
       maxlength="1200"
       bind:value={question}
@@ -499,49 +513,20 @@
         }
       }}></textarea>
     <div class="r foot">
-      {#if !slack}
-        {#if current}<button
-            type="button"
-            title="Add {current.profile.name} to message"
-            onclick={() => insert(current?.profile.name + " ")}
-          >
-            <Plus />
-          </button>{/if}
-        <button type="button" title="Add a smile" onclick={() => insert(" 🙂")}>
-          <Smile />
-        </button>
-        <small class="dim">Smart</small>
-      {:else if !question && !asking}<button
-          type="button"
-          class="hint"
-          onclick={() => insert(hint)}
-        >
-          {hint}
-        </button>{/if}
       <button
         class="end primary"
         disabled={!question.trim() || asking}
         aria-label="Send to Viktor"
       >
-        {#if slack}<Send />{:else}<ArrowUp />{/if}
+        <ArrowUp />
       </button>
     </div>
-  </form>
+  </form>{/if}
 {/snippet}
 {#snippet discussion()}
   {#each discussionRows as { turn, a, target }, i}
     <div class="exchange">
-      {#if slack}<div class="post">
-          <span class="portrait">{employee[0]}</span>
-          <div class="copy">
-            <strong>{team[employee]}</strong>
-            <div>{turn.question}</div>
-          </div>
-        </div>{:else}<div class="mine">{turn.question}</div>{/if}
-      <div class="post">
-        <img src="/bot.webp" alt="" />
-        <div class="copy">
-          <strong>Viktor</strong>
+      {#snippet answer()}
           <div class={{ bubble: !slack }} aria-live="polite">
             {#if !a}<span class="dim">Thinking…</span>
             {:else if a.intent === "answer"}{a.text}
@@ -633,8 +618,34 @@
                 {/if}
               </div>{/if}
           </div>
+      {/snippet}
+      {#if slack}
+        <Message
+          id="{employee}-ask-{turn.time}-{turn.question}"
+          from={employee}
+          time={turn.time}
+          threaded={false}
+        >
+          {@render text(turn.question)}
+        </Message>
+        <Message
+          id="{employee}-answer-{turn.time}-{turn.question}"
+          from="dm"
+          time={turn.time}
+          threaded={false}
+        >
+          {@render answer()}
+        </Message>
+      {:else}
+        <div class="mine">{turn.question}</div>
+        <div class="post">
+          <img src="/bot.webp" alt="" />
+          <div class="copy">
+            <strong>Viktor</strong>
+            {@render answer()}
+          </div>
         </div>
-      </div>
+      {/if}
     </div>
   {/each}
   <div bind:this={lastMessage}></div>
@@ -968,14 +979,17 @@
           {composerSlot}
           paused={!!data?.paused}
         >
-          <div class="post thread-start">
-            {#if page === "general"}<div class="portrait">S</div>{:else}<img
-                src="/bot.webp"
-                alt=""
-              />{/if}
-            <div class="copy">
-              {#if page === "general"}<strong>Sam Lee</strong>
-                <time>10:14 AM</time>
+          <Message
+            id={page === "general" ? "launch" : "viktor"}
+            from={page === "general" ? "Sam" : "dm"}
+            time={page === "general" ? "10:14 AM" : cardTime}
+            reactions={page === "general"
+              ? { "🙌": ["Leo", "Alex"], "💸": ["Leo"] }
+              : {}}
+            threaded={page === "general"}
+            class="thread-start"
+          >
+              {#if page === "general"}
                 <div class="letter">
                   <p>
                     <b>
@@ -1020,7 +1034,7 @@
                       {voices[employee].example}
                     </div>
                   </div>{/if}
-              {:else}<strong>Viktor</strong> <span class="tag">APP</span>
+              {:else}
                 {#if undo}<div class="r">
                     <span role="status">
                       Okay, I won’t message {undo.profile.name.split(" ")[0]}.
@@ -1115,8 +1129,7 @@
                     No intros are scheduled.
                   </p>
                   {@render whyButton("See why")}{/if}{/if}
-            </div>
-          </div>
+          </Message>
           {#if page === "dm" && connected}{@render discussion()}{/if}
         </Slack>{/key}
     {:else}
@@ -1130,12 +1143,12 @@
           class={{ current: page === "activity" }}
           onclick={() => show(connected ? "activity" : "dm")}
         >
-          <Inbox />Activity
+          <Bell />Activity
         </button><button
           class={{ current: sales }}
           onclick={() => show("sales")}
         >
-          <LayoutGrid />Spaces
+          <Inbox />Sales
         </button>{#if connected}<button
             onclick={async () => {
               await show("job");
@@ -1143,10 +1156,7 @@
             }}
           >
             <Plug />Integrations
-          </button>{/if}{#if employee === "Nina"}<img
-            src="/nina.webp"
-            alt="Nina"
-          />{:else}<span class="initial">{employee[0]}</span>{/if}
+          </button>{/if}{@render avatar(employee)}
       </nav>
       <aside>
         {#if connected}<button class="ask-viktor" onclick={() => show("chat")}>
@@ -1170,8 +1180,6 @@
             <span class="tile"><Star /></span>Warm intros {#if contacts.some((c) => c.drafting || c.pending)}<LoaderCircle
                 class="spinner"
               />{/if}
-          </button><button onclick={() => show("activity")}>
-            <Compass />Browse jobs
           </button>{/if}
       </aside>
       <main>
@@ -1430,7 +1438,7 @@
   #v .sl .r .why {
     margin-left: 6px;
   }
-  #v .frame {
+  #v .frame:not(.sl) {
     min-height: calc(100dvh - 50px);
   }
   #v .post {
@@ -1442,16 +1450,13 @@
   #v .top {
     min-height: 50px;
   }
-  #v .sl .copy {
-    max-width: 730px;
-  }
   #v .top small {
     color: #b8b8bf;
   }
   #v .post .copy strong {
     font-weight: 700;
   }
-  #v .copy .decision {
+  #v .sl .decision {
     margin-top: 8px;
   }
   #v .r.actions {
@@ -1469,20 +1474,6 @@
     white-space: nowrap;
     color: #1264a3;
     font-size: 13px;
-  }
-  #v .sl .primary {
-    background: #007a5a;
-    color: white;
-  }
-  #v .sl .reject {
-    background: #c7164c;
-    color: white;
-  }
-  #v .sl .outline {
-    border: 1px solid #aaa;
-  }
-  #v .sl button:hover {
-    filter: brightness(0.95);
   }
   #v .ask {
     flex: none;
@@ -1506,11 +1497,6 @@
   #v .ask button:disabled {
     opacity: 0.45;
     cursor: default;
-  }
-  #v .ask .hint {
-    font-style: italic;
-    color: var(--dim);
-    text-align: left;
   }
   #v .exchange {
     display: flex;
@@ -1574,11 +1560,23 @@
     border-radius: 6px;
     padding: 10px;
   }
-  #v .sl .exchange .post {
-    padding-block: 4px;
-  }
   #v .sl .exchange {
     gap: 0;
+    margin-top: 0;
+  }
+  #v .sl :global(.thread-start .copy) {
+    max-width: 760px;
+  }
+  #v .sl p {
+    margin: 0 0 8px;
+  }
+  #v .sl .suggestion {
+    margin: 0 20px 8px;
+    padding: 0 12px;
+    border-radius: 14px;
+    border-color: #1d1c1d4d;
+    color: var(--ink);
+    font-weight: 400;
   }
   #v .sl .exchange .quote {
     border-color: #ddd;

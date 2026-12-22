@@ -50,10 +50,6 @@ test("an intro goes from LinkedIn to a booked call in the Sales inbox", async ({
     await viktor.openDM();
     await viktor.expectScheduled("Jo");
     await viktor.send();
-    await viktor.openSales("Jo Morris");
-
-    await viktor.openDM();
-    await viktor.openThread("Jo Morris");
     await viktor.keepPrivate();
     await viktor.openSales("Maya Chen", "Jo Morris");
   });

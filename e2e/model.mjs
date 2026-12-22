@@ -4,8 +4,10 @@
 import { createServer } from "node:http";
 
 export const apiKey = "e2e-not-a-real-key";
-// Must pass the opener checks in convex/drafting.ts, or the app falls back to its template.
-export const question = "how do you choose which result leads the update?";
+// Must pass the app's checks on openers, or it falls back to its template. So it is one plain
+// question that names a memory Nina and Maya share and something from Maya's latest post.
+export const question =
+  "how do you pick what goes in a client report since Brightside?";
 
 // The schema in the request says which answer the caller will accept.
 function answer(schema) {

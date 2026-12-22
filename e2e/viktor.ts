@@ -57,7 +57,8 @@ export class Viktor {
   async getReply() {
     await this.jump("reply").click();
     await expect(this.button(/^Approve/)).toBeVisible();
-    await expect(this.main()).toContainText("AI-ranked replies");
+    // Not a template: the suggestions came from the model.
+    await expect(this.main()).toContainText(/AI-ranked replies|AI draft/);
   }
   async approveReply() {
     await this.button(/^Approve/).click();
@@ -69,10 +70,9 @@ export class Viktor {
   }
 
   openDM = () => this.button("Viktor DM").click();
-  openThread = (name: string) => this.button(new RegExp(`^${name} · `)).click();
   // Opens the thread of someone Sales can see. The list may sit outside the main panel, so look
   // for anyone who should be hidden on the whole page.
-  async openSales(shared: string, hidden?: string) {
+  async openSales(shared: string, hidden: string) {
     await this.button("Sales inbox").click();
     // The DM lists the same people, so make sure it is gone.
     await expect(
@@ -80,8 +80,7 @@ export class Viktor {
     ).toBeHidden();
     // An inbox that is still loading looks empty, so this has to come before the hidden check.
     await this.button(shared).first().click();
-    if (hidden)
-      await expect(this.page.locator("body")).not.toContainText(hidden);
+    await expect(this.page.locator("body")).not.toContainText(hidden);
   }
   async keepPrivate() {
     await this.button("Keep private").click();

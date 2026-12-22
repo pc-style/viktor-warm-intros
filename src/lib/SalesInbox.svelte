@@ -279,7 +279,7 @@
   :global(#v:has(.inbox)) {
     display: flex;
     flex-direction: column;
-    height: 100dvh;
+    height: max(100dvh, 560px);
   }
   :global(#v:has(.inbox) .frame:not(.sl)) {
     flex: 1;
@@ -289,6 +289,7 @@
     display: flex;
     flex: 1;
     min-width: 0;
+    min-height: 0;
   }
   :global(#v) .inbox aside {
     width: 316px;
@@ -304,6 +305,7 @@
   }
   :global(#v) .filters button {
     width: auto;
+    justify-content: center;
     margin: 0;
     min-height: 28px;
     padding: 3px 10px;
@@ -576,11 +578,32 @@
     .lead {
       padding: 16px 14px 32px;
     }
+    .columns {
+      font-size: 16px;
+      line-height: 23px;
+    }
     .columns div dl {
       display: block;
     }
     section dd {
       margin: 2px 0 14px;
+    }
+  }
+  @media (max-width: 500px) {
+    :global(#v) .inbox header {
+      flex-wrap: wrap;
+      padding-bottom: 12px;
+    }
+    .name {
+      flex: 1;
+    }
+    .end,
+    :global(#v) .end button {
+      flex: 1 0 auto;
+    }
+    .end {
+      width: 100%;
+      padding-left: 6px;
     }
   }
 </style>

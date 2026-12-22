@@ -5,7 +5,7 @@ import { z } from "zod";
 import { internalAction, internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { decision, handoff, questions, replies } from "./conversation";
-import { generateJSON } from "./model";
+import { generateJSON, modelEnabled } from "./model";
 import { persona, scripted, type Move } from "./personas";
 import { voice } from "./voice";
 
@@ -89,6 +89,23 @@ export const prospect = internalAction({
     const who = input && persona(input.id);
     if (!who || last?.from !== "sender") return;
     const { prospect, relationship, linkSent, history } = input;
+    const deliver = ({ move, text }: { move: Move; text: string }) =>
+      move === "ignore"
+        ? null
+        : ctx.runMutation(internal.intros.simulate, {
+            ...args,
+            text: move === "book" ? null : text,
+          });
+    const script = scripted(who, args.revision - 1, last.text);
+    // Every model call is reserved first, or it escapes the daily ceiling. Without a
+    // key there is no call to reserve.
+    if (
+      !modelEnabled() ||
+      (await ctx.runMutation(internal.limits.reserveDraft, { ref: args.ref }))
+    ) {
+      await deliver(script);
+      return;
+    }
     // The brief is a lead within two or three messages, so nobody chats forever.
     const decide = history.filter((m) => m.from === "prospect").length > 1;
     const { data, error } = await generateJSON({
@@ -116,16 +133,11 @@ React to the sender's last message as it is written. If it is pushy, rude or mak
       maxTokens: 200,
     });
     const settled = data && settle(data.move, data.text, linkSent);
-    if (!settled && error !== "disabled")
+    if (!settled)
       console.warn(
         `Prospect reply failed (${error ?? "invalid_reply"}); using the script`,
       );
-    const next = settled ?? scripted(who, args.revision - 1, last.text);
-    if (next.move === "ignore") return;
-    await ctx.runMutation(internal.intros.simulate, {
-      ...args,
-      text: next.move === "book" ? null : next.text,
-    });
+    await deliver(settled ?? script);
   },
 });
 
@@ -145,6 +157,17 @@ export const suggest = internalAction({
     const input = await ctx.runQuery(internal.replies.context, args);
     const last = input?.history.at(-1);
     if (!input || last?.from !== "prospect") return;
+    const notice = await ctx.runMutation(internal.limits.reserveDraft, {
+      ref: args.ref,
+    });
+    if (notice) {
+      await ctx.runMutation(internal.intros.saveDrafts, {
+        ...args,
+        drafts: [],
+        notice,
+      });
+      return;
+    }
     const { employee, linkSent, id: _id, ...facts } = input;
     const prior = input.history.at(-2);
     const previous = prior?.from === "prospect" ? prior.text : "";

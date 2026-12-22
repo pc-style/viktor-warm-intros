@@ -1,11 +1,15 @@
 import { convexTest } from "convex-test";
+import rateLimiter from "@convex-dev/rate-limiter/test";
 import { afterEach, expect, test, vi } from "vitest";
 import schema from "../convex/schema";
 import { api } from "../convex/_generated/api";
 import { calendar, decision, replies } from "../convex/conversation";
 import { persona } from "../convex/personas";
 
-const modules = import.meta.glob("../convex/**/*.ts");
+const modules = import.meta.glob([
+  "../convex/**/*.ts",
+  "!../convex/convex.config.ts",
+]);
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
@@ -23,7 +27,7 @@ function model(answers: { prospect?: Answer; replies?: Answer }) {
   vi.stubEnv("ANTHROPIC_API_KEY", "test-only");
   vi.spyOn(console, "warn").mockImplementation(() => {});
   const calls = { prospect: [] as Call[], replies: [] as Call[] };
-  vi.stubGlobal("fetch", async (_url: string, options: RequestInit) => {
+  const fetch = vi.fn(async (_url: string, options: RequestInit) => {
     const body = JSON.parse(String(options.body));
     const fields = body.output_config.format.schema.properties;
     const kind = fields.move ? "prospect" : fields.direct ? "replies" : null;
@@ -47,6 +51,7 @@ function model(answers: { prospect?: Answer; replies?: Answer }) {
       usage: { input_tokens: 700, output_tokens: 40 },
     });
   });
+  vi.stubGlobal("fetch", fetch);
   return calls;
 }
 
@@ -55,13 +60,16 @@ async function sent(id: string, employee: string, opener?: string) {
   vi.useFakeTimers();
   vi.setSystemTime(Date.UTC(2026, 11, 21, 10, 15));
   const t = convexTest(schema, modules);
+  rateLimiter.register(t);
+  const secret = process.env.INTRO_SERVER_SECRET;
   const token = "web:" + crypto.randomUUID();
   const contacts = async () =>
-    (await t.query(api.intros.view, { token, employee, sales: false }))!
+    (await t.query(api.intros.view, { secret, token, employee, sales: false }))!
       .contacts;
   const view = async () => (await contacts()).find((c) => c.profile.id === id)!;
   const cmd = (op: string, extra: { [key: string]: unknown } = {}) =>
     t.mutation(api.intros.command, {
+      secret,
       token,
       employee,
       op,
@@ -75,7 +83,7 @@ async function sent(id: string, employee: string, opener?: string) {
       await vi.advanceTimersByTimeAsync(1);
     }
   };
-  await t.action(api.provider.connect, { token, employee });
+  await t.action(api.provider.connect, { secret, token, employee });
   await advance(10);
   for (const c of await contacts())
     if (c.profile.id !== id && !c.blocked)
@@ -199,6 +207,40 @@ test.each([
   expect(jo).toMatchObject({ blocked: null, booked: false });
   expect(jo.choices).toHaveLength(3);
 });
+
+// Drafting Leo's two openers takes the first two calls of the day.
+test.each([
+  { ceiling: 2, prospect: 0, replies: 0 },
+  { ceiling: 3, prospect: 1, replies: 0 },
+  { ceiling: 4, prospect: 1, replies: 1 },
+])(
+  "a ceiling of $ceiling allows $prospect prospect and $replies reply calls",
+  async ({ ceiling, prospect, replies }) => {
+    vi.stubEnv("INTRO_SERVER_SECRET", "test-secret");
+    vi.stubEnv("INTRO_DAILY_AI_CALLS", String(ceiling));
+    const calls = model({
+      prospect: () => ({ move: "reply", text: "We still sort them by hand." }),
+      replies: () => ({
+        direct: "That sounds slow.",
+        curious: "By hand, all of them?",
+        brief: "Ouch.",
+      }),
+    });
+    const { view, advance } = await sent("rosa", "Leo");
+    await advance(47000);
+    expect(fetch).toHaveBeenCalledTimes(ceiling);
+    expect(calls.prospect).toHaveLength(prospect);
+    expect(calls.replies).toHaveLength(replies);
+    const rosa = await view();
+    expect(rosa.history.at(-1)!.body).toBe(
+      prospect ? "We still sort them by hand." : persona("rosa")!.script.first,
+    );
+    expect(rosa.choices).toHaveLength(3);
+    expect(rosa.source).toBe(replies ? "model" : "template");
+    if (replies) expect(rosa.notice).toBeUndefined();
+    else expect(rosa.notice).toContain("AI budget");
+  },
+);
 
 test("a reply written for an older message is dropped", async () => {
   let release = () => {};

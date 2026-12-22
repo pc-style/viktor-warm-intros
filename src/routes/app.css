@@ -824,6 +824,7 @@ body {
 
 #v .top {
   flex-wrap: wrap;
+  flex-shrink: 0;
 }
 #v .demo {
   order: -1;

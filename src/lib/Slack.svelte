@@ -62,6 +62,7 @@
     activity,
     bookings,
     paused,
+    waiting,
   }: {
     employee: Employee;
     page: string;
@@ -74,6 +75,8 @@
     activity: { name: string; id: string; status: string; reason: string }[];
     bookings: FunctionReturnType<typeof api.intros.view>["bookings"];
     paused: boolean;
+    /** Replies in Viktor’s DM this employee hasn’t seen. */
+    waiting: number;
   } = $props();
   let store = $state<{
     sent: Post[];
@@ -182,6 +185,7 @@
   const readKey = (r: string) => employee + "-" + roomKey(r, employee);
   function unread(r: string) {
     // Viktor edits his card in place, so there is no last message to compare.
+    // The page counts his unread replies.
     if (r === "dm") return [];
     const list = timeline(r);
     // Until someone opens a conversation, they've read up to their own last message,
@@ -194,7 +198,8 @@
       .slice(list.findIndex((m) => m.id === last) + 1)
       .filter((m) => m.from !== employee);
   }
-  const badge = (r: string) => (channels.includes(r) ? 0 : unread(r).length);
+  const badge = (r: string) =>
+    r === "dm" ? waiting : channels.includes(r) ? 0 : unread(r).length;
   const badges = $derived(directory.reduce((sum, r) => sum + badge(r), 0));
   function markRead(r: string) {
     store.read[readKey(r)] = timeline(r).at(-1)?.id ?? "";
@@ -571,6 +576,11 @@
         onclick={() => (n.label === "Home" ? show("general") : open(n.label))}
       >
         <n.icon />{n.label}
+        {#if n.label === "Activity" && waiting}<span
+            class="dot"
+            role="img"
+            aria-label="{waiting} unread"
+          ></span>{/if}
         {#if n.label === "DMs" && badges}<span class="badge">
             {badges}
           </span>{/if}
@@ -637,6 +647,7 @@
           onclick={() => open("Directories")}
         >
           <Menu />
+          {#if waiting}<span class="dot"></span>{/if}
         </button>
         {#if panel}<h1>{panel}</h1>
           <button
@@ -1015,6 +1026,24 @@
     font-weight: 700;
     line-height: 18px;
     text-align: center;
+  }
+  :global(#v .sl) .dot {
+    position: absolute;
+    top: -1px;
+    right: 1px;
+    width: 8px;
+    height: 8px;
+    border: 2px solid #3f0e40;
+    border-radius: 50%;
+    background: #eabdfc;
+    box-sizing: content-box;
+  }
+  :global(#v .sl) .mobile {
+    position: relative;
+  }
+  :global(#v .sl) .mobile .dot {
+    border-color: #fff;
+    background: #e01e5a;
   }
 
   /* Sidebar */

@@ -14,7 +14,7 @@ Use **Jump to send**, **Jump to reply**, approve a reply with Sam’s calendar, 
 
 ## Who owns each step
 
-SvelteKit gives each browser a workspace cookie. Slack chat and edits live in the tab. Convex stores referrals, events, drafts and receipts. The role switcher simulates identity. The employee approves replies because the prospect sees their name. If a meeting request goes unanswered for four hours, Viktor flags it internally without messaging the prospect. Sales reads shared, sent referrals, takes booked calls, and marks deals won and bonuses paid. One rule in `convex/handoff.ts` keeps private threads out of the inbox, #sales posts, handoff summaries and Sales actions. Employees can hide a thread until a call is booked, and confirm first once Sam’s link is out. Booking takes a free weekday slot in Sam’s simulated London calendar, in the week or on the day the prospect asked for. The $100 credit per converted referral is a demo assumption, not a real payout.
+SvelteKit gives each browser a workspace cookie and streams that workspace’s changes from Convex, so the page never polls or connects to Convex itself. Slack chat and edits live in the tab. Convex stores referrals, events, drafts and receipts. The role switcher simulates identity. The employee approves replies because the prospect sees their name. If a meeting request goes unanswered for four hours, Viktor flags it internally without messaging the prospect. Sales reads shared, sent referrals, takes booked calls, and marks deals won and bonuses paid. One rule in `convex/handoff.ts` keeps private threads out of the inbox, #sales posts, handoff summaries and Sales actions. Employees can hide a thread until a call is booked, and confirm first once Sam’s link is out. Booking takes a free weekday slot in Sam’s simulated London calendar, in the week or on the day the prospect asked for. The $100 credit per converted referral is a demo assumption, not a real payout.
 
 The fictional team has 40 people. Everyone except Sam has 30 to 60 LinkedIn connections, drawn from shared employers, schools and communities. Edit them in [`convex/world`](convex/world/people.ts) and the channel history in [`src/lib/messages.ts`](src/lib/messages.ts).
 
@@ -51,7 +51,7 @@ Convex enforces every row but the first in [limits.ts](convex/limits.ts), before
 
 A higher `INTRO_DAILY_AI_CALLS` takes effect at midnight UTC. To reopen a spent budget sooner, run `npx convex run --component rateLimiter lib:resetRateLimit '{"name":"dailyCalls"}'`. Also set a spend limit in the Anthropic Console, which holds even if this code has a bug.
 
-The web server enforces the first row, because Convex shuts a deployment off after too many calls in a day and calls it refuses may count. One open tab polls about 50 times a minute. Each Vercel instance counts on its own, so also add a firewall rule, which covers all of them:
+The web server enforces the first row, because Convex shuts a deployment off after too many calls in a day and calls it refuses may count. One open tab renews its stream about three times a minute, and each click is another request. Each Vercel instance counts on its own, so also add a firewall rule, which covers all of them:
 
 ```sh
 npx vercel firewall rules add "Limit /demo" --condition '{"type":"path","op":"eq","value":"/demo"}' --action rate_limit --rate-limit-window 600 --rate-limit-requests 2400 --rate-limit-keys ip

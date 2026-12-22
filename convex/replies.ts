@@ -17,7 +17,11 @@ import { persona, scripted, type Move } from "./personas";
 import { recordUsage, refused } from "./usage";
 import { register, voice } from "./voice";
 
-const turn = { ref: v.id("referrals"), revision: v.number() };
+const turn = {
+  ref: v.id("referrals"),
+  revision: v.number(),
+  run: v.optional(v.number()),
+};
 export const context = internalQuery({
   args: turn,
   handler: async (ctx, { ref, revision }) => {
@@ -92,21 +96,23 @@ function settle(move: Move, raw: string, linkSent: boolean) {
 }
 
 export const prospect = internalAction({
-  args: turn,
+  args: { ref: turn.ref, revision: turn.revision },
   handler: async (ctx, args): Promise<void> => {
     const input = await ctx.runQuery(internal.replies.context, args);
     const last = input?.history.at(-1);
     const who = input && persona(input.id);
-    if (!who || last?.from !== "sender") return;
+    // Always report back, even to send nothing, or they look like they're still typing.
+    const deliver = ({ move, text }: { move: Move; text: string }) =>
+      ctx.runMutation(internal.intros.simulate, {
+        ...args,
+        text: move === "ignore" ? undefined : move === "book" ? null : text,
+      });
+    if (!who || last?.from !== "sender") {
+      await deliver({ move: "ignore", text: "" });
+      return;
+    }
     const { session, employee, prospect, relationship, linkSent, history } =
       input;
-    const deliver = ({ move, text }: { move: Move; text: string }) =>
-      move === "ignore"
-        ? null
-        : ctx.runMutation(internal.intros.simulate, {
-            ...args,
-            text: move === "book" ? null : text,
-          });
     const script = scripted(who, args.revision - 1, last.text);
     // Every model call is reserved first, or it escapes the daily ceiling. Without a
     // key there is no call to reserve.

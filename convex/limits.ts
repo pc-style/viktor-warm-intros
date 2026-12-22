@@ -23,8 +23,15 @@ const notices = {
     "This demo’s shared AI budget is used up for today, so I’m working from templates until midnight UTC. Everything else still works.",
 };
 
-// Commands that make a prospect reply within seconds, which asks the model for drafts.
-export const costly = ["inbound", "approve", "advance", "jump", "timeout"];
+// Commands that ask the model for a draft, or make a prospect reply within seconds.
+export const costly = [
+  "inbound",
+  "approve",
+  "advance",
+  "jump",
+  "timeout",
+  "redraft",
+];
 
 /** Refuses a caller that is starting model work too quickly. */
 export async function throttle(ctx: MutationCtx, token: string, ip = token) {

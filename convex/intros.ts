@@ -15,7 +15,7 @@ import { person } from "./schema";
 import { employee } from "./team";
 import { explain, priority, select, tie } from "./targeting";
 import { openings, shared, stage, template } from "./handoff";
-import { replyDelay } from "./personas";
+import { persona, replyDelay, scripted } from "./personas";
 import {
   decision,
   calendar,
@@ -115,7 +115,9 @@ export const view = query({
               ? "Drafting replies…"
               : "Writing intro…"
             : pending
-              ? "Checking delivery"
+              ? pending === "dispatching"
+                ? "Sending…"
+                : "Checking delivery"
               : r.won
                 ? "Customer"
                 : r.booked
@@ -148,6 +150,7 @@ export const view = query({
               : "",
           status,
           pending,
+          outgoing: pending ? attempt!.body : "",
           why: explain(r.profile, r.blocked),
           stage: stage(r, history),
           brief: sales ? (r.brief ?? template(r, history)) : undefined,
@@ -253,16 +256,23 @@ async function generate(
   ref: Id<"referrals">,
   revision: number,
 ) {
-  await ctx.db.patch("referrals", ref, { drafting: true, source: undefined });
+  // A retry keeps its revision, so an earlier run's timeout must not end it.
+  const run = ((await ctx.db.get("referrals", ref))?.draftRun ?? 0) + 1;
+  await ctx.db.patch("referrals", ref, {
+    drafting: true,
+    source: undefined,
+    draftRun: run,
+  });
   await ctx.scheduler.runAfter(
     0,
     revision ? internal.replies.suggest : internal.drafting.generate,
-    { ref, revision },
+    { ref, revision, run },
   );
   // Actions are at-most-once. A lost result must not leave the queue stuck.
   await ctx.scheduler.runAfter(30000, internal.intros.saveDrafts, {
     ref,
     revision,
+    run,
     drafts: [],
   });
 }
@@ -271,13 +281,15 @@ export const saveDrafts = internalMutation({
   args: {
     ref: v.id("referrals"),
     revision: v.number(),
+    run: v.optional(v.number()),
     drafts: v.array(v.string()),
     ranked: v.optional(v.boolean()),
     notice: v.optional(v.string()),
   },
-  handler: async (ctx, { ref, revision, drafts, ranked, notice }) => {
+  handler: async (ctx, { ref, revision, run, drafts, ranked, notice }) => {
     const r = await ctx.db.get("referrals", ref);
     if (!r?.drafting || r.revision !== revision || r.blocked) return;
+    if (run !== undefined && run !== r.draftRun) return;
     await ctx.db.patch("referrals", ref, {
       drafting: false,
       ranked: !!ranked && !!drafts.length,
@@ -337,24 +349,25 @@ async function reserve(
   await ctx.scheduler.runAfter(30000, internal.delivery.reconcile, { attempt });
   if (s.timeout) await ctx.db.patch("sessions", s._id, { timeout: false });
 }
+async function sendDue(ctx: MutationCtx, ref: Id<"referrals">) {
+  const r = await ctx.db.get("referrals", ref);
+  if (!r || r.blocked || r.revision || !r.due) return;
+  const s = await ctx.db.get("sessions", r.session);
+  if (
+    !s?.connected ||
+    s.paused ||
+    r.due > now(s) ||
+    !s.account ||
+    !enabled(!!s.remote)
+  )
+    return;
+  // Its turn came early, for example because the person before opted out.
+  if (undrafted(r)) return schedule(ctx, s);
+  await reserve(ctx, s, r, r.opener);
+}
 export const dispatch = internalMutation({
   args: { ref: v.id("referrals") },
-  handler: async (ctx, { ref }) => {
-    const r = await ctx.db.get("referrals", ref);
-    if (!r || r.blocked || r.revision || !r.due) return;
-    const s = await ctx.db.get("sessions", r.session);
-    if (
-      !s?.connected ||
-      s.paused ||
-      r.due > now(s) ||
-      !s.account ||
-      !enabled(!!s.remote)
-    )
-      return;
-    // Its turn came early, for example because the person before opted out.
-    if (undrafted(r)) return schedule(ctx, s);
-    await reserve(ctx, s, r, r.opener);
-  },
+  handler: (ctx, { ref }) => sendDue(ctx, ref),
 });
 
 async function record(
@@ -383,6 +396,7 @@ async function record(
     suggestions: undefined,
     source: undefined,
     drafting: false,
+    typing: false,
     ...(!incoming && body.includes(calendar) ? { linkSent: true } : {}),
     reminder: false,
     ranked: false,
@@ -408,12 +422,23 @@ async function record(
     !r.booked &&
     !remoteMode()
   ) {
-    const delay = replyDelay(r.profile.id, r.revision, body);
-    if (delay)
-      await ctx.scheduler.runAfter(delay, internal.replies.prospect, {
-        ref: r._id,
-        revision: r.revision + 1,
-      });
+    const turn = { ref: r._id, revision: r.revision + 1 },
+      delay = replyDelay(r.profile.id, r.revision, body);
+    if (delay) {
+      // They tap the booking link without writing. With a model, only the model
+      // knows whether they answer at all.
+      if (
+        modelEnabled()
+          ? !body.includes(calendar)
+          : scripted(persona(r.profile.id)!, r.revision, body).text
+      )
+        await ctx.scheduler.runAfter(
+          delay - 5000,
+          internal.intros.startTyping,
+          turn,
+        );
+      await answer(ctx, turn, delay);
+    }
   }
   if (incoming && !closed && !r.blocked && !r.booked && modelEnabled())
     await generate(ctx, r._id, r.revision + 1);
@@ -485,19 +510,38 @@ export const finish = internalMutation({
   },
 });
 
+async function answer(
+  ctx: MutationCtx,
+  turn: { ref: Id<"referrals">; revision: number },
+  delay: number,
+) {
+  await ctx.scheduler.runAfter(delay, internal.replies.prospect, turn);
+  // Actions are at-most-once. A lost reply must not leave them typing forever.
+  await ctx.scheduler.runAfter(delay + 30000, internal.intros.simulate, turn);
+}
+export const startTyping = internalMutation({
+  args: { ref: v.id("referrals"), revision: v.number() },
+  handler: async (ctx, { ref, revision }) => {
+    const r = await ctx.db.get("referrals", ref);
+    if (!r || r.revision !== revision || r.blocked || r.booked) return;
+    await ctx.db.patch("referrals", ref, { typing: true });
+  },
+});
 // Fictional prospects answer through replies.ts. A receipt, never an attempted send,
 // starts their clock. A real inbound event or a disconnect supersedes them.
-// Null text books the call.
+// Null text books the call. No text means they send nothing.
 export const simulate = internalMutation({
   args: {
     ref: v.id("referrals"),
     revision: v.number(),
-    text: v.union(v.string(), v.null()),
+    text: v.optional(v.union(v.string(), v.null())),
   },
   handler: async (ctx, { ref, revision, text }) => {
     const r = await ctx.db.get("referrals", ref);
-    if (!r || r.revision !== revision || r.blocked || r.booked || remoteMode())
-      return;
+    if (!r || r.revision !== revision) return;
+    // Clear this first: every early return below means no reply is coming.
+    if (r.typing) await ctx.db.patch("referrals", ref, { typing: false });
+    if (text === undefined || r.blocked || r.booked || remoteMode()) return;
     const s = await ctx.db.get("sessions", r.session);
     if (!s?.connected || s.remote) return;
     const last = await thread(ctx, r).first();
@@ -537,6 +581,7 @@ async function book(ctx: MutationCtx, r: Referral) {
     callAt,
     reminder: false,
     drafting: false,
+    typing: false,
   });
   await handOff(ctx, r);
 }
@@ -559,6 +604,7 @@ async function block(ctx: MutationCtx, r: Referral, reason: string) {
     blocked: reason,
     due: undefined,
     drafting: false,
+    typing: false,
     suggestions: undefined,
   });
 }
@@ -892,8 +938,18 @@ export const command = mutation({
             opener: text.trim(),
             due: undefined,
             awaitingPreview: true,
+            // Their wording now, so neither a retry nor an undone skip replaces it.
+            source: "employee",
           });
           return;
+        }
+        if (op === "redraft" && r.source === "template") {
+          // Back to nothing shown, so undoing a skip starts the draft again.
+          await ctx.db.patch("referrals", r._id, {
+            due: undefined,
+            awaitingPreview: undefined,
+          });
+          return generate(ctx, r._id, 0);
         }
       }
       if (op === "skip" || op === "customer") {
@@ -911,10 +967,7 @@ export const command = mutation({
           offset: Math.max(s.offset, r.due - Date.now()),
           timeout: op === "timeout",
         });
-        await ctx.scheduler.runAfter(0, internal.intros.dispatch, {
-          ref: r._id,
-        });
-        return;
+        return sendDue(ctx, r._id);
       }
       throw stale();
     }
@@ -925,11 +978,11 @@ export const command = mutation({
       revision === 1 &&
       !r.booked
     ) {
-      await ctx.scheduler.runAfter(0, internal.replies.prospect, {
-        ref: r._id,
-        revision,
-      });
-      return;
+      // A second click would pay for the same reply twice.
+      if (r.typing) return;
+      await ctx.db.patch("referrals", r._id, { typing: true });
+      // A model takes its own time. The script needs a moment to look typed.
+      return answer(ctx, { ref: r._id, revision }, modelEnabled() ? 0 : 1500);
     }
     if (
       op === "inbound" &&
@@ -947,6 +1000,8 @@ export const command = mutation({
     const last = messages[0];
     if (r.drafting || r.booked || r.revision !== revision || !last?.incoming)
       throw stale();
+    if (op === "redraft" && r.source === "template" && !r.rejected)
+      return generate(ctx, r._id, r.revision);
     if (op === "reject" || op === "restore") {
       await ctx.db.patch("referrals", r._id, {
         rejected: op === "reject",

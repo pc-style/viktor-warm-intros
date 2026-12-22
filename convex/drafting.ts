@@ -7,7 +7,11 @@ import { introPrompt, reviewIntro, type Facts } from "./voice";
 import { generateJSON } from "./model";
 import { recordUsage, refused } from "./usage";
 
-const turn = { ref: v.id("referrals"), revision: v.number() };
+const turn = {
+  ref: v.id("referrals"),
+  revision: v.number(),
+  run: v.optional(v.number()),
+};
 export const ask = action({
   args: {
     secret: v.optional(v.string()),

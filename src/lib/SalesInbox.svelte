@@ -4,6 +4,7 @@
   import type { api } from "../../convex/_generated/api";
   import { team, employees, type Employee } from "../../convex/team";
   import { callTime, color } from "./workspace";
+  import Typing from "./Typing.svelte";
   type Lead = FunctionReturnType<typeof api.intros.view>["contacts"][number];
   let {
     leads,
@@ -60,7 +61,7 @@
   function waiting(c: Lead) {
     const who = c.profile.employee;
     if (c.blocked) return "";
-    if (c.pending) return "Checking delivery";
+    if (c.pending) return c.status;
     if (c.booked) return "";
     if (c.reminder) return `Waiting on ${who} for 4 hours`;
     if (c.choices.length) return `${who} is choosing a reply`;
@@ -223,6 +224,9 @@
                     <time>{when(m._creationTime)}</time>
                     <div>{m.body}</div>
                   </div>{/each}
+                {#if lead.typing}<div class="message">
+                    <Typing name={first(lead)} />
+                  </div>{/if}
                 {#if note}<div class="note">
                     {note}{#if lead.choices.length}<details>
                         <summary>Drafts</summary>

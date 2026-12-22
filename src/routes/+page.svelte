@@ -76,6 +76,7 @@
     busy = $state(true),
     problem = $state(""),
     refused = $state(""),
+    behind = $state(false),
     example = $state(false),
     editing = $state(false),
     draft = $state(""),
@@ -284,6 +285,7 @@
     started ||= !!view?.connected || !!view?.contacts.length;
     server = view;
     problem = offline = "";
+    behind = false;
   }
   const lost = "Connection lost. Reconnecting…";
   // Undefined when the server can't answer. Only a limit is worth explaining.
@@ -390,7 +392,8 @@
       c.pending ||
       c.revision ||
       problem ||
-      refused
+      refused ||
+      behind
     )
       return;
     const frame = requestAnimationFrame(() => {
@@ -483,6 +486,10 @@
         }),
       });
       if (!res.ok) {
+        // An older update can ask for the same preview twice. Nobody clicked, so just wait
+        // for the next update.
+        behind = op === "previewed" && res.status === 409;
+        if (behind) return;
         // Kept apart from problem, which the next update clears.
         refused = await refusal(res);
         if (!refused)
@@ -568,8 +575,11 @@
       const failed = !!(problem || refused);
       if (failed && leaving) selected = c?.profile.id ?? "";
       // Nobody clicked this one, so try again instead of leaving the intro unscheduled.
-      if (failed && op === "previewed")
-        setTimeout(() => (problem = refused = ""), 10000);
+      if ((failed || behind) && op === "previewed")
+        setTimeout(() => {
+          problem = refused = "";
+          behind = false;
+        }, 10000);
     }
   }
   function format(ms: number) {

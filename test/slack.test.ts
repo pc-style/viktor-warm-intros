@@ -167,7 +167,7 @@ test("Slack delivery gates automatic sends, binds approvals to the employee, and
   expect(views.open.mock.calls[0][0].view.submit.text).toBe("Save draft");
   await bot.handle("U1", "why", "[]", "trigger");
   const why = JSON.stringify(views.open.mock.calls[1][0].view.blocks);
-  expect(why).toMatch(/Maya Chen.*97\/100.*Jo Morris.*52\/100.*Ruled out/);
+  expect(why).toMatch(/Maya Chen.*97\/100.*Jo Morris.*52\/100.*Left out/);
   expect(why).toContain("Oliver Grant: Metric is already a customer.");
   await bot.handle(
     "U1",

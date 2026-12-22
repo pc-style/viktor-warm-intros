@@ -48,7 +48,7 @@
   } = $props();
   let formatting = $state(true);
   onMount(() => {
-    formatting = innerWidth > 600;
+    formatting = innerWidth > 700;
   });
   const ready = $derived(!!value.trim() && !disabled);
   type Tool = {
@@ -358,9 +358,26 @@
       animation: none;
     }
   }
-  @media (max-width: 600px) {
+  @media (max-width: 700px) {
     :global(#v .sl) .write {
       margin-inline: 10px;
+    }
+    /* One line until someone taps it, so the conversation keeps the space. */
+    :global(#v .sl) .write:not(:focus-within) {
+      display: flex;
+      align-items: flex-end;
+    }
+    :global(#v .sl) .write:not(:focus-within) :is(.format, .also),
+    :global(#v .sl) .write:not(:focus-within) .tools > :global(:not(.send)) {
+      display: none;
+    }
+    :global(#v .sl) .write:not(:focus-within) .tools {
+      padding: 0;
+    }
+    :global(#v .sl) .write textarea {
+      flex: 1;
+      min-width: 0;
+      max-height: 113px;
     }
   }
 </style>

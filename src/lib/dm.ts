@@ -42,7 +42,7 @@ export function viktorMessages(contacts: Contact[], posts: Timeline["posts"]) {
           : !i
             ? `Sent to ${first(c)} from your LinkedIn. If there’s a reply, you’ll see it here.`
             : m.body.includes(calendar)
-              ? `Sent your reply with Sam’s calendar. Waiting for ${first(c)} to pick a time.`
+              ? `Sent your reply with Sam’s booking link. Waiting for ${first(c)} to pick a time.`
               : `Sent your reply to ${first(c)}.`,
         { quote: i || m.incoming ? m.body : undefined },
       ),
@@ -55,7 +55,7 @@ export function viktorMessages(contacts: Contact[], posts: Timeline["posts"]) {
     add(
       "won",
       c.wonAt,
-      `${c.profile.company} became a customer. Your referral earned $100 in demo credit.`,
+      `${c.profile.company} signed up. That’s $100 in demo credit for you.`,
     );
   }
   // Posts come first in the list, so a digest stays above the draft it announces.

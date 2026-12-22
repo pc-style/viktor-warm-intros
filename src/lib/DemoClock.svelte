@@ -74,8 +74,9 @@
 </div>
 
 <style>
-  .demo-clock {
+  :global(#v) .demo-clock {
     gap: 6px;
+    margin-left: auto;
   }
   time {
     min-width: 108px;
@@ -96,9 +97,17 @@
   .forward {
     min-width: 146px;
   }
-  @media (max-width: 770px) {
-    .demo-clock:has(.forward) {
+  @media (max-width: 700px) {
+    /* Phones keep places, demo tools and the clock on a line each. */
+    :global(#v) .demo-clock {
+      order: 3;
       width: 100%;
+    }
+    /* The same small pill in a full-size target as the row above. */
+    :global(#v) .demo-clock button {
+      border-block: 6px solid transparent;
+      border-radius: 14px;
+      background-clip: padding-box;
     }
     .forward {
       margin-left: auto;

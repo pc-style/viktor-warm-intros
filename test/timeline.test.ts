@@ -280,11 +280,11 @@ test("the DM adds a message for every event and never rewrites an earlier one", 
     "Thu 10:35 AM Sent to Maya from your LinkedIn. If there’s a reply, you’ll see it here.",
     "Thu 10:57 AM Maya replied.",
     "Thu 2:57 PM Maya has been waiting on you since 10:57 AM. I’d send Sam’s calendar while it’s still fresh.",
-    "Thu 2:57 PM Sent your reply with Sam’s calendar. Waiting for Maya to pick a time.",
+    "Thu 2:57 PM Sent your reply with Sam’s booking link. Waiting for Maya to pick a time.",
     "Thu 3:35 PM Maya booked a call with Sam for Fri, Jan 15, 2:30 PM London time. He’ll take it from here.",
     "Fri 9:00 AM Morning, Nina. I’d introduce Jo Morris at Sparrow today. After Jo, your queue is empty.",
     "Fri 9:00 AM I drafted a note to Jo.",
-    "Fri 9:00 AM Northline became a customer. Your referral earned $100 in demo credit.",
+    "Fri 9:00 AM Northline signed up. That’s $100 in demo credit for you.",
   ]);
 });
 

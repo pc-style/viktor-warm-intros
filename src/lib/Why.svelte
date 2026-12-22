@@ -12,10 +12,10 @@
     dialog.showModal();
     return () => dialog.close();
   });
-  const ruledOut = $derived(contacts.filter((c) => c.blocked && !c.revision));
+  const leftOut = $derived(contacts.filter((c) => c.blocked && !c.revision));
   const picked = $derived(
     contacts
-      .filter((c) => !ruledOut.includes(c))
+      .filter((c) => !leftOut.includes(c))
       .sort((a, b) => b.why.score - a.why.score),
   );
 </script>
@@ -58,10 +58,10 @@
         </dl>
       </section>
     {/each}
-    {#if ruledOut.length}
-      <h3>Ruled out</h3>
+    {#if leftOut.length}
+      <h3>Left out</h3>
       <ul>
-        {#each ruledOut as c (c._id)}
+        {#each leftOut as c (c._id)}
           <li><b>{c.profile.name}</b><span>{c.why.excluded}</span></li>
         {/each}
       </ul>

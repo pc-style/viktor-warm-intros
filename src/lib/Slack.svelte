@@ -22,7 +22,6 @@
     Bell,
     BellOff,
     Contact,
-    Menu,
     UserRoundPlus,
     X,
     FileText,
@@ -116,6 +115,7 @@
     search = $state<HTMLInputElement>(),
     composer = $state<HTMLTextAreaElement>(),
     log = $state<HTMLDivElement>(),
+    sidebar = $state<HTMLElement>(),
     thread = $state(""),
     replyLog = $state<HTMLDivElement>(),
     also = $state(false),
@@ -423,6 +423,11 @@
       search?.focus();
     }
   }
+  // Phones have no sidebar, so Home lists the conversations there.
+  function home() {
+    if (sidebar?.offsetParent) show("general");
+    else open("Home");
+  }
   const toggle = (list: string[], key: string) =>
     list.includes(key) ? list.filter((k) => k !== key) : [...list, key];
   const subject = (id: string) =>
@@ -662,13 +667,13 @@
     <CircleQuestionMark />
   </a>
 </div>
-<div class="workspace">
+<div class={["workspace", { browsing: panel }]}>
   <div class="dock" role="navigation" aria-label="Workspace">
     <img src="/bot.webp" alt="Viktor" />
     {#each nav as n}<button
         class={{ lit: n.label === (panel || "Home") }}
         aria-current={n.label === (panel || "Home")}
-        onclick={() => (n.label === "Home" ? show("general") : open(n.label))}
+        onclick={() => (n.label === "Home" ? home() : open(n.label))}
       >
         <n.icon />{n.label}
         {#if n.label === "Activity" && waiting}<span
@@ -691,7 +696,7 @@
       {@render avatar(employee, true)}
     </button>
   </div>
-  <aside aria-label="Channels and direct messages">
+  <aside bind:this={sidebar} aria-label="Channels and direct messages">
     <div class="r team">
       Viktor
       <button class="end" aria-label="New message" onclick={() => open("DMs")}>
@@ -736,14 +741,6 @@
   <main tabindex="-1">
     {#if thread && !panel && narrow.current}{@render threadPane("h1")}{:else}
       <header class="r">
-        <button
-          class="mobile"
-          aria-label="Browse workspace"
-          onclick={() => open("Directories")}
-        >
-          <Menu />
-          {#if waiting}<span class="dot"></span>{/if}
-        </button>
         {#if panel}<h1>{panel}</h1>
           <button
             class="end"
@@ -753,6 +750,14 @@
             <X />
           </button>
         {:else}<button
+            class="mobile"
+            aria-label="All conversations"
+            onclick={home}
+          >
+            <ArrowLeft />
+            {#if waiting}<span class="dot"></span>{/if}
+          </button>
+          <button
             aria-label="Star conversation"
             aria-pressed={starred}
             onclick={() => {
@@ -834,7 +839,7 @@
                 {a.name} · {a.status}
               </button>{/each}
             <button onclick={() => show("general")}>
-              Sam Lee posted in #general · Warm introductions
+              Sam Lee posted in #general · Warm intros
             </button>
           {:else if panel === "Drafts & sent"}
             {#each drafts as { r, id, text: body } (r + id)}<button
@@ -850,16 +855,17 @@
                   {title(r)} · {m.text}
                 </button>{/each}{/each}
           {:else}
-            {#if panel === "Directories"}{#each channels as ch}{@render entry(
+            {#if panel !== "DMs"}{#each channels as ch}{@render entry(
                   ch,
                 )}{/each}
               <hr />{/if}
-            {#each directory as p}{@render entry(
-                p,
-                profiles[p].role,
-              )}{/each}{@render entry("dm")}
-            {#if panel === "Directories"}<hr />
-              {#each ["Threads", "Files", "Activity", "Drafts & sent"] as name}<button
+            {#if panel === "Home"}{#each chats as p}{@render entry(p)}{/each}
+            {:else}{#each directory as p}{@render entry(
+                  p,
+                  profiles[p].role,
+                )}{/each}{/if}{@render entry("dm")}
+            {#if panel !== "DMs"}<hr />
+              {#each panel === "Home" ? ["Threads", "Drafts & sent"] : ["Threads", "Files", "Activity", "Drafts & sent"] as name}<button
                   onclick={() => open(name)}
                 >
                   {name}
@@ -937,7 +943,7 @@
                   </button>{/each}
               </div>{/if}
             {#if connected && paused}<div class="notes">
-                New introductions paused
+                New intros are paused.
               </div>{/if}
             {#if connected}{@render composerSlot()}{/if}
           {:else}
@@ -1738,23 +1744,88 @@
       border: 0;
     }
   }
-  @media (max-width: 810px) {
+  /* Touch-sized tabs fill the row, so the underline sits on its edge. */
+  @media (max-width: 900px), (pointer: coarse) {
+    :global(#v .sl) .tabs button {
+      margin-bottom: 0;
+    }
+    :global(#v .sl) .tabs .chosen::after {
+      bottom: -1px;
+    }
+  }
+  @media (max-width: 700px) {
     :global(#v .sl) .mobile {
       display: flex;
     }
+    :global(#v .sl) .workspace {
+      flex-direction: column;
+    }
     :global(#v .sl) main,
     :global(#v .sl) .thread-pane {
-      border-radius: 8px;
+      order: -1;
+      border-radius: 0;
     }
-  }
-  @media (max-width: 600px) {
-    :global(#v .sl) .dock,
     :global(#v .sl) .members {
       display: none;
     }
-    :global(#v .sl) main,
-    :global(#v .sl) .thread-pane {
-      border-radius: 0;
+    /* Like Slack on a phone: tabs under the lists, conversations full screen. */
+    :global(#v .sl) .dock {
+      display: none;
+    }
+    :global(#v .sl) .browsing .dock {
+      display: flex;
+      flex-direction: row;
+      gap: 0;
+      width: 100%;
+      padding: 4px 6px 6px;
+      background: white;
+      border-top: 1px solid #ddd;
+      color: #616061;
+      --focus: #1264a3;
+    }
+    :global(#v .sl) .dock > img,
+    :global(#v .sl) .dock .create,
+    :global(#v .sl) .dock .profile::after {
+      display: none;
+    }
+    :global(#v .sl) .dock button,
+    :global(#v .sl) .dock .profile {
+      flex: 1;
+      margin: 0;
+      color: inherit;
+    }
+    :global(#v .sl) .dock button > :global(svg),
+    :global(#v .sl) .dock button:hover > :global(svg) {
+      width: 40px;
+      height: 30px;
+      padding: 5px;
+      background: none;
+    }
+    :global(#v .sl) .dock .lit,
+    :global(#v .sl) .dock .lit:hover {
+      color: #611f69;
+    }
+    :global(#v .sl) .dock .lit > :global(svg),
+    :global(#v .sl) .dock .lit:hover > :global(svg) {
+      background: #f1ebf2;
+    }
+    :global(#v .sl) .dock .badge {
+      right: calc(50% - 24px);
+    }
+    :global(#v .sl) .dock .dot {
+      right: calc(50% - 18px);
+      border-color: #fff;
+      background: #e01e5a;
+    }
+    :global(#v .sl) .notes,
+    :global(#v .sl) .browse {
+      padding: 8px 12px;
+    }
+    :global(#v .sl) .switcher {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      padding: 0 4px;
+      white-space: nowrap;
     }
   }
 </style>

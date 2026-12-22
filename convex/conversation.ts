@@ -26,7 +26,7 @@ const privacy =
 // "How much do the drafts change?" isn't about money.
 // "Pricing tiers" is usually part of their own proposal, not a question about ours.
 const pricing =
-  /\b(?:costs?|price|prices|your pricing|pricing(?! (?:tiers?|tables?|sections?|sheets?)\b)|charges?|subscription|how much(?=\s*(?:$|[?.!,])| (?:is|are|for|per|would (?:it|this|that) be)\b)|discount|budget|trial|fees?|free plan|paid plan|is (?:this|it) free)\b/;
+  /\b(?:costs?|price|prices|your pricing|pricing(?! (?:tiers?|tables?|sections?|sheets?)\b)|charges?|subscription|how much(?=\s*(?:$|[?.!,])| (?:is|are|for|per|would (?:it|this|that) be)\b|[^.?!]*\b(?:pay|spend on (?:it|this|viktor)|(?:per|a|each) (?:month|year|seat|user))\b)|discount|budget|trial|fees?|free plan|paid plan|is (?:this|it) free)\b/;
 
 // Asks what the sender gains, such as "do you get a bonus?" or "what's in it for you?".
 const bonus = [

@@ -380,7 +380,7 @@
     const visibility = () => {
       visible = !document.hidden;
       if (!visible) stop();
-      else if (busy || offline || started) load();
+      else if (busy || offline || started || sales) load();
     };
     visibility();
     document.addEventListener("visibilitychange", visibility);
@@ -476,6 +476,8 @@
         state = await read(path);
       }
       if (state !== undefined && updates === at) receive(state);
+      // Couldn't tell which is newer. Subscribing again starts from the latest.
+      else await load();
       if (!["previewed", "skip"].includes(op)) undoId = "";
       sim = config = false;
       if (

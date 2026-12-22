@@ -9,6 +9,7 @@
     "slack": "node --experimental-strip-types --env-file-if-exists=.env.local slack/start.mjs",
     "backend": "CONVEX_AGENT_MODE=anonymous convex dev",
     "test": "vitest run",
+    "scan": "node --experimental-strip-types scripts/scan-secrets.ts",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
   },
   "dependencies": {

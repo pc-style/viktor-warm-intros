@@ -1,4 +1,4 @@
-import { voice } from "./voice";
+import { voice } from "./voice.ts";
 
 export const calendar = "https://cal.com/viktor/sam";
 export const handoff = (employee: string) =>

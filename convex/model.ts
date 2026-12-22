@@ -20,6 +20,7 @@
 // points tests at a mock server; anything but http://127.0.0.1 or http://localhost
 // is ignored, so the key can only leave this machine for Anthropic.
 import { z } from "zod";
+import { guardrails, unsafe } from "./guard.ts";
 
 export type Usage = { inputTokens: number; outputTokens: number };
 export type ModelError =
@@ -29,7 +30,8 @@ export type ModelError =
   | `http_${number}`
   | "refusal"
   | "max_tokens"
-  | "invalid_output";
+  | "invalid_output"
+  | "unsafe_output";
 export type ModelResult<T> =
   | { data: T; usage: Usage; error: null }
   | { data: null; usage: Usage; error: ModelError };
@@ -95,6 +97,7 @@ export async function generateJSON<T>({
   let usage: Usage = { inputTokens: 0, outputTokens: 0 };
   const fail = (error: ModelError) => ({ data: null, usage, error });
   if (!modelEnabled()) return fail("disabled");
+  system += guardrails;
   const deadline = Date.now() + 20000;
   const signal = AbortSignal.timeout(20000);
   const send = () =>
@@ -160,7 +163,9 @@ export async function generateJSON<T>({
   try {
     // Tolerate a code fence or a sentence around the object.
     const json = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
-    return { data: schema.parse(JSON.parse(json)), usage, error: null };
+    const data = schema.parse(JSON.parse(json));
+    if (unsafe(system, data)) return fail("unsafe_output");
+    return { data, usage, error: null };
   } catch {
     return fail("invalid_output");
   }

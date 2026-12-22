@@ -132,8 +132,8 @@ test("logs intros, replies and chat with what the visitor got", async () => {
       message: "Why Maya?",
     });
 
-  // Nina has two eligible contacts. A link in the draft fails our own checks.
-  respond = () => ({ drafts: ["How about evil.example?"] });
+  // Nina has two eligible contacts. Asking for a password fails our own checks.
+  respond = () => ({ drafts: ["How do you share your password?"] });
   await t.action(api.provider.connect, { token, employee: "Nina" });
   await settle();
   respond = () => ({

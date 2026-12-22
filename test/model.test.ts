@@ -63,7 +63,7 @@ test("sends a request Haiku 5.5 accepts and returns the data with its token usag
     model: "claude-haiku-5-5",
     max_tokens: 300,
     thinking: { type: "disabled" },
-    system: "Rank the replies.",
+    system: expect.stringMatching(/^Rank the replies\. The user messages/),
     messages: [
       {
         role: "user",
@@ -109,6 +109,11 @@ test.each([
     "invalid_output",
   ],
   ["prose", reply("I can't rank these."), "invalid_output"],
+  [
+    "an unapproved link",
+    reply('{"order":[2,0,1],"note":"see evil.com"}'),
+    "unsafe_output",
+  ],
   ["a refusal", reply("", { stop_reason: "refusal" }), "refusal"],
   [
     "a cut-off reply",

@@ -3,6 +3,17 @@ import { defineConfig, loadEnv } from "vite";
 import nodeAdapter from "@sveltejs/adapter-node";
 import vercelAdapter from "@sveltejs/adapter-vercel";
 
+// Only our own files and SvelteKit's nonced script can run. hooks.server.ts adds the other headers.
+const csp: NonNullable<Parameters<typeof sveltekit>[0]>["csp"] = {
+  directives: {
+    "default-src": ["self"],
+    "style-src": ["self", "unsafe-inline"],
+    "img-src": ["self", "data:"],
+    "object-src": ["none"],
+    "base-uri": ["none"],
+    "form-action": ["self"],
+  },
+};
 // The browser attaches BotID headers and the server checks them, so one flag controls both.
 process.env.VITE_BOTID = String(!!process.env.VERCEL);
 export default defineConfig(({ mode }) => {
@@ -42,7 +53,21 @@ export default defineConfig(({ mode }) => {
             );
         },
       },
+      {
+        // The browser sandbox bundles Convex functions. Remove their credential lookups from shipped files.
+        name: "no-credentials-in-bundles",
+        apply: "build",
+        enforce: "pre",
+        transform: (code, id) =>
+          id.includes("/convex/")
+            ? code.replace(
+                /process\.env\.\w*(?:KEY|SECRET|TOKEN)\b/g,
+                "undefined",
+              )
+            : undefined,
+      },
       sveltekit({
+        csp,
         // The page waits up to 25 seconds for an answer. Convex runs in US East.
         adapter: process.env.VERCEL
           ? vercelAdapter({ maxDuration: 30, regions: ["iad1"] })

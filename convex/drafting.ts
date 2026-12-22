@@ -10,6 +10,8 @@ import { generateJSON } from "./model";
 const turn = { ref: v.id("referrals"), revision: v.number() };
 export const ask = action({
   args: {
+    secret: v.optional(v.string()),
+    ip: v.optional(v.string()),
     token: v.string(),
     employee: v.string(),
     focus: v.string(),
@@ -18,9 +20,10 @@ export const ask = action({
   },
   handler: async (
     ctx,
-    { token, employee, focus, recent, message },
+    { secret, ip, token, employee, focus, recent, message },
   ): Promise<Suggestion> => {
     const state = await ctx.runQuery(api.intros.view, {
+      secret,
       token,
       employee,
       sales: false,
@@ -33,6 +36,7 @@ export const ask = action({
       recent.some((t) => t.length > 800)
     )
       throw Error("Invalid conversation");
+    await ctx.runMutation(internal.limits.throttleAnswer, { token, ip });
     const person = state.contacts.find((c) => c.profile.id === focus);
     const { data } = await suggest(
       employee,
@@ -42,6 +46,7 @@ export const ask = action({
       person?.profile.name ?? "",
       recent,
       message,
+      () => ctx.runMutation(internal.limits.reserveAnswer, { token }),
     );
     return data;
   },
@@ -104,6 +109,17 @@ export const generate = internalAction({
   handler: async (ctx, args): Promise<void> => {
     const input = await ctx.runQuery(internal.drafting.context, args);
     if (!input) return;
+    const notice = await ctx.runMutation(internal.limits.reserveDraft, {
+      ref: args.ref,
+    });
+    if (notice) {
+      await ctx.runMutation(internal.intros.saveDrafts, {
+        ...args,
+        drafts: [],
+        notice,
+      });
+      return;
+    }
     const last = input.history.at(-1);
     const prior = input.history.at(-2);
     const previous = prior?.from === "prospect" ? prior.text : "";

@@ -57,7 +57,8 @@ For rewrite, start from the last wording you proposed in recent if there is one,
 
 // The model decides what the employee wants. settle() decides what the queue allows.
 // data is always a reply. usage is null when a plain command needed no model call.
-// error says why the model's own text wasn't used.
+// error says why the model's own text wasn't used. reserve takes one call from the
+// budget, or returns the notice to show when there is none left.
 export async function suggest(
   employee: string,
   contacts: Contact[],
@@ -66,16 +67,26 @@ export async function suggest(
   focus: string,
   recent: string[],
   message: string,
+  reserve: () => Promise<string | null>,
 ): Promise<{
   data: Suggestion;
   usage: Usage | null;
-  error: ModelError | "invalid_draft" | null;
+  error: ModelError | "invalid_draft" | "limited" | null;
 }> {
   const queue = { contacts, paused, offset };
   // An explicit stop must work without the model, and must never come back as small talk.
   const explicit = command(message, queue, focus);
   if (explicit)
     return { data: settle(explicit, queue, focus), usage: null, error: null };
+  const notice = await reserve();
+  if (notice) {
+    const reply = respond(message, queue, focus);
+    // Only an answer shows its text as chat. A rewrite's text is the draft itself.
+    if (reply.intent === "answer" && !recent.some((t) => t.includes(notice)))
+      reply.text += ` ${notice}`;
+    const usage = { inputTokens: 0, outputTokens: 0 };
+    return { data: reply, usage, error: "limited" };
+  }
   const input = JSON.stringify({
     employee,
     samples: voice(employee).samples,

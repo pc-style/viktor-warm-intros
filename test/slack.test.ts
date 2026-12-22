@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { convexTest } from "convex-test";
+import rateLimiter from "@convex-dev/rate-limiter/test";
 import { afterEach, expect, test, vi } from "vitest";
 import schema from "../convex/schema";
 import { bridge } from "../slack/bridge";
@@ -14,6 +15,8 @@ afterEach(() => {
 });
 test("Slack rewrites stay in their thread, require review and expire after a manual edit", async () => {
   vi.useFakeTimers();
+  // Convex refuses the worker's calls unless each one carries the secret.
+  vi.stubEnv("INTRO_SERVER_SECRET", "test-secret-for-the-slack-worker");
   const db = new DatabaseSync(":memory:");
   const chat = {
     postMessage: vi.fn(async (_m: ChatPostMessageArguments) => ({
@@ -23,6 +26,7 @@ test("Slack rewrites stay in their thread, require review and expire after a man
   };
   const views = { open: vi.fn() };
   const t = convexTest(schema, modules);
+  rateLimiter.register(t);
   const bot = bridge(db, "team", t, { chat, views });
   await bot.handle("employee1", "connect");
   await bot.handle("employee2", "connect");

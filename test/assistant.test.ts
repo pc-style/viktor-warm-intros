@@ -258,8 +258,18 @@ test("without the model, “shorter” only cuts sentences the employee has seen
 test("each reply reports what the model call cost and why its text wasn't used", async () => {
   const { view } = await setup();
   const { contacts, paused, offset } = await view();
+  let notice: string | null = null;
   const ask = (message: string) =>
-    suggest("Nina", contacts, paused, offset, "Maya Chen", [], message);
+    suggest(
+      "Nina",
+      contacts,
+      paused,
+      offset,
+      "Maya Chen",
+      [],
+      message,
+      async () => notice,
+    );
   const spent = { inputTokens: 900, outputTokens: 40 };
   const answered = (intent: string, text: string) =>
     model.mockResolvedValueOnce({
@@ -289,5 +299,7 @@ test("each reply reports what the model call cost and why its text wasn't used",
   });
   model.mockClear();
   expect(await ask("pause")).toMatchObject({ usage: null, error: null });
+  notice = "No calls left today.";
+  expect(await ask("why her?")).toMatchObject({ usage, error: "limited" });
   expect(model).not.toHaveBeenCalled();
 });

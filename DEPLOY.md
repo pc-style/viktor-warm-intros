@@ -6,17 +6,19 @@ The build picks the mode. With `PUBLIC_CONVEX_URL` set, the site uses that Conve
 
 ## Where each variable goes
 
-| Variable            | Set it in               | Purpose                                                                                           |
-| ------------------- | ----------------------- | ------------------------------------------------------------------------------------------------- |
-| `PUBLIC_CONVEX_URL` | Vercel, Production only | `https://basic-caribou-365.convex.cloud`. Previews without it stay offline and can’t spend money. |
-| Anti-bot settings   | Vercel                  | List them with `git grep 'process\.env' src`.                                                     |
-| `ANTHROPIC_API_KEY` | Convex                  | Turns on generated text. **Never add it to Vercel.**                                              |
-| `MODEL_ENABLED`     | Convex                  | Set to `false` to stop every model call.                                                          |
-| `OUTREACH_ENABLED`  | Convex                  | Set to `false` to stop every send.                                                                |
-| `ADMIN_PASSWORD`    | Convex                  | Opens `/admin`. Use at least 16 characters, or the page stays closed. **Never add it to Vercel.** |
-| Usage limits        | Convex                  | List them with `git grep 'process\.env' convex`.                                                  |
+| Variable               | Set it in                                                     | Purpose                                                                                                                 |
+| ---------------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `PUBLIC_CONVEX_URL`    | Vercel, Production only                                       | `https://basic-caribou-365.convex.cloud`. Previews without it stay offline and can’t spend money.                       |
+| `INTRO_SERVER_SECRET`  | Convex, Vercel (Production, server-only) and the Slack worker | Proves a call comes from our servers. Use the same value in all three. **Never give it a `PUBLIC_` or `VITE_` prefix.** |
+| `ANTHROPIC_API_KEY`    | Convex                                                        | Turns on generated text. **Never add it to Vercel.**                                                                    |
+| `MODEL_ENABLED`        | Convex                                                        | Set to `false` to stop every model call.                                                                                |
+| `OUTREACH_ENABLED`     | Convex                                                        | Set to `false` to stop every send.                                                                                      |
+| `ADMIN_PASSWORD`       | Convex                                                        | Opens `/admin`. Use at least 16 characters, or the page stays closed. **Never add it to Vercel.**                       |
+| `INTRO_DAILY_AI_CALLS` | Convex                                                        | Caps model calls for all visitors together per UTC day. Defaults to 2,000.                                              |
 
-Leave `INTRO_PROVIDER` unset so LinkedIn stays simulated. The Convex URL isn’t a secret, and anyone who learns it can call the public functions directly. Enforce spending limits in Convex, not only in Vercel.
+Hosted Convex refuses every demo call unless `INTRO_SERVER_SECRET` is set and matches. **A missing or different value is easy to overlook**: `/demo` answers 503, so new visitors get offline mode and the site still seems to work.
+
+Leave `INTRO_PROVIDER` unset so LinkedIn stays simulated. The Convex URL isn’t a secret. Calls without the server secret can’t reach the model, but they can still use up the daily Convex calls.
 
 ## Deploy Convex
 
@@ -35,10 +37,11 @@ CONVEX_DEPLOY_KEY=prod:basic-caribou-365|…
 ```sh
 ANTHROPIC_API_KEY=…
 ADMIN_PASSWORD=…
+INTRO_SERVER_SECRET=…
 MODEL_ENABLED=true
 ```
 
-Then set the variables and deploy:
+Generate the server secret with `openssl rand -hex 32`. Add `INTRO_DAILY_AI_CALLS` only to change the default. Then set the variables and deploy:
 
 ```sh
 chmod 600 .env.deploy.local .env.convex.local
@@ -52,7 +55,7 @@ Neither command prints a value. Don’t `source .env.deploy.local`: deploy keys 
 node --env-file=.env.deploy.local node_modules/convex/bin/main.js env list --names-only
 ```
 
-Save the admin password somewhere safe, then delete `.env.convex.local`. To rotate the Anthropic key, recreate the file and run `env set` again. No redeploy is needed.
+Save the admin password and the server secret in a password manager, then delete `.env.convex.local`. Give the server secret to the [Slack worker](slack/README.md) too, if you run one. To rotate the Anthropic key, recreate the file and run `env set` again. No redeploy is needed.
 
 ## Deploy Vercel
 
@@ -61,8 +64,17 @@ Pushing to GitHub doesn’t deploy the site. From an up-to-date `main`, give Ver
 ```sh
 npx vercel link
 npx vercel env add PUBLIC_CONVEX_URL --environment production --no-sensitive
+npx vercel env add INTRO_SERVER_SECRET --environment production --sensitive
 npx vercel deploy --prod
 ```
+
+Both `env add` commands prompt for the value. Afterwards, check that Vercel and Convex hold the same secret. This prints 200 when they do. A 503 means the values differ or Convex is down:
+
+```sh
+curl -s -o /dev/null -w '%{http_code}\n' https://viktor-warm-intros.vercel.app/demo
+```
+
+Then add the [firewall rule for `/demo`](README.md#limits-on-the-public-demo). It limits each network across all Vercel instances. To change the server secret later, update all three places, deploy Vercel again and restart the Slack worker.
 
 Don’t use `vercel redeploy` for the first hosted release. It rebuilds the source of the old static site. For later releases, run `npx vercel deploy --prod` again. When a change touches `convex/`, run `npx convex deploy --env-file .env.deploy.local` first.
 

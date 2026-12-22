@@ -80,6 +80,8 @@ export default defineSchema({
     draftRun: v.optional(v.number()),
     // The prospect is writing. Any new message clears it.
     typing: v.optional(v.boolean()),
+    // The scheduled job that writes their next message, so asking sooner can replace it.
+    answerJob: v.optional(v.id("_scheduled_functions")),
     source: v.optional(
       v.union(v.literal("model"), v.literal("template"), v.literal("employee")),
     ),

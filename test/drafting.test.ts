@@ -281,6 +281,16 @@ test.each<[Problem, keyof typeof pairs, string]>([
   ["invented", "ben", "Six interviews on Monday. Which one changed your mind?"],
   [
     "invented",
+    "jo",
+    "in march you spent a whole afternoon finding briefs. where do they usually end up?",
+  ],
+  [
+    "invented",
+    "jo",
+    "in may you spent a whole afternoon finding briefs. where do they usually end up?",
+  ],
+  [
+    "invented",
     "rosa",
     "You add a contradicting quote to each finding on Thursday. How do you choose which one?",
   ],

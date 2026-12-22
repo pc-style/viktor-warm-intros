@@ -512,6 +512,19 @@ export function bridge(
                   ],
                   thread,
                 );
+        if (result.intent === "share")
+          return target.private
+            ? post(
+                user,
+                [
+                  section(`Let Sales see ${name}’s thread once it’s sent?`),
+                  actions(button("Share with Sales", "share", target)),
+                ],
+                thread,
+              )
+            : reply(
+                `${name} isn’t private, so Sales sees the thread once it’s sent.`,
+              );
         if (
           result.intent === "skip" &&
           !target.revision &&

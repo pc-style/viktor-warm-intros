@@ -197,12 +197,13 @@ export const view = query({
 
 // Only the next person in line gets a draft, so the rest hold a template nobody has seen.
 // Text the employee was shown stays as it is, because they may have edited it.
+// awaitingPreview is unset until then, and undoing a skip only turns it off.
 const undrafted = (r: Referral) =>
   modelEnabled() &&
   !r.source &&
   !r.revision &&
   !r.blocked &&
-  !(needsPreview(r.workspace) && (r.due || r.awaitingPreview));
+  r.awaitingPreview === undefined;
 
 // Pass redate = false to start the next draft without moving anyone's date.
 async function schedule(ctx: MutationCtx, s: Session, redate = true) {

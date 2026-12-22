@@ -548,6 +548,25 @@ test("turning the model on later never rewrites an intro the employee edited", a
   expect(drafted).toEqual([]);
   expect(named(await view(), "maya").opener).toBe("Hey Maya, lunch?");
 });
+test("undoing a skip never rewrites an intro the employee edited", async () => {
+  const { cmd, view, advance } = await setup("web:");
+  const { opener } = named(await view(), "maya");
+  await cmd("previewed", { text: opener });
+  await cmd("edit", {
+    revision: 0,
+    original: opener,
+    text: "Hey Maya, lunch?",
+  });
+  const drafted = writer();
+  await cmd("skip", { person: "jo" });
+  await cmd("unskip", { person: "jo" });
+  await advance(50);
+  expect(drafted).toEqual([]);
+  expect(named(await view(), "maya")).toMatchObject({
+    opener: "Hey Maya, lunch?",
+    status: "Preview ready",
+  });
+});
 test.each(["maya", "jo"])(
   "a coworker's new customer at %s's company never stalls the queue or restarts a preview",
   async (id) => {

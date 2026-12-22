@@ -39,6 +39,8 @@ export type Post = {
   time: string;
   room: string;
   reactions?: Record<string, Member[]>;
+  /** Its replies outlived it, so the thread keeps this in its place. */
+  deleted?: boolean;
   /** Message this one replies to. "launch" is Sam’s post in #general. */
   parent?: string;
   /** A thread reply that was also sent to the channel. */

@@ -104,7 +104,9 @@ export const view = query({
               ? "Drafting replies…"
               : "Writing intro…"
             : pending
-              ? "Checking delivery"
+              ? pending === "dispatching"
+                ? "Sending…"
+                : "Checking delivery"
               : r.won
                 ? "Customer"
                 : r.booked
@@ -137,6 +139,7 @@ export const view = query({
               : "",
           status,
           pending,
+          outgoing: pending ? attempt!.body : "",
         });
       }
     return {
@@ -185,15 +188,23 @@ async function generate(
   ref: Id<"referrals">,
   revision: number,
 ) {
-  await ctx.db.patch("referrals", ref, { drafting: true, source: undefined });
+  // A retry keeps its revision, so an earlier run's timeout must not end it.
+  const run = ((await ctx.db.get("referrals", ref))?.draftRun ?? 0) + 1;
+  await ctx.db.patch("referrals", ref, {
+    drafting: true,
+    source: undefined,
+    draftRun: run,
+  });
   await ctx.scheduler.runAfter(0, internal.drafting.generate, {
     ref,
     revision,
+    run,
   });
   // Actions are at-most-once. A lost result must not leave the queue stuck.
   await ctx.scheduler.runAfter(30000, internal.intros.saveDrafts, {
     ref,
     revision,
+    run,
     drafts: [],
   });
 }
@@ -202,12 +213,14 @@ export const saveDrafts = internalMutation({
   args: {
     ref: v.id("referrals"),
     revision: v.number(),
+    run: v.optional(v.number()),
     drafts: v.array(v.string()),
     ranked: v.optional(v.boolean()),
   },
-  handler: async (ctx, { ref, revision, drafts, ranked }) => {
+  handler: async (ctx, { ref, revision, run, drafts, ranked }) => {
     const r = await ctx.db.get("referrals", ref);
     if (!r?.drafting || r.revision !== revision || r.blocked) return;
+    if (run !== undefined && run !== r.draftRun) return;
     await ctx.db.patch("referrals", ref, {
       drafting: false,
       ranked: !!ranked && !!drafts.length,
@@ -264,22 +277,23 @@ async function reserve(
   await ctx.scheduler.runAfter(30000, internal.delivery.reconcile, { attempt });
   if (s.timeout) await ctx.db.patch("sessions", s._id, { timeout: false });
 }
+async function sendDue(ctx: MutationCtx, ref: Id<"referrals">) {
+  const r = await ctx.db.get("referrals", ref);
+  if (!r || r.blocked || r.revision || !r.due) return;
+  const s = await ctx.db.get("sessions", r.session);
+  if (
+    !s?.connected ||
+    s.paused ||
+    r.due > now(s) ||
+    !s.account ||
+    !enabled(!!s.remote)
+  )
+    return;
+  await reserve(ctx, s, r, r.opener);
+}
 export const dispatch = internalMutation({
   args: { ref: v.id("referrals") },
-  handler: async (ctx, { ref }) => {
-    const r = await ctx.db.get("referrals", ref);
-    if (!r || r.blocked || r.revision || !r.due) return;
-    const s = await ctx.db.get("sessions", r.session);
-    if (
-      !s?.connected ||
-      s.paused ||
-      r.due > now(s) ||
-      !s.account ||
-      !enabled(!!s.remote)
-    )
-      return;
-    await reserve(ctx, s, r, r.opener);
-  },
+  handler: (ctx, { ref }) => sendDue(ctx, ref),
 });
 
 async function record(
@@ -308,6 +322,7 @@ async function record(
     suggestions: undefined,
     source: undefined,
     drafting: false,
+    typing: false,
     ...(!incoming && body.includes(calendar) ? { linkSent: true } : {}),
     reminder: false,
     ranked: false,
@@ -329,11 +344,19 @@ async function record(
     !remoteMode()
   ) {
     const step = prospectStep(r.profile.id, r.revision, body);
+    const turn = { ref: r._id, revision: r.revision + 1 };
+    if (step?.text)
+      await ctx.scheduler.runAfter(
+        step.delay - 5000,
+        internal.intros.startTyping,
+        turn,
+      );
     if (step)
-      await ctx.scheduler.runAfter(step.delay, internal.intros.simulate, {
-        ref: r._id,
-        revision: r.revision + 1,
-      });
+      await ctx.scheduler.runAfter(
+        step.delay,
+        internal.intros.simulate,
+        turn,
+      );
   }
   if (
     incoming &&
@@ -459,10 +482,20 @@ function prospectStep(id: string, turn: number, body: string) {
       };
   }
 }
+export const startTyping = internalMutation({
+  args: { ref: v.id("referrals"), revision: v.number() },
+  handler: async (ctx, { ref, revision }) => {
+    const r = await ctx.db.get("referrals", ref);
+    if (!r || r.revision !== revision || r.blocked || r.booked) return;
+    await ctx.db.patch("referrals", ref, { typing: true });
+  },
+});
 export const simulate = internalMutation({
   args: { ref: v.id("referrals"), revision: v.number() },
   handler: async (ctx, { ref, revision }) => {
     const r = await ctx.db.get("referrals", ref);
+    // Clear this first: every early return below means no reply is coming.
+    if (r?.typing) await ctx.db.patch("referrals", ref, { typing: false });
     if (!r || r.revision !== revision || r.blocked || r.booked || remoteMode())
       return;
     const s = await ctx.db.get("sessions", r.session);
@@ -791,8 +824,17 @@ export const command = mutation({
             opener: text.trim(),
             due: undefined,
             awaitingPreview: true,
+            // The employee's wording now, so a retry can't replace it.
+            ...(r.source === "template" ? { source: undefined } : {}),
           });
           return;
+        }
+        if (op === "redraft" && r.source === "template") {
+          await ctx.db.patch("referrals", r._id, {
+            due: undefined,
+            awaitingPreview: false,
+          });
+          return generate(ctx, r._id, 0);
         }
       }
       if (op === "skip" || op === "customer") {
@@ -810,10 +852,7 @@ export const command = mutation({
           offset: Math.max(s.offset, r.due - Date.now()),
           timeout: op === "timeout",
         });
-        await ctx.scheduler.runAfter(0, internal.intros.dispatch, {
-          ref: r._id,
-        });
-        return;
+        return sendDue(ctx, r._id);
       }
       throw stale();
     }
@@ -824,7 +863,8 @@ export const command = mutation({
       revision === 1 &&
       !r.booked
     ) {
-      await ctx.scheduler.runAfter(0, internal.intros.simulate, {
+      await ctx.db.patch("referrals", r._id, { typing: true });
+      await ctx.scheduler.runAfter(1500, internal.intros.simulate, {
         ref: r._id,
         revision,
       });
@@ -853,6 +893,8 @@ export const command = mutation({
     const last = messages[0];
     if (r.drafting || r.booked || r.revision !== revision || !last?.incoming)
       throw stale();
+    if (op === "redraft" && r.source === "template" && !r.rejected)
+      return generate(ctx, r._id, r.revision);
     if (op === "reject" || op === "restore") {
       await ctx.db.patch("referrals", r._id, {
         rejected: op === "reject",

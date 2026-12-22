@@ -42,6 +42,7 @@
     composerSlot,
     activity,
     paused,
+    unread,
   }: {
     employee: Employee;
     page: string;
@@ -53,6 +54,7 @@
     composerSlot: Snippet;
     activity: { name: string; id: string; status: string; reason: string }[];
     paused: boolean;
+    unread: number;
   } = $props();
   let store = $state<{
     sent: Post[];
@@ -171,6 +173,13 @@
         size={13}
         fill="currentColor"
       />{/if}
+    {#if r === "dm" && unread}<span
+        class="end count"
+        role="img"
+        aria-label="{unread} unread"
+      >
+        {unread}
+      </span>{/if}
   </button>
 {/snippet}
 {#snippet docs(list: typeof documents)}
@@ -198,6 +207,11 @@
         onclick={() => (n.label === "Home" ? show("general") : open(n.label))}
       >
         <n.icon />{n.label}
+        {#if n.label === "Activity" && unread}<span
+            class="dot"
+            role="img"
+            aria-label="{unread} unread"
+          ></span>{/if}
       </button>{/each}
     <button
       class="profile"
@@ -253,6 +267,7 @@
         onclick={() => open("Directories")}
       >
         <Menu />
+        {#if unread}<span class="dot"></span>{/if}
       </button>
       {#if panel}<strong>{panel}</strong><button
           class="end"
@@ -475,6 +490,37 @@
   }
   :global(#v) .entry {
     white-space: nowrap;
+  }
+  :global(#v .sl) aside .entry:has(.count) {
+    color: #1d1c1d;
+    font-weight: 700;
+  }
+  .count {
+    min-width: 18px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background: #c7164c;
+    color: white;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
+  }
+  button:has(.dot) {
+    position: relative;
+  }
+  .dot {
+    position: absolute;
+    top: 3px;
+    left: calc(50% + 7px);
+    width: 10px;
+    height: 10px;
+    border: 2px solid #4a154b;
+    border-radius: 50%;
+    background: #e8245b;
+  }
+  .mobile .dot {
+    border-color: white;
   }
   :global(#v) .entry:hover {
     background: #e9dfea;

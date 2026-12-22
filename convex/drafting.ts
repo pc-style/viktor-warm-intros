@@ -7,7 +7,11 @@ import { voice, opening } from "./voice";
 import { calendar, decision, replies } from "./conversation";
 import { generateJSON } from "./model";
 
-const turn = { ref: v.id("referrals"), revision: v.number() };
+const turn = {
+  ref: v.id("referrals"),
+  revision: v.number(),
+  run: v.optional(v.number()),
+};
 export const ask = action({
   args: {
     token: v.string(),

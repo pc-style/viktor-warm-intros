@@ -4,6 +4,7 @@ import { json, error, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
 import { api } from "../../../convex/_generated/api";
 import { employees, type Employee } from "../../../convex/team";
+import { live } from "../../lib/live.server";
 
 const client = new ConvexHttpClient(
   process.env.PUBLIC_CONVEX_URL ?? "http://127.0.0.1:3210",
@@ -12,7 +13,7 @@ const result = async (token: string, sales: boolean, employee: Employee) =>
   json(await client.query(api.intros.view, { token, sales, employee }), {
     headers: { "cache-control": "private,no-store" },
   });
-export const GET: RequestHandler = async ({ cookies, url }) => {
+export const GET: RequestHandler = async ({ cookies, request, url }) => {
   let token = cookies.get("intro");
   if (!token) {
     token = "web:" + crypto.randomUUID();
@@ -26,6 +27,12 @@ export const GET: RequestHandler = async ({ cookies, url }) => {
   const employee = z
     .enum(employees)
     .safeParse(url.searchParams.get("employee") ?? "Nina");
+  if (employee.success && request.headers.get("accept") === "text/event-stream")
+    return live(client.url, {
+      token,
+      sales: url.searchParams.has("sales"),
+      employee: employee.data,
+    });
   if (!employee.success) error(400);
   return result(token, url.searchParams.has("sales"), employee.data);
 };

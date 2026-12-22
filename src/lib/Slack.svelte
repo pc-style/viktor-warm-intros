@@ -403,7 +403,9 @@
     // run first, and saving here would erase the saved workspace.
     tick().then(() => {
       node.scrollTop = node.scrollHeight;
-      const first = node.querySelector<HTMLElement>(".new, .thread-start");
+      const first =
+        node.querySelector<HTMLElement>(".new") ??
+        node.querySelector<HTMLElement>(".thread-start");
       if (first)
         node.scrollTop = Math.min(node.scrollTop, first.offsetTop - 12);
       const letter = [...node.querySelectorAll(".letter p")];

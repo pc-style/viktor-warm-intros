@@ -619,14 +619,14 @@
       let state: View | undefined = await res.json(),
         at = seen;
       // An update that arrived meanwhile may be older or newer than this response.
-      // A fresh read can't be older than the command.
-      for (let i = 0; i < 3 && state !== undefined && updates !== at; i++) {
+      // A fresh read can't be older than the command. Connecting restarts the stream, and
+      // the consent dialog needs the answer now, so that one is used as it is.
+      const settled = () => op === "connect" || updates === at;
+      for (let i = 0; i < 3 && state !== undefined && !settled(); i++) {
         at = updates;
         state = await read(path);
       }
-      // After connecting the stream restarts, and the consent dialog needs the answer now.
-      if (state !== undefined && (updates === at || op === "connect"))
-        receive(state);
+      if (state !== undefined && settled()) receive(state);
       // Couldn't tell which is newer. Subscribing again starts from the latest.
       else await load();
       if (!["previewed", "skip"].includes(op)) undoId = "";

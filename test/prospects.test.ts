@@ -447,6 +447,26 @@ test("a line that was already sent is suggested last", () => {
   expect(fresh(options, [earlier], "Leo")).toEqual([second, third, first]);
 });
 
+test.each([
+  "can we setup a call?",
+  "lets talk",
+  "could we maybe do a quick call",
+  "ask sam and let me know, then we can talk.",
+])("casual wording still gets Sam's link: %s", (text) => {
+  for (const reply of replies(text, false, "Nina"))
+    expect(reply).toContain(calendar);
+});
+
+test.each([
+  "i don't think we can talk about that",
+  "we can't talk about client data",
+  "not ready to talk yet",
+  "can we skip the call?",
+  "do we have to set up a folder?",
+])("no link when they don't ask for a call: %s", (text) => {
+  expect(decision(text).offer).toBe(false);
+});
+
 test("a plain request for a call gets a plain yes", () => {
   for (const employee of ["Nina", "Leo", "Alex"])
     expect(replies("Can we set up a call?", false, employee)[0]).toMatch(

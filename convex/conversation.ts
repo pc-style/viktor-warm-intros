@@ -1,4 +1,4 @@
-import { voice } from "./voice";
+import { register, voice } from "./voice";
 
 export const calendar = "https://cal.com/viktor/sam";
 export const handoff = (employee: string) =>
@@ -133,6 +133,7 @@ export function replies(
   );
   if (closed) return [];
   const style = voice(employee);
+  const tone = register(employee);
   let lines: string[];
   switch (topic) {
     case "booked":
@@ -176,13 +177,13 @@ export function replies(
             "Yep, sending it again.",
             "Sure, here you go.",
           ]
-        : employee === "Nina"
+        : tone === "casual"
           ? [
               "yep!",
               "of course, happy to set that up.",
               "sure, pick whatever time works.",
             ]
-          : employee === "Alex"
+          : tone === "blunt"
             ? ["Yep.", "Sounds good.", "Sure thing."]
             : ["Of course.", "Yes, that works.", "Happy to put you in touch."];
       break;
@@ -216,7 +217,7 @@ export function replies(
   }
   return lines.map((line) => {
     const body =
-      employee === "Nina" ? line[0].toLowerCase() + line.slice(1) : line;
+      tone === "casual" ? line[0].toLowerCase() + line.slice(1) : line;
     return (
       body +
       (secure && price ? " I’ll check pricing too." : "") +

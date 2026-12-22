@@ -3,7 +3,7 @@ import { z } from "zod";
 import { action, internalAction, internalQuery } from "./_generated/server";
 import { api, internal } from "./_generated/api";
 import { suggest } from "./assistant";
-import { voice, opening } from "./voice";
+import { voice, opening, register } from "./voice";
 import { calendar, decision, replies } from "./conversation";
 import { generateJSON } from "./model";
 
@@ -124,11 +124,12 @@ export const generate = internalAction({
         ? `Write three short clarifying questions, each asking about a different part of the prospect's workflow. Use their actual wording. Ask about preferences, never request files or data. No claims about what works or what happened.`
         : `Ask a short question about a decision this person makes at work. Use a specific detail from their About or recent activity. Under 14 words. No greeting, names or assumptions.`;
     const samples = voice(input.employee).samples;
-    const style = samples.every((s) => /^[a-z]/.test(s))
-      ? "Use lowercase and contractions, like a quick text."
-      : samples.every((s) => s.length < 40)
-        ? "Be blunt and friendly. Use fragments, under ten words."
-        : "Use complete sentences, thoughtful and precise.";
+    const tone = register(input.employee);
+    const style = {
+      casual: "Use lowercase and contractions, like a quick text.",
+      blunt: "Be blunt and friendly. Use fragments, under ten words.",
+      full: "Use complete sentences, thoughtful and precise.",
+    }[tone];
     let drafts: string[] = [];
     try {
       const result = await generateJSON(process.env.INTRO_MODEL_URL, {
@@ -235,7 +236,7 @@ export const generate = internalAction({
             )
           )
             throw Error();
-          return input.employee === "Nina"
+          return tone === "casual"
             ? body
             : body[0].toUpperCase() + body.slice(1);
         });

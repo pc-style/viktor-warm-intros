@@ -47,6 +47,13 @@ export const voices: Record<
 export const voice = (employee: string) =>
   Object.hasOwn(voices, employee) ? voices[employee] : voices.Leo;
 
+// How someone writes, read off their samples.
+export function register(employee: string): "casual" | "blunt" | "full" {
+  const { samples } = voice(employee);
+  if (samples.every((s) => /^\p{Ll}/u.test(s))) return "casual";
+  return samples.every((s) => s.length < 40) ? "blunt" : "full";
+}
+
 export function opening(
   employee: string,
   first: string,
@@ -56,13 +63,14 @@ export function opening(
   variant: "question" | "example" = "question",
 ) {
   const q = question[0].toLowerCase() + question.slice(1);
+  const style = register(employee);
   const memory = shared ? ` reminded me of ${shared}.` : "";
-  if (employee === "Nina")
+  if (style === "casual")
     return variant === "example"
       ? `hey ${first}! we built Viktor to help ${task}. ${q}`
       : `hey ${first}! ${q}${memory} want to see a first draft from Viktor?`;
   const sentence = question[0].toUpperCase() + question.slice(1);
-  if (employee === "Alex")
+  if (style === "blunt")
     return (
       `Hey ${first}. ` +
       (variant === "question"

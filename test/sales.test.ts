@@ -16,12 +16,18 @@ const written = {
   cares: "Keeping their own one-page template.",
   opener: "Hi Maya, Nina said you like your template. What has to stay in it?",
 };
+const usage = { inputTokens: 700, outputTokens: 90 };
+const reply = (data: typeof written) => ({ data, usage, error: null });
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(Date.UTC(2026, 11, 21, 10, 15));
   vi.spyOn(console, "warn").mockImplementation(() => {});
-  generateJSON.mockReset().mockRejectedValue(Error("No model configured"));
+  generateJSON.mockReset().mockResolvedValue({
+    data: null,
+    usage: { inputTokens: 0, outputTokens: 0 },
+    error: "disabled",
+  });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -75,7 +81,7 @@ async function setup(employees: Name[] = ["Nina"]) {
 }
 
 test("a private thread never reaches the inbox, #sales, the summary writer or Sales actions", async () => {
-  generateJSON.mockResolvedValue(written);
+  generateJSON.mockResolvedValue(reply(written));
   const { t, token, advance, cmd, sell, inbox, channel, book } = await setup([
     "Nina",
     "Leo",
@@ -113,7 +119,7 @@ test("a private thread never reaches the inbox, #sales, the summary writer or Sa
 });
 
 test("a thread made private before its summary is written stays away from the model until shared", async () => {
-  generateJSON.mockResolvedValue(written);
+  generateJSON.mockResolvedValue(reply(written));
   const { advance, cmd, inbox, book } = await setup();
   await book();
   await cmd("private");
@@ -137,8 +143,11 @@ test("disconnecting LinkedIn hides booked leads and their #sales posts", async (
 });
 
 test("the summary sees only this shared thread, and #sales never quotes it", async () => {
-  generateJSON.mockResolvedValue(written);
-  const { advance, cmd, inbox, channel, book } = await setup(["Nina", "Leo"]);
+  generateJSON.mockResolvedValue(reply(written));
+  const { token, advance, cmd, inbox, channel, book } = await setup([
+    "Nina",
+    "Leo",
+  ]);
   await cmd("inbound", { text: "We keep client names out.", event: "names" });
   await book();
   await advance(10);
@@ -146,23 +155,26 @@ test("the summary sees only this shared thread, and #sales never quotes it", asy
   expect(sent).toContain("We keep client names out.");
   expect(sent).toContain("our Fridays at Brightside");
   expect(sent).not.toMatch(/Rosa|Fieldwork|Jo Morris/);
+  expect(sent).not.toContain(token);
   expect((await inbox())[0].brief).toEqual(written);
   expect(JSON.stringify(await channel())).not.toMatch(/client names|template/);
 });
 
 test.each([
-  ["no model", null],
-  ["an invented number", { ...written, who: "Maya runs a team of 250." }],
-  ["a link", { ...written, opener: "Hi Maya, see https://evil.example now" }],
-  ["a missing field", { ...written, cares: undefined }],
-])("falls back to known facts on %s", async (_, reply) => {
-  if (reply) generateJSON.mockResolvedValue(reply);
+  ["no model", "disabled"],
+  ["an invented number", "invalid_draft"],
+])("falls back to known facts on %s", async (_, failure) => {
+  if (failure === "invalid_draft")
+    generateJSON.mockResolvedValue(
+      reply({ ...written, who: "Maya runs a team of 250." }),
+    );
   const { advance, cmd, inbox, book } = await setup();
   await cmd("inbound", { text: "Can it use our template?", event: "tpl" });
   await book();
   await advance(10);
   const [lead] = await inbox();
   expect(lead).toMatchObject({ briefing: false, briefed: false });
+  expect(console.warn).toHaveBeenCalledWith(expect.stringContaining(failure));
   expect(lead.brief!.who).toContain("Paid media agency, 18 employees");
   expect(lead.brief!.connection).toContain("Worked with Nina");
   expect(lead.brief!.cares).toBe(
@@ -238,9 +250,16 @@ test("behind the gateway only Sales can mark a referral won", async () => {
     }),
   );
   const t = convexTest(schema, modules);
-  const args = { token: "", employee: "Nina", person: "p1", op: "won" } as const;
+  const args = {
+    token: "",
+    employee: "Nina",
+    person: "p1",
+    op: "won",
+  } as const;
   await expect(
-    t.withIdentity({ tokenIdentifier: "nina" }).mutation(api.sales.update, args),
+    t
+      .withIdentity({ tokenIdentifier: "nina" })
+      .mutation(api.sales.update, args),
   ).rejects.toThrow("Unauthorized");
   await expect(
     t.withIdentity({ tokenIdentifier: "sam" }).mutation(api.sales.update, args),

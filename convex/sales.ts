@@ -108,43 +108,31 @@ export const write = internalAction({
   args,
   handler: async (ctx, { ref }): Promise<void> => {
     const input = await ctx.runQuery(internal.sales.context, { ref });
+    // Every model call counts against the demo's budget. A notice means it's spent.
+    const spent =
+      !!input &&
+      !!(await ctx.runMutation(internal.limits.reserveDraft, { ref }));
     let brief: z.infer<typeof summary> | undefined;
-    if (input) {
+    if (input && !spent) {
       const source = JSON.stringify(input);
-      try {
-        const result = summary.parse(
-          await generateJSON(process.env.INTRO_MODEL_URL, {
-            messages: [
-              { role: "system", content: instructions },
-              { role: "user", content: source },
-            ],
-            temperature: 0.3,
-            max_tokens: 400,
-            response_format: {
-              type: "json_schema",
-              json_schema: {
-                name: "handoff",
-                strict: true,
-                schema: z.toJSONSchema(summary, { target: "openapi-3.0" }),
-              },
-            },
-          }),
-        );
-        // A number the profile and thread never mention is invented.
-        const known = new Set(source.match(/\d+/g));
-        if (
-          Object.values(result)
-            .join(" ")
-            .match(/\d+/g)
-            ?.some((n) => !known.has(n))
-        )
-          throw Error("Unsupported number");
-        brief = result;
-      } catch {
+      const { data, usage, error } = await generateJSON({
+        system: instructions,
+        input: [source],
+        schema: summary,
+        maxTokens: 400,
+      });
+      // A number the profile and thread never mention is invented.
+      const known = new Set(source.match(/\d+/g));
+      const invented = Object.values(data ?? {})
+        .join(" ")
+        .match(/\d+/g)
+        ?.some((n) => !known.has(n));
+      const failure = error ?? (invented ? "invalid_draft" : null);
+      if (data && !failure) brief = data;
+      else
         console.warn(
-          "Handoff summary failed validation or model unavailable; using template",
+          `Handoff summary failed (${failure}, ${usage.inputTokens} tokens in, ${usage.outputTokens} out); using template`,
         );
-      }
     }
     await ctx.runMutation(internal.sales.save, { ref, brief });
   },

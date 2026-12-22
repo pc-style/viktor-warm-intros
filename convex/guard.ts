@@ -16,9 +16,9 @@ const words = (text: string) =>
   text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 // Short enough to catch a pasted prompt, long enough to let an answer restate one fact.
 const quoted = 20;
-// Nobody in the demo has a reason to ask for these.
+// Nobody in the demo has a reason to ask for these. "Never share your password" is fine.
 const credentials =
-  /\b(?:send|share|give|enter|type|tell|confirm|provide|reply with|need|what(?:’|')?s|what is)\b[^.?!]{0,40}\b(?:passwords?|passcode|pin code|(?:login|sign.?in) details|credentials|api keys?|(?:card|account) number|cvv|(?:verification|security|2fa|one.time) code)\b/i;
+  /(?<!\b(?:never|not|without|\w+n[’'´]t)\s(?:\w+\s){0,3})\b(?:send|share|give|enter|type|paste|put|post|drop|tell|confirm|provide|reply with|need|what[’'´]s|what is)\b[^.?!]{0,40}\b(?:passwords?|passcode|pin code|(?:login|sign.?in) details|credentials|api keys?|(?:card|account) number|cvv|(?:verification|security|2fa|one.time) code)\b/i;
 
 function strings(value: unknown): string[] {
   if (typeof value === "string") return [value];

@@ -12,7 +12,7 @@
 // a fixed code that is safe to log: it never holds the key or a provider response.
 // usage counts the tokens Anthropic reported, including replies that failed the
 // schema. After a timeout it is zero, although Anthropic may still bill the call.
-// One call takes at most 20 seconds, including one retry on 429 or 5xx.
+// One call sends one request and takes at most 20 seconds.
 //
 // Convex env: ANTHROPIC_API_KEY turns generation on. MODEL_ENABLED is the kill
 // switch: any value other than "true" turns generation off. Check modelEnabled()

@@ -172,17 +172,31 @@ test("a session that asks too quickly has to slow down, and others do not", asyn
   minutes(1);
   expect(await fast.ask()).toMatchObject({ text: "From the model" });
 });
-test("skipping and undoing cannot start drafts without end", async () => {
+test("the action limit stops new drafts, never a skip", async () => {
   const v = visitor();
   await v.connect();
-  let refused = 0;
-  for (let i = 0; i < 40; i++)
-    await v.command(i % 2 ? "unskip" : "skip").catch((e) => {
-      expect(e).toEqual(limited);
-      refused++;
-    });
-  expect(refused).toBeGreaterThan(15);
-  // Stopping everything must work even then.
+  await settle();
+  const contact = async (id: string) =>
+    (await v.contacts()).find((c) => c.profile.id === id)!;
+  // Skipping and undoing drafts the same two people over and over.
+  for (let i = 0; i < 9; i++) {
+    await v.command("skip");
+    await v.command("unskip");
+  }
+  for (let i = 0; i < 5; i++) await v.command("share").catch(() => {});
+  await expect(v.command("share")).rejects.toEqual(limited);
+  await settle();
+  const calls = model.mock.calls.length;
+  await v.command("skip");
+  await settle();
+  expect(await contact("maya")).toMatchObject({ blocked: "Skipped" });
+  expect((await contact("maya")).due).toBeUndefined();
+  expect(await contact("jo")).toMatchObject({
+    source: "template",
+    drafting: false,
+  });
+  expect(model).toHaveBeenCalledTimes(calls);
+  await expect(v.command("unskip")).rejects.toEqual(limited);
   await v.command("pause");
 });
 test("new sessions do not reset a network's limits", async () => {

@@ -491,8 +491,9 @@
         return;
       }
       const state = await res.json();
-      // The stream may already be ahead of this response.
-      if (updates === seen) receive(state);
+      // The stream may already be ahead of this response. After connecting it restarts, and
+      // the consent dialog needs the answer now.
+      if (updates === seen || op === "connect") receive(state);
       if (!["previewed", "skip"].includes(op)) undoId = "";
       if (op !== "previewed")
         note =

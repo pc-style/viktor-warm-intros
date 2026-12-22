@@ -88,10 +88,10 @@ It writes to Maya, by name, before Viktor has access to LinkedIn. Leo gets Rosa 
 
 ### 11. The intro doesn't say Nina gets paid
 
-Nina's name is on a message that Viktor wrote, and she gets $100 if it works. Someone will ask whether Maya should know that.
+Decided: the messages Viktor drafts don't mention the $100. The README explains why. If a prospect asks directly, the suggested replies should answer honestly. Today they dodge the question.
 
-- Files: `convex/voice.ts`, `README.md`
-- Fix: decide on a rule and write it down. One option is a line in the first reply: "full disclosure, i get a referral bonus if you sign up". [needs a decision from the owner]
+- File: `convex/conversation.ts`, `decision` and `replies`
+- Fix: recognize questions about a bonus or commission, and answer yes. [`agent/ai-prospects`]
 
 ## Steps that are missing
 

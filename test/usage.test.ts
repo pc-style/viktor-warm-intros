@@ -132,7 +132,7 @@ test("logs intros, replies and chat with what the visitor got", async () => {
       message: "Why Maya?",
     });
 
-  // Nina has two eligible contacts. A link in the draft fails our own checks.
+  // A link in the draft fails our own checks.
   respond = () => ({ drafts: ["How about evil.example?"] });
   await t.action(api.provider.connect, { token, employee: "Nina" });
   await settle();
@@ -144,6 +144,7 @@ test("logs intros, replies and chat with what the visitor got", async () => {
   await ask();
   respond = () => "not the schema";
   await ask();
+  // Maya's intro goes out, so Nina's second contact gets a draft.
   await command("jump");
   await settle();
   respond = () => ({ drafts: [2, 0, 1] });
@@ -159,16 +160,16 @@ test("logs intros, replies and chat with what the visitor got", async () => {
   const rows = await t.run((ctx) => ctx.db.query("modelCalls").take(20));
   expect(rows.map((r) => [r.feature, r.outcome, r.reason])).toEqual([
     ["intro", "fallback", "invalid_draft"],
-    ["intro", "fallback", "invalid_draft"],
     ["chat", "ok", undefined],
     ["chat", "fallback", "invalid_output"],
+    ["intro", "fallback", "invalid_output"],
     ["reply", "ok", undefined],
     ["chat", "error", "timeout"],
   ]);
   // The logged model must be the one we pay for, or the price is wrong.
   expect([...models]).toEqual([rows[0].model]);
-  expect(rows[2]).toMatchObject({ inputTokens: 800, outputTokens: 40 });
-  expect(rows[2].latencyMs).toBe(5);
+  expect(rows[1]).toMatchObject({ inputTokens: 800, outputTokens: 40 });
+  expect(rows[1].latencyMs).toBe(5);
   expect(rows[5]).toMatchObject({ inputTokens: 0, outputTokens: 0 });
   // Five answered calls at $0.0001, plus 4,000 in and 500 out for the timeout.
   expect((await today()).totals!.nanoUSD / 1e9).toBeCloseTo(
@@ -218,8 +219,8 @@ test("logs calls our own budget refused as limited, at no cost", async () => {
   const rows = await t.run((ctx) => ctx.db.query("modelCalls").take(20));
   expect(rows.map((r) => r.feature)).toEqual([
     "intro",
-    "intro",
     "chat",
+    "intro",
     "reply",
   ]);
   for (const row of rows)

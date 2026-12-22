@@ -1277,7 +1277,7 @@
                         : c.reason}
                     </small>
                   </div>
-                  <span class="end dim">{c.status}</span>{#if c.opener}<button
+                  <span class="end dim">{c.status}</span>{#if c.opener || !c.blocked}<button
                       class="on"
                       onclick={() => (details = details === c._id ? "" : c._id)}
                     >
@@ -1285,7 +1285,7 @@
                     </button>{/if}
                 </div>
                 {#if details === c._id}<div class="quote">
-                    {c.opener}
+                    {c.opener || "I’ll write this one when they’re next."}
                     <div class="r actions">
                       {@render profileButton(c)}
                       {#if !c.blocked}<button

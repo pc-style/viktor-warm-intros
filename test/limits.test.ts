@@ -2,7 +2,7 @@ import { convexTest } from "convex-test";
 import rateLimiter from "@convex-dev/rate-limiter/test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import schema from "../convex/schema";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import { generateJSON } from "../convex/model";
 import type { Employee } from "../convex/team";
 import { checkBotId } from "botid/server";
@@ -158,36 +158,41 @@ test("a session that asks too quickly has to slow down, and others do not", asyn
   minutes(1);
   expect(await fast.ask()).toMatchObject({ text: "From the model" });
 });
-test(
-  "new sessions do not reset a network's limits",
-  { timeout: 20000 },
-  async () => {
-    let opened = 0;
-    const open = async (ip: string) => {
-      await visitor(ip).connect();
-      opened++;
-    };
-    await expect(async () => {
-      for (let i = 0; i < 100; i++) await open("shared");
-    }).rejects.toEqual(limited);
-    expect(opened).toBe(60);
-    await open("elsewhere");
-    await expect(async () => {
-      for (let i = 0; i < 100; i++) {
-        minutes(1);
-        await Promise.all([1, 2, 3, 4, 5].map(() => open("shared")));
-      }
-    }).rejects.toEqual(limited);
-    expect(opened).toBe(301);
-  },
-);
+test("new sessions do not reset a network's limits", async () => {
+  let opened = 0;
+  // What connect runs, minus the contacts: 300 full imports take minutes in memory.
+  const open = async (ip: string) => {
+    const token = "web:" + crypto.randomUUID();
+    await t.mutation(internal.intros.importNetwork, {
+      token,
+      ip,
+      employee: "Nina",
+      account: token,
+      remote: false,
+      profiles: [],
+    });
+    opened++;
+  };
+  await expect(async () => {
+    for (let i = 0; i < 100; i++) await open("shared");
+  }).rejects.toEqual(limited);
+  expect(opened).toBe(60);
+  await open("elsewhere");
+  await expect(async () => {
+    for (let i = 0; i < 100; i++) {
+      minutes(1);
+      await Promise.all([1, 2, 3, 4, 5].map(() => open("shared")));
+    }
+  }).rejects.toEqual(limited);
+  expect(opened).toBe(301);
+});
 test("a session gets templates and a notice after its AI calls run out", async () => {
   const guest = visitor();
   await guest.connect();
-  // Two of the 40 calls draft intros for Maya and Jo.
+  // One of the 40 calls drafts the intro for Maya, who is next. Jo waits.
   await settle();
-  expect(model).toHaveBeenCalledTimes(2);
-  for (let i = 2; i < 40; i++) {
+  expect(model).toHaveBeenCalledTimes(1);
+  for (let i = 1; i < 40; i++) {
     minutes(1);
     expect((await guest.ask()).text).toBe("From the model");
   }
@@ -204,12 +209,12 @@ test("a session gets templates and a notice after its AI calls run out", async (
   expect((await other.ask()).text).toBe("From the model");
 });
 test("the daily ceiling holds across concurrent visitors and reopens at midnight UTC", async () => {
-  vi.stubEnv("INTRO_DAILY_AI_CALLS", "7");
+  vi.stubEnv("INTRO_DAILY_AI_CALLS", "4");
   const guests = [visitor(), visitor(), visitor()];
   await Promise.all(guests.map((g) => g.connect()));
   await settle();
   const answers = await Promise.all(guests.map((g) => g.ask()));
-  expect(model).toHaveBeenCalledTimes(7);
+  expect(model).toHaveBeenCalledTimes(4);
   expect(answers.filter((a) => a.text === "From the model")).toHaveLength(1);
   const late = visitor();
   await late.connect();
@@ -228,7 +233,7 @@ test("the daily ceiling holds across concurrent visitors and reopens at midnight
   const [replied] = (await late.contacts()).filter((c) => c.revision);
   expect(replied.choices).toHaveLength(3);
   expect(replied.notice).toContain("midnight UTC");
-  expect(model).toHaveBeenCalledTimes(7);
+  expect(model).toHaveBeenCalledTimes(4);
   vi.setSystemTime(Date.UTC(2026, 11, 22, 0, 0, 1));
   expect((await late.ask()).text).toBe("From the model");
 });
@@ -248,14 +253,14 @@ test.each([
 });
 
 test("a model call that fails still counts", async () => {
-  vi.stubEnv("INTRO_DAILY_AI_CALLS", "3");
+  vi.stubEnv("INTRO_DAILY_AI_CALLS", "2");
   const guest = visitor();
   await guest.connect();
   await settle();
   model.mockRejectedValueOnce(Error("timeout"));
   await guest.ask().catch(() => {});
   expect((await guest.ask()).text).toContain("shared AI budget");
-  expect(model).toHaveBeenCalledTimes(3);
+  expect(model).toHaveBeenCalledTimes(2);
 });
 
 async function post(

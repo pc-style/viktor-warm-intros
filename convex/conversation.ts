@@ -23,8 +23,9 @@ const hesitation =
   /\b(?:why switch|not convinced|already (?:use|do|have)|not sure|skeptical|maybe later|not ready|hold off|not now|just curious|only if|not yet|not looking|not a good time)\b/;
 const privacy =
   /\b(?:privacy|confidential|security|gdpr|pii|names?|data|access|stor(?:e|ed|age)|retention|anonymi[sz]ed|permissions?)\b/;
+// "Pricing tiers" is usually part of their own proposal, not a question about ours.
 const pricing =
-  /\b(?:costs?|price|prices|pricing|charges?|subscription|how much|discount|budget|trial|fees?|free plan|paid plan|is (?:this|it) free)\b/;
+  /\b(?:costs?|price|prices|your pricing|pricing(?! (?:tiers?|tables?|sections?|sheets?)\b)|charges?|subscription|how much|discount|budget|trial|fees?|free plan|paid plan|is (?:this|it) free)\b/;
 
 // Asks what the sender gains, such as "do you get a bonus?" or "what's in it for you?".
 const bonus = [

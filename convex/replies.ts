@@ -91,7 +91,8 @@ export const prospect = internalAction({
     const last = input?.history.at(-1);
     const who = input && persona(input.id);
     if (!who || last?.from !== "sender") return;
-    const { session, prospect, relationship, linkSent, history } = input;
+    const { session, employee, prospect, relationship, linkSent, history } =
+      input;
     const deliver = ({ move, text }: { move: Move; text: string }) =>
       move === "ignore"
         ? null
@@ -117,7 +118,7 @@ export const prospect = internalAction({
     const decide = history.filter((m) => m.from === "prospect").length > 1;
     const started = Date.now();
     const { data, usage, error } = await generateJSON({
-      system: `You play a fictional person on LinkedIn. Write their next message in the thread, or decide they send none. You are the "prospect" in the JSON. The "sender" is someone you know who now works at Viktor.
+      system: `You play a fictional person on LinkedIn. Write their next message in the thread, or decide they send none. You are the "prospect" in the JSON. The "sender" is ${employee}, who you know and who now works at Viktor. Sam, if mentioned, is a colleague of ${employee} in sales.
 
 Mood: ${who.mood}
 Time: ${who.busy}

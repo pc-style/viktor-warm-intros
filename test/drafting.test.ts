@@ -211,7 +211,7 @@ test.each(Object.entries(pairs))("reference intro: %s", (_, p) => {
   expect(problems).toEqual([]);
   expect(saysWhatViktorDoes(text, p.task)).toBe(true);
   expect(text).not.toMatch(mentionsBonus);
-  expect(text.split(/\s+/).length).toBeLessThanOrEqual(45);
+  expect(text.split(/\s+/).length).toBeLessThanOrEqual(50);
 });
 
 test.each<[Problem, keyof typeof pairs, string]>([
@@ -418,7 +418,7 @@ test("template intros stay short in every voice", () => {
           "our Fridays at Brightside",
           variant,
         );
-        expect(text.split(/\s+/).length, text).toBeLessThanOrEqual(45);
+        expect(text.split(/\s+/).length, text).toBeLessThanOrEqual(50);
         expect(text).toMatch(/still remember our Fridays at Brightside\./i);
         expect(saysWhatViktorDoes(text, example), text).toBe(true);
         expect(text).not.toMatch(mentionsBonus);

@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { decision } from "../convex/conversation";
 import { replies, calendar, select } from "../convex/targeting";
 
 test.each([
@@ -76,3 +77,13 @@ function selection(role: string) {
     },
   ])[0];
 }
+test.each([
+  [
+    "Which part does it handle best, the audience fit or the pricing tiers?",
+    "question",
+  ],
+  ["What are your pricing tiers?", "pricing"],
+  ["What’s the pricing like?", "pricing"],
+])("tells their pricing from ours: %s", (text, topic) =>
+  expect(decision(text).topic).toBe(topic),
+);

@@ -5,8 +5,9 @@ import { Viktor } from "./viktor";
 
 const test = base.extend<{ viktor: Viktor }>({
   viktor: async ({ page }, use) => {
-    await page.goto("/");
-    await use(new Viktor(page));
+    const viktor = new Viktor(page);
+    await viktor.open();
+    await use(viktor);
   },
 });
 

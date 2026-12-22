@@ -12,6 +12,7 @@ export class Viktor {
   private button = (name: string | RegExp) =>
     this.page.getByRole("button", { name });
 
+  open = () => this.page.goto("/");
   // People are named by first name here because that is what the Skip button says.
   async connect(next: string) {
     await this.button(/^Connect/).click();
@@ -95,7 +96,7 @@ export class Viktor {
   async switchTo(employee: string) {
     await this.openDemoControls();
     await this.page
-      .getByRole("combobox", { name: "View as employee" })
+      .getByRole("combobox", { name: /employee/i })
       .selectOption({ label: employee });
   }
   async reset() {

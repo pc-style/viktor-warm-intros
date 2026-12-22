@@ -88,6 +88,8 @@ async function sent(id: string, employee: string, opener?: string) {
   for (const c of await contacts())
     if (c.profile.id !== id && !c.blocked)
       await cmd("skip", { person: c.profile.id });
+  // Only the next person gets a draft, so the skips may have just started this one.
+  await advance(10);
   await cmd("previewed", { text: (await view()).opener });
   if (opener) {
     await cmd("edit", {
@@ -209,11 +211,11 @@ test.each([
   expect(jo.choices).toHaveLength(3);
 });
 
-// Drafting Leo's two openers takes the first two calls of the day.
+// Drafting Rosa's opener takes the first call of the day.
 test.each([
-  { ceiling: 2, prospect: 0, replies: 0 },
-  { ceiling: 3, prospect: 1, replies: 0 },
-  { ceiling: 4, prospect: 1, replies: 1 },
+  { ceiling: 1, prospect: 0, replies: 0 },
+  { ceiling: 2, prospect: 1, replies: 0 },
+  { ceiling: 3, prospect: 1, replies: 1 },
 ])(
   "a ceiling of $ceiling allows $prospect prospect and $replies reply calls",
   async ({ ceiling, prospect, replies }) => {
@@ -282,6 +284,15 @@ test.each([
       "it works with one-page templates, let’s try one first",
     ],
     safe: "let’s see if it works with a blank one, I’d try that first",
+  },
+  {
+    name: "a late yes to an earlier product question",
+    message: "before I share more, I need to know how that part works.",
+    unsafe: [
+      "good question, and yes, the transcript stays attached",
+      "Yes, the transcript stays attached to each theme",
+    ],
+    safe: "let me check with Sam first",
   },
   {
     name: "a denial the model made up",

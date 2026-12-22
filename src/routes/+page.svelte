@@ -1322,7 +1322,7 @@
                       onclick={() => run("unskip", c)}
                     >
                       Undo
-                    </button>{/if}{#if c.opener}<button
+                    </button>{/if}{#if c.opener || !c.blocked}<button
                       class="on"
                       onclick={() => (details = details === c._id ? "" : c._id)}
                     >
@@ -1330,7 +1330,7 @@
                     </button>{/if}
                 </div>
                 {#if details === c._id}<div class="quote">
-                    {c.opener}
+                    {c.opener || "I’ll write this one when they’re next."}
                     <div class="r actions">
                       {@render profileButton(c)}
                       {#if !c.blocked}<button

@@ -87,3 +87,10 @@ test.each([
 ])("tells their pricing from ours: %s", (text, topic) =>
   expect(decision(text).topic).toBe(topic),
 );
+test.each([
+  "I would need to know whether interview notes stay within your own systems.",
+  "Our notes cannot leave the studio.",
+  "What about data residency?",
+])("answers where notes are kept with approved lines only: %s", (text) =>
+  expect(decision(text).topic).toBe("privacy"),
+);

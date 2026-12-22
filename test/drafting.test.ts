@@ -8,7 +8,7 @@ import {
   opening,
   reviewIntro,
   scenes,
-  voices,
+  voice,
   type Facts,
   type Problem,
 } from "../convex/voice";
@@ -371,7 +371,8 @@ test("fixes casing, dashes and a stray greeting instead of rejecting them", () =
 });
 
 test("prompt examples follow the rules they teach", () => {
-  for (const [employee, { shots }] of Object.entries(voices)) {
+  for (const employee of employees) {
+    const { shots } = voice(employee);
     expect(shots).toHaveLength(scenes.length);
     for (const { task, ...facts } of scenes)
       expect(introPrompt(employee, facts, task).system).not.toMatch(
@@ -394,8 +395,8 @@ test("the example shown before connecting is a real opener to a stranger", async
     for (const { name } of await network().connections("mock", employee))
       connected.add(name.split(" ")[0]);
   expect(connected).toContain("Maya");
-  employees.forEach((employee, i) => {
-    const { example, shots } = voices[employee];
+  ["Nina", "Leo", "Alex"].forEach((employee, i) => {
+    const { example, shots } = voice(employee);
     const { task, ...facts } = scenes[i];
     expect(reviewIntro(employee, shots[i], facts, task)).toEqual({
       text: example,
@@ -406,7 +407,7 @@ test("the example shown before connecting is a real opener to a stranger", async
 });
 
 test("template intros stay short in every voice", () => {
-  for (const employee of Object.keys(voices))
+  for (const employee of employees)
     for (const variant of ["question", "example"] as const)
       for (const [company, { task, example }] of Object.entries(companies)) {
         if (!task || !example) continue;

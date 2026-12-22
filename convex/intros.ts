@@ -134,7 +134,7 @@ export const view = query({
         const { suggestions, workspace: _workspace, ...contact } = r;
         contacts.push({
           ...contact,
-          opener: r.drafting && !r.revision ? "" : r.opener,
+          opener: (r.drafting && !r.revision) || undrafted(r) ? "" : r.opener,
           history,
           choices,
           ending:
@@ -195,16 +195,33 @@ export const view = query({
   },
 });
 
-async function schedule(ctx: MutationCtx, s: Session) {
+// Only the next person in line gets a draft, so the rest hold a template nobody has seen.
+// Text the employee was shown stays as it is, because they may have edited it.
+const undrafted = (r: Referral) =>
+  modelEnabled() &&
+  !r.source &&
+  !r.revision &&
+  !r.blocked &&
+  !(needsPreview(r.workspace) && (r.due || r.awaitingPreview));
+
+// Pass redate = false to start the next draft without moving anyone's date.
+async function schedule(ctx: MutationCtx, s: Session, redate = true) {
   if (!s.connected || s.paused) return;
   const queue = (await rows(ctx, s))
     .filter((r) => !r.blocked && !r.revision && r.profile.employee === owner(s))
     .sort((a, b) => priority(b.profile) - priority(a.profile));
   const preview = !s.remote && needsPreview(s.token);
   if (!preview && queue.some((r) => r.drafting)) return;
-  let due = now(s) + veto;
+  let due = now(s) + veto,
+    next = true;
   for (const r of queue) {
     if (await latest(ctx, r)) continue;
+    if (next && !r.drafting && undrafted(r)) {
+      if (redate) await ctx.db.patch("referrals", r._id, { due: undefined });
+      return generate(ctx, r._id, 0);
+    }
+    if (!redate) return;
+    next = false;
     if (await slot(ctx, s, Math.floor(due / day))) due += day;
     // The client acknowledges the actual text before the veto window starts.
     if (preview) {
@@ -264,12 +281,14 @@ export const saveDrafts = internalMutation({
     });
     if (!revision) {
       const session = (await ctx.db.get("sessions", r.session))!;
-      // A later draft finishing must not restart an earlier Slack preview's veto window.
+      // A later draft finishing must not restart an earlier Slack preview's veto window,
+      // or move a gateway intro that still leaves one.
       if (
-        needsPreview(session.token) &&
-        (await rows(ctx, session)).some(
-          (c) => c.due || (c.awaitingPreview && !c.blocked),
-        )
+        needsPreview(session.token)
+          ? (await rows(ctx, session)).some(
+              (c) => c.due || (c.awaitingPreview && !c.blocked),
+            )
+          : r.due && r.due - now(session) >= veto
       )
         return;
       await schedule(ctx, session);
@@ -324,6 +343,8 @@ export const dispatch = internalMutation({
       !enabled(!!s.remote)
     )
       return;
+    // Its turn came early, for example because the person before opted out.
+    if (undrafted(r)) return schedule(ctx, s);
     await reserve(ctx, s, r, r.opener);
   },
 });
@@ -365,8 +386,13 @@ async function record(
       ref: r._id,
       revision: r.revision + 1,
     });
-  if (!incoming && !r.revision && needsPreview(r.workspace))
-    await schedule(ctx, (await ctx.db.get("sessions", r.session))!);
+  // Only a preview waits for its turn to get a date. Gateway intros have theirs.
+  if (!incoming && !r.revision)
+    await schedule(
+      ctx,
+      (await ctx.db.get("sessions", r.session))!,
+      needsPreview(r.workspace),
+    );
   if (
     !incoming &&
     (!last || last.event.startsWith("sim:")) &&
@@ -646,7 +672,7 @@ export const importNetwork = internalMutation({
         await ctx.db.delete("referrals", claim._id);
       }
       changed = true;
-      const ref = await ctx.db.insert("referrals", {
+      await ctx.db.insert("referrals", {
         variant,
         workspace: token,
         session: id,
@@ -659,7 +685,6 @@ export const importNetwork = internalMutation({
         rejected: false,
         booked: false,
       });
-      if (!hold && modelEnabled()) await generate(ctx, ref, 0);
     }
     for (const m of members)
       if (affected.has(m._id) && m._id !== id) await schedule(ctx, m);
@@ -805,8 +830,7 @@ export const command = mutation({
             due: undefined,
             awaitingPreview: false,
           });
-      // Skipping while the draft was being written threw that draft away.
-      if (!r.source && modelEnabled()) await generate(ctx, r._id, 0);
+      // Drafts them again if the skip threw their unfinished draft away.
       return schedule(ctx, s);
     }
     if (r.blocked) throw stale();

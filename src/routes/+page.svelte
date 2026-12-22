@@ -295,8 +295,9 @@
     const limit = await refusal(response).catch(() => "");
     if (seq === id) offline = limit || lost;
   }
-  // Resolves with the first state, or once the server looks unreachable.
-  async function load() {
+  // Resolves with the first state, or once the server looks unreachable. Pass joined right
+  // after connecting: the new stream can open on the view from just before it.
+  async function load(joined = false) {
     stop();
     const id = ++seq,
       path = `/demo?employee=${employee}` + (sales ? "&sales" : "");
@@ -321,7 +322,8 @@
       const close = watch(
         path,
         (view) => {
-          if (seq !== id) return;
+          if (seq !== id || (joined && !view?.connected)) return;
+          joined = false;
           receive(view);
           settle();
           if (!started) stop();
@@ -557,7 +559,7 @@
         selected = c?.profile.id ?? "";
         reply = "";
       }
-      if (op === "connect") load();
+      if (op === "connect") load(true);
     } catch {
       problem = "That didn’t go through. Check the thread before you try again.";
     } finally {

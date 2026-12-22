@@ -34,7 +34,7 @@ How warm intros work:
 - At most one new intro goes out per UTC day.
 - When someone writes back, you draft replies and the employee approves every one.
 - The employee earns $100 for each person who becomes a customer. A reply or a call earns nothing on its own. In this demo it is credit, not real money.
-- Sales sees a thread once its intro is sent, unless the employee marks it private. Sam in Sales takes the calls.
+- Sales sees a thread once its intro is sent, unless the employee marks it private. They can do that only until a call is booked, because Sam in Sales takes the call. A thread that was already private stays private.
 - Pausing stops all new intros. One person can be skipped, not paused. The employee can undo their own skip. Nobody else who was ruled out can be brought back.
 - LinkedIn, the people and the bookings are simulated.
 

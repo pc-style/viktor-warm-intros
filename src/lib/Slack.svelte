@@ -22,15 +22,19 @@
   import {
     people,
     channels,
+    color,
     documents,
     posts,
     rooms,
     roomKey,
     title,
+    callTime,
     type Post,
     type Member,
   } from "./workspace";
   import type { Employee } from "../../convex/team";
+  import type { FunctionReturnType } from "convex/server";
+  import type { api } from "../../convex/_generated/api";
   let {
     employee,
     page,
@@ -41,6 +45,7 @@
     children,
     composerSlot,
     activity,
+    bookings,
     paused,
   }: {
     employee: Employee;
@@ -52,6 +57,7 @@
     children: Snippet;
     composerSlot: Snippet;
     activity: { name: string; id: string; status: string; reason: string }[];
+    bookings: FunctionReturnType<typeof api.intros.view>["bookings"];
     paused: boolean;
   } = $props();
   let store = $state<{
@@ -79,7 +85,29 @@
     employee,
     ...Object.keys(people).filter((p) => p !== employee),
   ]);
-  const all = $derived([...posts, ...store.sent]);
+  const clock = (ms: number) =>
+    new Date(ms).toLocaleTimeString("en-US", {
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  // Built from what Sales can see now, so making a thread private removes its post.
+  const booked = $derived(
+    bookings.map((b): Post => {
+      const first = b.name.split(" ")[0];
+      return {
+        room: "#sales",
+        from: "dm",
+        at: b.at,
+        time: clock(b.at),
+        lead: b.person,
+        text: `${b.name}, ${b.role} at ${b.company}, booked a demo with Sam${b.callAt ? ` for ${callTime(b.callAt)}` : ""}. ${b.employee} ${b.workedTogether ? `used to work with ${first} and ` : ""}made the intro.`,
+      };
+    }),
+  );
+  const all = $derived([
+    ...posts,
+    ...[...booked, ...store.sent].sort((a, b) => (a.at ?? 0) - (b.at ?? 0)),
+  ]);
   const thread = posts.filter((p) => p.room === "general");
   const roomPosts = $derived(all.filter((m) => m.room === room));
   const nav = [
@@ -121,22 +149,20 @@
   }
   async function send() {
     if (!draft.trim()) return;
-    const time = new Date().toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
+    const at = Date.now();
+    store.sent.push({
+      room,
+      from: employee,
+      text: draft.trim(),
+      time: clock(at),
+      at,
     });
-    store.sent.push({ room, from: employee, text: draft.trim(), time });
     write("");
     await tick();
     if (log) log.scrollTop = log.scrollHeight;
     composer?.focus();
   }
   const currentFiles = $derived(documents.filter((d) => d.room === page));
-  const color: Record<string, string> = {
-    Leo: "#326e82",
-    Alex: "#6251a0",
-    Sam: "#ab6048",
-  };
 </script>
 
 <svelte:window
@@ -343,7 +369,7 @@
             Files
           </button>{/if}
         {#if page === "#sales"}<button onclick={() => show("sales")}>
-            Shared inbox
+            Sales inbox
           </button>{/if}
         {#if page === "dm" && connected}<button onclick={() => show("job")}>
             My referrals
@@ -363,8 +389,18 @@
               <div class="post">
                 {@render avatar(post.from, true)}
                 <div class="copy">
-                  <strong>{people[post.from]}</strong> <time>{post.time}</time>
+                  <strong>{title(post.from)}</strong>
+                  {#if post.from === "dm"}<span class="tag">APP</span>{/if}
+                  <time>{post.time}</time>
                   <div class="body">{post.text}</div>
+                  {#if post.lead}<div class="r actions">
+                      <button
+                        class="outline"
+                        onclick={() => show("sales", post.lead)}
+                      >
+                        Open in Sales inbox
+                      </button>
+                    </div>{/if}
                 </div>
               </div>
             {/snippet}

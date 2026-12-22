@@ -2,7 +2,19 @@ import { team, type Employee } from "../../convex/team";
 
 export const people = { ...team, Sam: "Sam Lee" };
 export type Member = keyof typeof people;
-export type Post = { from: Member; text: string; time: string; room: string };
+export const color: Record<string, string> = {
+  Leo: "#326e82",
+  Alex: "#6251a0",
+  Sam: "#ab6048",
+};
+export type Post = {
+  from: Member | "dm";
+  text: string;
+  time: string;
+  room: string;
+  at?: number;
+  lead?: string;
+};
 export const channels = ["general", "#sales", "#product", "#wins", "#random"];
 export const rooms = [...channels, ...Object.keys(people), "dm"];
 export const title = (room: string) =>
@@ -13,6 +25,16 @@ export const title = (room: string) =>
       : (people[room as Member] ?? room);
 export const roomKey = (room: string, employee: Employee) =>
   channels.includes(room) ? room : [employee, room].sort().join(":");
+// Sam's calendar is in London, so everyone reads the same time wherever they are.
+export const callTime = (ms: number) =>
+  new Date(ms).toLocaleString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "Europe/London",
+  }) + " London time";
 export const documents = [
   {
     room: "general",

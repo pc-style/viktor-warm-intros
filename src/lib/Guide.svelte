@@ -255,9 +255,14 @@
       return { x, y: box.y - gap - h };
     return { x: vw - w - edge, y: vh - h - edge };
   });
-  const anchors = (name?: string) => [
-    ...document.querySelectorAll<HTMLElement>(`[data-tour="${name}"]`),
-  ];
+  // Phones hide the panes that don't fit. When several show, the main one has the stop.
+  function anchors(name?: string) {
+    const shown = [
+      ...document.querySelectorAll<HTMLElement>(`[data-tour="${name}"]`),
+    ].filter((el) => el.getClientRects().length);
+    const main = shown.filter((el) => el.closest("main"));
+    return main.length ? main : shown;
+  }
   // A stop can change on its own. If focus was on the card, take it along.
   $effect.pre(() => {
     if (stop && document.activeElement?.closest(".card")) moved = true;
@@ -282,7 +287,9 @@
           el.scrollIntoView({ block: "nearest" });
       }
       const rects = all.map((el) => el.getBoundingClientRect());
-      const clip = all[0]?.closest(".log, main")?.getBoundingClientRect();
+      const clip = all[0]
+        ?.closest(".log, main, aside")
+        ?.getBoundingClientRect();
       const left = Math.max(Math.min(...rects.map((r) => r.left)) - 6, 2),
         right = Math.min(
           Math.max(...rects.map((r) => r.right)) + 6,
@@ -511,6 +518,8 @@
     border-radius: 6px;
     padding: 5px 6px;
     cursor: pointer;
+    /* As wide as the name it shows, not the longest one it offers. */
+    field-sizing: content;
   }
   @media (max-width: 900px) {
     :global(#v) .bar {
@@ -532,6 +541,8 @@
       border-radius: 14px;
       background-clip: padding-box;
       padding: 0 2px 0 8px;
+      max-width: 118px;
+      text-overflow: ellipsis;
     }
   }
   .ring {

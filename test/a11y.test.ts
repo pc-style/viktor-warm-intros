@@ -1,5 +1,6 @@
 import axe from "axe-core";
 import { JSDOM } from "jsdom";
+import type { ComponentProps } from "svelte";
 import { render } from "svelte/server";
 import { expect, test } from "vitest";
 import { details } from "../convex/demoProfiles";
@@ -22,7 +23,8 @@ test("the Slack workspace has no axe violations", async () => {
 });
 
 test("the LinkedIn profile has no axe violations", async () => {
-  const profile = {
+  type Contact = ComponentProps<typeof LinkedIn>["contact"];
+  const profile: Contact["profile"] = {
     id: "maya",
     name: "Maya Chen",
     role: "Founder",
@@ -33,7 +35,23 @@ test("the LinkedIn profile has no axe violations", async () => {
     about: "I run a paid media agency.",
     details: details.maya,
   };
-  const { body } = render(LinkedIn, { props: { profile, close() {} } });
+  // Only the fields the profile reads.
+  const contact = {
+    _id: "maya",
+    profile,
+    reason: "You worked together at Brightside.",
+    blocked: null,
+    history: [],
+  } as unknown as Contact;
+  const { body } = render(LinkedIn, {
+    props: {
+      contact,
+      contacts: [contact],
+      viewer: "Nina Patel",
+      open() {},
+      close() {},
+    },
+  });
   // showModal() only runs in a browser, and axe skips a closed dialog.
   expect(await violations(body.replace("<dialog", "<dialog open"))).toEqual([]);
 });

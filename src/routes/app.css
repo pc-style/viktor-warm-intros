@@ -2,6 +2,29 @@
   font-family: Instrument;
   src: url(/instrument.woff2);
 }
+@font-face {
+  font-family: Lato;
+  font-display: swap;
+  src: url(/lato-400.woff2);
+}
+@font-face {
+  font-family: Lato;
+  font-display: swap;
+  font-style: italic;
+  src: url(/lato-400-italic.woff2);
+}
+@font-face {
+  font-family: Lato;
+  font-display: swap;
+  font-weight: 700;
+  src: url(/lato-700.woff2);
+}
+@font-face {
+  font-family: Lato;
+  font-display: swap;
+  font-weight: 900;
+  src: url(/lato-900.woff2);
+}
 body {
   margin: 0;
 }
@@ -295,6 +318,14 @@ body {
 #v .current svg {
   background: var(--line);
 }
+#v .rail .initial {
+  margin-top: auto;
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  line-height: 32px;
+  font-size: 16px;
+}
 #v .rail img {
   margin-top: auto;
   border-radius: 50%;
@@ -581,9 +612,6 @@ body {
   opacity: 0.45;
   cursor: default;
 }
-#v .tiny {
-  display: none;
-}
 #v .sl .r.logo {
   padding: 6px 10px 16px;
   font-size: 17px;
@@ -627,12 +655,6 @@ body {
   #v .rail,
   #v .wide {
     display: none;
-  }
-  #v .tiny {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    font-size: 12px;
   }
   #v main,
   #v .sl main {
@@ -759,8 +781,8 @@ body {
 
 #v .frame.sl {
   flex-direction: column;
-  background: #4a154b;
-  padding: 0 5px 5px 0;
+  background: linear-gradient(160deg, #4a154b, #3f0e40 45%, #39073a);
+  padding: 0 4px 4px 0;
   --bg: white;
   --ink: #1d1c1d;
   --dim: #616061;
@@ -771,121 +793,19 @@ body {
   font:
     15px/22px Lato,
     Instrument,
+    "Apple Color Emoji",
+    "Segoe UI Emoji",
+    "Noto Color Emoji",
     sans-serif;
+  color-scheme: light;
 }
 #v .sl strong,
 #v .sl b {
-  font-weight: 750;
+  font-weight: 700;
 }
 #v .sl svg {
-  stroke-width: 1.8;
+  stroke-width: 1.6;
   vertical-align: -2px;
-}
-#v .sl .searchbar {
-  height: 41px;
-  color: #f1def2;
-  justify-content: center;
-  gap: 16px;
-  position: relative;
-}
-#v .searchbar span {
-  background: #ffffff30;
-  border-radius: 6px;
-  width: 49%;
-  height: 27px;
-  padding: 0 10px;
-  font-size: 13px;
-}
-#v .searchbar > svg:last-child {
-  position: absolute;
-  right: 14px;
-  width: 20px;
-  height: 20px;
-}
-#v .workspace {
-  display: flex;
-  min-height: 590px;
-}
-#v .dock {
-  width: 68px;
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 13px;
-  color: white;
-  font-size: 11px;
-  line-height: 16px;
-  text-align: center;
-  font-weight: 600;
-}
-#v .dock img {
-  height: 34px;
-  width: 34px;
-}
-#v .dock > img {
-  background: #fff;
-}
-#v .dock svg {
-  width: 36px;
-  height: 36px;
-  padding: 7px;
-  display: block;
-  border-radius: 10px;
-}
-#v .dock div:first-of-type svg {
-  background: #ffffff36;
-  fill: white;
-  stroke: white;
-}
-#v .dock > span {
-  margin-top: auto;
-  background: #ffffff35;
-  border-radius: 50%;
-}
-#v .profile {
-  position: relative;
-  margin-bottom: 10px;
-}
-#v .profile:after {
-  content: "";
-  position: absolute;
-  bottom: 1px;
-  right: -3px;
-  background: #2bac76;
-  width: 10px;
-  height: 10px;
-  border: 2px solid #4a154b;
-  border-radius: 50%;
-}
-#v .sl aside {
-  margin: 0;
-  background: #f1ebf2;
-  color: #4a414c;
-  width: 242px;
-  padding: 0 8px;
-  border-radius: 9px 0 0 9px;
-}
-#v .team {
-  font-weight: 750;
-  font-size: 18px;
-  padding: 0 10px;
-  height: 51px;
-  gap: 4px;
-  color: #1d1c1d;
-}
-#v .team .end {
-  gap: 18px;
-}
-#v .sl hr {
-  border: 0;
-  border-top: 1px solid #1d1c1d1a;
-  margin: 10px -8px;
-}
-#v .entry {
-  height: 28px;
-  padding: 0 12px;
-  gap: 9px;
 }
 #v .entry img,
 #v .initial {
@@ -899,82 +819,17 @@ body {
   color: white;
   font-size: 13px;
 }
-#v .active {
-  background: #803486;
-  color: white;
-  border-radius: 6px;
-}
-#v .workspace main {
-  margin: 0;
-  background: white;
-  border: 0;
-  border-radius: 0 9px 9px 0;
-  box-shadow: -2px 0 5px #29002b0a;
-}
-#v .workspace header {
-  border: none;
-  padding: 0 20px;
-  height: 49px;
-  gap: 9px;
-  font-size: 18px;
-}
-#v .workspace header svg {
-  height: 18px;
-  width: 18px;
-}
 #v .workspace header img {
   border-radius: 5px;
-}
-#v .tabs {
-  gap: 20px;
-  padding: 0 21px;
-  color: var(--dim);
-  border-bottom: 1px solid #ddd;
-  font-size: 14px;
-  height: 36px;
-}
-#v .tabs strong {
-  height: 36px;
-  border-bottom: 2px solid #611f69;
-  color: #1d1c1d;
-}
-#v .day {
-  display: flex;
-  align-items: center;
-  margin: 12px 0 7px;
-}
-#v .day:before,
-#v .day:after {
-  content: "";
-  height: 1px;
-  background: #ddd;
-  flex: 1;
-}
-#v .day b {
-  font-size: 13px;
-  border: 1px solid #ddd;
-  border-radius: 20px;
-  padding: 2px 13px;
-  box-shadow: 0 1px 2px #0001;
-}
-#v .workspace .post {
-  padding: 6px 20px 18px;
-  gap: 10px;
-}
-#v .sl .tag {
-  background: #eee;
-  color: #575657;
-  font-size: 10px;
-  line-height: 14px;
-  padding: 0 3px;
 }
 #v .sl .copy > .r {
   gap: 5px;
 }
 #v .quoted {
-  margin: 6px 0 12px;
-  padding: 1px 12px;
+  margin: 4px 0 8px;
+  padding: 0 0 0 12px;
   border-left: 4px solid #ddd;
+  border-radius: 2px;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
@@ -993,17 +848,19 @@ body {
   gap: 8px;
 }
 #v .sl button {
-  border-radius: 4px;
-  font-size: 14px;
-  font-weight: 650;
-  min-height: 29px;
-  padding: 3px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  min-height: 28px;
+  padding: 0 12px;
 }
 #v .sl .outline {
-  border-color: #bcbcbc;
+  border: 1px solid #1d1c1d4d;
+  border-radius: 8px;
 }
 #v .sl .outline:hover {
-  background: #f6f6f6;
+  background: #f8f8f8;
+  box-shadow: 0 1px 3px #00000014;
 }
 #v .sl .reject {
   background: #e01e5a;
@@ -1014,9 +871,10 @@ body {
 }
 #v .sl .primary {
   background: #007a5a;
+  border-radius: 8px;
 }
 #v .sl .primary:hover {
-  background: #056548;
+  background: #148567;
 }
 #v .sl .choice {
   font-weight: 400;
@@ -1024,41 +882,8 @@ body {
 }
 #v .decision {
   color: #007a5a;
-  font-weight: 650;
+  font-weight: 700;
   margin-bottom: 8px;
-}
-#v .sl .write {
-  margin: auto 20px 18px;
-  border: 1px solid #bbb;
-  border-radius: 9px;
-  overflow: hidden;
-  color: #636263;
-}
-#v .fmt,
-#v .tools {
-  gap: 15px;
-  padding: 8px 12px;
-}
-#v .fmt {
-  background: #f8f8f8;
-  color: #797879;
-}
-#v .placeholder {
-  padding: 8px 12px 1px;
-  color: #767676;
-}
-#v .tools > svg:first-child {
-  background: #eee;
-  border-radius: 50%;
-  width: 25px;
-  height: 25px;
-  padding: 4px;
-}
-#v .tools .end {
-  color: #aaa;
-}
-#v .tools .end svg:first-child {
-  transform: rotate(45deg);
 }
 @media (max-width: 960px) {
   #v .sl aside {
@@ -1137,6 +962,7 @@ body {
 
 #v .top {
   flex-wrap: wrap;
+  flex-shrink: 0;
 }
 #v .demo {
   order: -1;
@@ -1161,8 +987,7 @@ body {
   font-weight: 650;
 }
 #v .letter,
-#v .sample,
-#v .sl .copy {
+#v .sample {
   max-width: 685px;
 }
 #v .letter p {
@@ -1178,19 +1003,6 @@ body {
 #v .sl .actions {
   margin-top: 13px;
 }
-#v .sl aside button.entry {
-  margin: 0;
-  justify-content: flex-start;
-  gap: 9px;
-  min-height: 28px;
-  padding: 0 12px;
-  font-size: 15px;
-  font-weight: 400;
-}
-#v .sl aside button.active:hover {
-  background: #70307a;
-  color: white;
-}
 #v .sl .account {
   gap: 4px;
   font-size: 14px;
@@ -1205,17 +1017,8 @@ body {
 #v .sl .sample small {
   color: var(--dim);
 }
-#v .sl .actions button {
-  min-height: 32px;
-}
-#v .sl .team {
-  white-space: nowrap;
-}
 #v .sl textarea {
   color-scheme: light;
-}
-#v .sl .write {
-  flex: none;
 }
 @media (max-width: 770px) {
   #v .demo {
@@ -1473,13 +1276,6 @@ body {
     flex: 1 1 auto;
     font-size: 15px;
   }
-  /* The send button fills the box, so clipping would hide its focus ring. */
-  #v .sl .write {
-    overflow: visible;
-  }
-  #v .sl .write .end {
-    border-radius: 0 8px 8px 0;
-  }
   #v .browse button {
     font-size: 16px;
     font-weight: 400;
@@ -1548,17 +1344,8 @@ body {
   #v .center .outline {
     font-size: 14px;
   }
-  #v .tiny {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    flex: none;
-    font-size: 14px;
-  }
-  #v .tiny button {
-    flex: none;
-  }
   /* These touch a clipping edge, so an outer ring would be cut off. */
-  #v :is(.top, .bar, .switcher, .tiny) > button:focus-visible {
+  #v :is(.top, .bar, .switcher) > button:focus-visible {
     outline-offset: -2px;
   }
 }

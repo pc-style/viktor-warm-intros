@@ -12,6 +12,8 @@ The adapter posts JSON to `INTRO_GATEWAY_URL` over HTTPS with `INTRO_GATEWAY_KEY
 | `/send` | `account, recipient, key, body` | `messageId` |
 | `/lookup` | `account, recipient, key` | Same `messageId`, or `null` if absent |
 
+Ranking uses these optional `/enrich` fields. A missing field scores zero: `lastContactDays`, `overlapMonths`, `facts.headcount`, `facts.industry`, and a `signal` sentence with its `signalKind` (`post`, `job` or `hiring`) and `signalDays`. Industry names must match `icp.ts`.
+
 The gateway must persist the idempotency key and return the original receipt for repeats. If delivery is unknown, return an error from lookup. Convex retries lookup failures and only replays a missing send with the same key, at most three times. Unresolved attempts stay on hold. Do not enable `OUTREACH_ENABLED=true` with a service that cannot guarantee this.
 
 Forward ordered inbound messages to the Convex HTTP action `POST /network/incoming` with a separate `INTRO_WEBHOOK_KEY` bearer token and `{account, recipient, messageId, body}`. Verify provider signatures upstream. Retry 503 responses. Use the prospect’s stable ID as `recipient` in both directions. The gateway contract tests use fictional data and no external network.

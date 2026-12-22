@@ -3,7 +3,13 @@
   import { clockTime } from "../../convex/time";
   import { team, type Employee } from "../../convex/team";
   import type { ViktorPost } from "./workspace";
-  let { post, children }: { post: ViktorPost; children?: Snippet } = $props();
+  let {
+    post,
+    children,
+  }: {
+    post: Pick<ViktorPost, "at" | "body"> & Partial<ViktorPost>;
+    children?: Snippet;
+  } = $props();
 </script>
 
 <div class="post proactive">

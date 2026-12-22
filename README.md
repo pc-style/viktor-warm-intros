@@ -10,7 +10,7 @@ Use Node 22.13+ and run `npm ci`, then `npm run backend` and `npm run dev` in se
 
 Connect as Nina from the [#general post](LAUNCH.md). Open Maya’s profile. With AI enabled, ask **Viktor Job** “Why Maya over Jo?” then “Shorter, mention Brightside and keep the offer.” Review and save the rewrite in the DM. Asking alone doesn’t change a scheduled message.
 
-The demo starts on a Thursday at 10:20 AM, and the clock in the top bar runs in real time. **Skip** moves it to the next thing that happens: the send, Maya’s reply, her booking, Friday’s digest, then the weekly recap. **60×** plays the same wait instead, 15 minutes in 15 seconds, and drops back to 1× when Viktor needs you. Approve a reply with Sam’s calendar before skipping to the booking, then check **#wins** and the Sales inbox. Demo controls let you switch employees, simulate objections or start over.
+The demo starts on a Thursday at 10:20 AM, and the clock in the top bar runs in real time. **Skip** moves it to the next thing that happens: the send, Maya’s reply, her booking, Friday’s digest, then the weekly recap. **60×** plays the same wait instead, 15 minutes in 15 seconds, and drops back to 1× when Viktor needs you. Viktor’s DM keeps one message per event, in order with your chat, and only the newest message about someone has buttons. Approve a reply with Sam’s calendar before skipping to the booking, then check **#wins** and the Sales inbox. Demo controls let you switch employees, simulate objections or start over.
 
 ## Who owns each step
 

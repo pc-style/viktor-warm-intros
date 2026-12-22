@@ -1059,11 +1059,6 @@ body {
   background: #70307a;
   color: white;
 }
-#v .sl .account {
-  gap: 4px;
-  font-size: 14px;
-  margin: 4px 0 8px;
-}
 #v .sl .post .copy {
   overflow-wrap: anywhere;
 }

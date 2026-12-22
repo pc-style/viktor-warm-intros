@@ -3,7 +3,8 @@ import { api } from "../../convex/_generated/api";
 import schema from "../../convex/schema";
 
 // One in-memory Convex runtime per tab. Never send a visitor's text to a model.
-const db = convexTest(schema, import.meta.glob(["../../convex/{intros,delivery,provider,drafting}.ts", "../../convex/_generated/api.js"]));
+const modules = import.meta.glob(["../../convex/{intros,delivery,provider,drafting}.ts", "../../convex/_generated/api.js"], { eager: true });
+const db = convexTest(schema, Object.fromEntries(Object.entries(modules).map(([path, module]) => [path, async () => module])));
 let token = "web:" + crypto.randomUUID();
 export async function request(path: string, init?: RequestInit) {
   const params = new URL(path, location.href).searchParams;

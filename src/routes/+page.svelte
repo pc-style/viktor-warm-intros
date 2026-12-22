@@ -30,10 +30,10 @@
   import { team, employees, type Employee } from "../../convex/team";
   import { voices } from "../../convex/voice";
   import { validCalendar } from "../../convex/conversation";
-  import LinkedIn from "../lib/LinkedIn.svelte";
+  import { request as sandboxRequest } from "../lib/lazy-sandbox";
   const sandbox = import.meta.env.VITE_SANDBOX === "true";
   async function request(path: string, init?: RequestInit) {
-    if (sandbox) return (await import("../lib/sandbox")).request(path, init);
+    if (sandbox) return sandboxRequest(path, init);
     return fetch(path, init);
   }
   let guide = $state(true);
@@ -44,6 +44,16 @@
   type View = FunctionReturnType<typeof api.intros.view>;
   type ContactRow = NonNullable<View>["contacts"][number];
   let profileId = $state("");
+  const loadLinkedIn = () => import("../lib/LinkedIn.svelte");
+  let LinkedIn = $state.raw<Awaited<ReturnType<typeof loadLinkedIn>>["default"]>();
+  async function openProfile(id: string) {
+    try {
+      LinkedIn ??= (await loadLinkedIn()).default;
+      profileId = id;
+    } catch {
+      problem = "Couldn’t open the profile. Try again.";
+    }
+  }
   let data = $state<View>(null),
     page = $state("general"),
     selected = $state(""),
@@ -583,7 +593,8 @@
   <button
     class="outline profile-button"
     aria-haspopup="dialog"
-    onclick={() => (profileId = c._id)}
+    onpointerenter={() => loadLinkedIn().catch(() => {})}
+    onclick={() => openProfile(c._id)}
   >
     Show LinkedIn profile
   </button>
@@ -730,7 +741,7 @@
       {c.private ? "Share with Sales" : "Keep private"}
     </button>{/if}
 {/snippet}
-{#if profile}
+{#if profile && LinkedIn}
   <LinkedIn {profile} close={() => (profileId = "")} />
 {/if}
 <div id="v">

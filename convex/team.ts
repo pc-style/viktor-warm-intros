@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 
-export const employee = v.string();
+// Pure, so pages that only need the names don’t bundle Convex validators.
+export const employee = /* @__PURE__ */ v.string();
 export const team = {
   Nina: "Nina Patel",
   Leo: "Leo Martin",

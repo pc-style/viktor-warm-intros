@@ -84,6 +84,9 @@ test.each([
   ],
   ["What are your pricing tiers?", "pricing"],
   ["What’s the pricing like?", "pricing"],
+  ["How much is it?", "pricing"],
+  ["how much for a team of five", "pricing"],
+  ["How much do the drafts need to be tailored to each brand?", "question"],
 ])("tells their pricing from ours: %s", (text, topic) =>
   expect(decision(text).topic).toBe(topic),
 );

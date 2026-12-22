@@ -23,9 +23,10 @@ const hesitation =
   /\b(?:why switch|not convinced|already (?:use|do|have)|not sure|skeptical|maybe later|not ready|hold off|not now|just curious|only if|not yet|not looking|not a good time)\b/;
 const privacy =
   /\b(?:privacy|confidential|security|gdpr|pii|names?|data|access|stor(?:e|ed|age)|retention|anonymi[sz]ed|permissions?|residency|(?:stays?|kept|leaves?|remains?) (?:\w+ ){0,4}(?:systems?|servers?|studio|company|network))\b/;
+// "How much do the drafts change?" isn't about money.
 // "Pricing tiers" is usually part of their own proposal, not a question about ours.
 const pricing =
-  /\b(?:costs?|price|prices|your pricing|pricing(?! (?:tiers?|tables?|sections?|sheets?)\b)|charges?|subscription|how much|discount|budget|trial|fees?|free plan|paid plan|is (?:this|it) free)\b/;
+  /\b(?:costs?|price|prices|your pricing|pricing(?! (?:tiers?|tables?|sections?|sheets?)\b)|charges?|subscription|how much(?=\s*(?:$|[?.!,])| (?:is|are|for|per|would (?:it|this|that) be)\b)|discount|budget|trial|fees?|free plan|paid plan|is (?:this|it) free)\b/;
 
 // Asks what the sender gains, such as "do you get a bonus?" or "what's in it for you?".
 const bonus = [
@@ -350,6 +351,8 @@ export type Contact = Pick<
   | "awaitingPreview"
   | "booked"
   | "won"
+  | "source"
+  | "callAt"
 > & {
   status: string;
   pending: string | null;
@@ -745,7 +748,7 @@ function explain(message: string, queue: Queue, focus: string): Suggestion {
 }
 
 // Plain chat text, however the model formatted it.
-const tidy = (text: string) =>
+export const tidy = (text: string) =>
   text
     .replace(/^\s*(?:#{1,6}|[-*•]|\d+\.)\s+/gm, "")
     .replace(/\*\*|__|`/g, "")

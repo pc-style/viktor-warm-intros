@@ -546,12 +546,14 @@ export const simulate = internalMutation({
     ref: v.id("referrals"),
     revision: v.number(),
     text: v.optional(v.union(v.string(), v.null())),
+    notice: v.optional(v.string()),
   },
-  handler: async (ctx, { ref, revision, text }) => {
+  handler: async (ctx, { ref, revision, text, notice }) => {
     const r = await ctx.db.get("referrals", ref);
     if (!r || r.revision !== revision) return;
     // Clear this first: every early return below means no reply is coming.
-    if (r.typing) await ctx.db.patch("referrals", ref, { typing: false });
+    if (r.typing || notice)
+      await ctx.db.patch("referrals", ref, { typing: false, notice });
     if (text === undefined || r.blocked || r.booked || remoteMode()) return;
     const s = await ctx.db.get("sessions", r.session);
     if (!s?.connected || s.remote) return;

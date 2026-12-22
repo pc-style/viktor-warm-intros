@@ -5,7 +5,8 @@
 //     system,    // trusted instructions
 //     input,     // text blocks of one user turn; untrusted text goes here only
 //     schema,    // z.object() without transforms; the reply is checked against it
-//     maxTokens, // hard cap on billed output tokens
+//     maxTokens, // hard cap on billed output tokens, thinking included
+//     effort,    // lets the model think first; leave it out for a quick, simple call
 //   });
 //
 // Provider failures never throw. When data is null, use the template text. error is
@@ -88,11 +89,13 @@ export async function generateJSON<T>({
   input,
   schema,
   maxTokens,
+  effort,
 }: {
   system: string;
   input: string[];
   schema: z.ZodType<T>;
   maxTokens: number;
+  effort?: "low" | "medium" | "high";
 }): Promise<ModelResult<T>> {
   let usage: Usage = { inputTokens: 0, outputTokens: 0 };
   const fail = (error: ModelError) => ({ data: null, usage, error });
@@ -112,10 +115,10 @@ export async function generateJSON<T>({
       body: JSON.stringify({
         model: "claude-haiku-5-5",
         max_tokens: maxTokens,
-        // Thinking counts toward max_tokens and could use it up before any text.
-        thinking: { type: "disabled" },
+        // Thinking counts toward max_tokens, so callers that set effort need a high cap.
+        thinking: { type: effort ? "adaptive" : "disabled" },
         output_config: {
-          effort: "low",
+          effort: effort ?? "low",
           format: { type: "json_schema", schema: outputSchema(schema) },
         },
         system,

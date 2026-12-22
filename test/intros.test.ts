@@ -782,8 +782,10 @@ test("independent imports share customer exclusions and transfer only unreserved
     "Outside target role",
   );
   await advance(900010);
-  expect(await ledger()).toHaveLength(1);
-  expect((await view(true))[0].profile.employee).toBe("Leo");
+  expect((await ledger()).filter((a) => a.body.includes("Jo"))).toHaveLength(1);
+  expect(
+    (await view(true)).find((r) => r.profile.id === "jo")?.profile.employee,
+  ).toBe("Leo");
 });
 
 test("global switch stops pending sends and approvals", async () => {

@@ -1,8 +1,33 @@
 import { team, type Employee } from "../../convex/team";
+import { staff } from "../../convex/world/staff";
+import { earlier, today } from "./messages";
 
 export const people = { ...team, Sam: "Sam Lee" };
 export type Member = keyof typeof people;
+export const profiles: Record<
+  Member,
+  { role: string; city: string; joined: string }
+> = {
+  ...staff,
+  Sam: { role: "Sales Lead", city: "London", joined: "July 2023" },
+};
+const tints = [
+  "#2f6b4f",
+  "#8a3f5e",
+  "#7a5a1e",
+  "#3d5a99",
+  "#8c4a2f",
+  "#4b6472",
+  "#744a8c",
+  "#5a6b2a",
+  "#9a3b3b",
+  "#2b5f8a",
+  "#6b5b4b",
+];
 export const color: Record<string, string> = {
+  ...Object.fromEntries(
+    Object.keys(people).map((name, i) => [name, tints[i % tints.length]]),
+  ),
   Leo: "#1f7a99",
   Alex: "#7356bf",
   Sam: "#d9534f",
@@ -18,18 +43,26 @@ export type Post = {
   parent?: string;
   /** A thread reply that was also sent to the channel. */
   also?: boolean;
+  /** Working days ago. Left out for today. */
+  day?: number;
   /** When it was posted, for messages added during the demo. */
   at?: number;
   /** The booked prospect this post is about. */
   lead?: string;
 };
-/** What each person writes back the first time you message them. */
-export const answers: Record<Member, string> = {
-  Nina: "in a call rn, will read this properly after",
-  Leo: "On a call. I’ll get back to you when I’m out.",
-  Alex: "Saw this! Let me finish something and I’ll reply.",
-  Sam: "With a customer right now. I’ll write back after.",
-};
+export function dayLabel(ago = 0) {
+  if (!ago) return "Today";
+  const date = new Date();
+  while (ago) {
+    date.setDate(date.getDate() - 1);
+    if (date.getDay() % 6) ago--;
+  }
+  return date.toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+  });
+}
 export const channels = ["general", "#sales", "#product", "#wins", "#random"];
 export const rooms = [...channels, ...Object.keys(people), "dm"];
 export const title = (room: string) =>
@@ -73,6 +106,7 @@ export const documents = [
   },
 ];
 const seeds: Omit<Post, "id">[] = [
+  ...earlier,
   {
     room: "general",
     parent: "launch",
@@ -89,21 +123,35 @@ const seeds: Omit<Post, "id">[] = [
     text: "Just one of you. We give it to the person with the closer connection.",
   },
   {
+    room: "general",
+    parent: "launch",
+    from: "Aisha",
+    time: "10:21 AM",
+    text: "What if they work somewhere that already uses us? I’d hate to pitch my own customer.",
+  },
+  {
+    room: "general",
+    parent: "launch",
+    from: "Hugo",
+    time: "10:22 AM",
+    text: "Viktor checks the customer list first, and I’ve just cleaned it up.",
+  },
+  {
     room: "#sales",
     from: "Leo",
-    time: "9:06 AM",
+    time: "10:26 AM",
     text: "Do we take over the thread when someone asks for a demo?",
   },
   {
     room: "#sales",
     from: "Sam",
-    time: "9:11 AM",
+    time: "10:31 AM",
     text: "No, let the person who knows them reply. I’ll take the call once it’s booked.",
   },
   {
     room: "#sales",
     from: "Nina",
-    time: "9:14 AM",
+    time: "10:34 AM",
     text: "got it. i’ll keep the conversation on linkedin then",
   },
   {
@@ -167,13 +215,13 @@ const seeds: Omit<Post, "id">[] = [
   {
     room: "Leo:Nina",
     from: "Leo",
-    time: "9:31 AM",
+    time: "10:21 AM",
     text: "You worked with Maya at Brightside, right? I only know her from a workshop.",
   },
   {
     room: "Leo:Nina",
     from: "Nina",
-    time: "9:32 AM",
+    time: "10:22 AM",
     text: "yeah! we used to sit next to each other",
   },
   {
@@ -194,5 +242,6 @@ const seeds: Omit<Post, "id">[] = [
     time: "10:11 AM",
     text: `Hey ${name}, posting the referral details in #general in a minute. Let me know if anything’s unclear.`,
   })),
+  ...today,
 ];
 export const posts: Post[] = seeds.map((post, i) => ({ id: "p" + i, ...post }));

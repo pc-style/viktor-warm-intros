@@ -34,18 +34,19 @@
   import {
     people,
     channels,
-    color,
+    dayLabel,
     documents,
     posts,
+    profiles,
     rooms,
     roomKey,
     title,
     time as clock,
-    answers,
     callTime,
     type Post,
     type Member,
   } from "./workspace";
+  import { answers } from "./messages";
   import type { Employee } from "../../convex/team";
   import type { FunctionReturnType } from "convex/server";
   import type { api } from "../../convex/_generated/api";
@@ -123,7 +124,22 @@
   const teammates = $derived(
     (Object.keys(people) as Member[]).filter((p) => p !== employee),
   );
-  const directory = $derived<string[]>([employee, ...teammates]);
+  const directory = $derived<Member[]>([employee, ...teammates]);
+  // Like Slack, the sidebar lists people you've talked to. Directories has everyone.
+  const chats = $derived(
+    directory.filter(
+      (p) =>
+        p === employee ||
+        p === page ||
+        store.stars.includes(readKey(p)) ||
+        inRoom(p).length,
+    ),
+  );
+  const about = $derived(page === "dm" ? undefined : profiles[page as Member]);
+  // Everyone still waiting is under My referrals.
+  const active = $derived(
+    activity.filter((a) => !["Queued", "Paused"].includes(a.status)),
+  );
   // Built from what Sales can see now, so making a thread private removes its post.
   const booked = $derived(
     bookings.map((b): Post => {
@@ -146,23 +162,34 @@
   const inRoom = (r: string) =>
     all.filter((m) => m.room === roomKey(r, employee) && (!m.parent || m.also));
   const repliesTo = (id: string) => all.filter((m) => m.parent === id);
-  const roomPosts = $derived(inRoom(page));
   const root = $derived(all.find((m) => m.id === thread));
   const threads = $derived(
     ["launch", ...all.map((m) => m.id)].filter((id) => repliesTo(id).length),
   );
   // Sam’s launch post and Viktor’s card live in the page, not in the posts.
-  const heads: Record<string, { id: string; from: string }> = {
-    general: { id: "launch", from: "Sam" },
-    dm: { id: "viktor", from: "dm" },
+  const heads: Record<string, Post> = {
+    general: { id: "launch", room: "general", from: "Sam", time: "", text: "" },
+    dm: { id: "viktor", room: "dm", from: "dm", time: "", text: "" },
   };
+  /** A conversation, oldest first. The page’s own post goes before anything sent in the demo. */
+  function timeline(r: string) {
+    const list = inRoom(r);
+    if (!heads[r]) return list;
+    const sent = list.findIndex((m) => m.at);
+    return list.toSpliced(sent < 0 ? list.length : sent, 0, heads[r]);
+  }
+  const lines = $derived(timeline(page));
   const readKey = (r: string) => employee + "-" + roomKey(r, employee);
   function unread(r: string) {
     // Viktor edits his card in place, so there is no last message to compare.
     if (r === "dm") return [];
-    const list = [...(heads[r] ? [heads[r]] : []), ...inRoom(r)];
+    const list = timeline(r);
+    // Until someone opens a conversation, they've read up to their own last message,
+    // everything from earlier days, and in #general everything before the launch.
+    const launch = list.indexOf(heads[r]);
     const last =
-      store.read[readKey(r)] ?? list.findLast((m) => m.from === employee)?.id;
+      store.read[readKey(r)] ??
+      list.findLast((m, i) => m.from === employee || m.day || i < launch)?.id;
     return list
       .slice(list.findIndex((m) => m.id === last) + 1)
       .filter((m) => m.from !== employee);
@@ -170,7 +197,7 @@
   const badge = (r: string) => (channels.includes(r) ? 0 : unread(r).length);
   const badges = $derived(directory.reduce((sum, r) => sum + badge(r), 0));
   function markRead(r: string) {
-    store.read[readKey(r)] = inRoom(r).at(-1)?.id ?? heads[r]?.id ?? "";
+    store.read[readKey(r)] = timeline(r).at(-1)?.id ?? "";
   }
   setConversation({
     get reader() {
@@ -184,11 +211,8 @@
     replies: repliesTo,
     thread: openThread,
     unread(id) {
-      const ids = [
-        ...(heads[page] ? [heads[page].id] : []),
-        ...roomPosts.map((m) => m.id),
-      ];
-      store.read[readKey(page)] = ids[ids.indexOf(id) - 1] ?? "";
+      const at = lines.findIndex((m) => m.id === id);
+      store.read[readKey(page)] = lines[at - 1]?.id ?? "";
       fresh = id;
       save();
     },
@@ -210,6 +234,7 @@
   const follows = (post: Post, before?: Post) =>
     !!before &&
     before.from === post.from &&
+    before.day === post.day &&
     !post.also &&
     post.id !== fresh &&
     Math.abs(minutes(post.time) - minutes(before.time)) <= 5;
@@ -272,23 +297,26 @@
   });
   /** Open at the first unread message, or at the latest one. */
   function settle(node: HTMLDivElement) {
-    node.scrollTop = node.scrollHeight;
-    const first = node.querySelector<HTMLElement>(".new, .thread-start");
-    if (first) node.scrollTop = Math.min(node.scrollTop, first.offsetTop - 12);
-    const letter = [...node.querySelectorAll(".letter p")];
-    if (letter.length)
-      untrack(() => {
-        store.launch = {
-          id: "launch",
-          room: "general",
-          from: "Sam",
-          time: first?.querySelector("time")?.textContent ?? "",
-          text: letter
-            .map((p) => p.textContent.replace(/\s+/g, " ").trim())
-            .join(" "),
-        };
-        save();
-      });
+    // Wait for the saved messages and the unread line. On mount this would otherwise
+    // run first, and saving here would erase the saved workspace.
+    tick().then(() => {
+      node.scrollTop = node.scrollHeight;
+      const first = node.querySelector<HTMLElement>(".new, .thread-start");
+      if (first)
+        node.scrollTop = Math.min(node.scrollTop, first.offsetTop - 12);
+      const letter = [...node.querySelectorAll(".letter p")];
+      if (!letter.length) return;
+      store.launch = {
+        id: "launch",
+        room: "general",
+        from: "Sam",
+        time: node.querySelector(".thread-start time")?.textContent ?? "",
+        text: letter
+          .map((p) => p.textContent.replace(/\s+/g, " ").trim())
+          .join(" "),
+      };
+      save();
+    });
   }
   async function open(name: string) {
     panel = name;
@@ -377,7 +405,7 @@
     }
   }}
 />
-{#snippet entry(r: string)}
+{#snippet entry(r: string, role = "")}
   {const count = $derived(page === r ? 0 : badge(r))}
   {const quiet = $derived(store.muted.includes(readKey(r)))}
   <button
@@ -397,7 +425,9 @@
       </span>{:else}<span class={["who", { online: r !== "dm" }]}>
         {@render avatar(r)}
       </span><span>
-        {title(r)}{#if r === employee}<span class="you">you</span>{/if}
+        {title(r)}{#if r === employee}<span class="you">
+            you
+          </span>{/if}{#if role}<small>{role}</small>{/if}
       </span>{/if}
     {#if store.stars.includes(readKey(r))}<Star
         fill="currentColor"
@@ -418,7 +448,8 @@
   <button class="hit" onclick={() => jump(r, m.parent)}>
     {@render avatar(m.from)}
     <span>
-      <b>{title(m.from)}</b> <time>{m.time}</time>
+      <b>{title(m.from)}</b>
+      <time>{m.day ? `${dayLabel(m.day)} at ` : ""}{m.time}</time>
       <span class="excerpt">{before}<mark>{match}</mark>{after}</span>
     </span>
   </button>
@@ -434,6 +465,7 @@
     id={post.id}
     from={post.from}
     time={post.time}
+    day={post.day}
     reactions={post.reactions}
     compact={follows(post, before)}
     threaded={!post.parent}
@@ -585,8 +617,8 @@
     >
       <MessagesSquare /><ChevronDown />Direct messages
     </button>
-    {#if dmsOpen}{#each directory as p}{@render entry(p)}{/each}
-    {:else if directory.includes(page)}{@render entry(page)}{/if}
+    {#if dmsOpen}{#each chats as p}{@render entry(p)}{/each}
+    {:else if about}{@render entry(page)}{/if}
     <button
       class="r entry section"
       aria-expanded={appsOpen}
@@ -718,7 +750,10 @@
                   ch,
                 )}{/each}
               <hr />{/if}
-            {#each directory as p}{@render entry(p)}{/each}{@render entry("dm")}
+            {#each directory as p}{@render entry(
+                p,
+                profiles[p].role,
+              )}{/each}{@render entry("dm")}
             {#if panel === "Directories"}<hr />
               {#each ["Threads", "Files", "Activity", "Drafts & sent"] as name}<button
                   onclick={() => open(name)}
@@ -764,15 +799,10 @@
               aria-relevant="additions"
               tabindex="0"
             >
-              {#if channels.includes(page)}<div class="intro">
-                  <h2>{title(page)}</h2>
-                  <p>
-                    This is the very beginning of the <b>{title(page)}</b> channel.
-                  </p>
-                </div>
-              {:else if page !== "dm"}<div class="intro">
+              {#if about}<div class="intro">
                   {@render avatar(page, true)}
                   <strong>{title(page)}</strong>
+                  <p>{about.role} · {about.city} · Joined {about.joined}</p>
                   <p>
                     {#if page === employee}This is your space. Draft messages,
                       list your to-dos, or keep links handy. Only you can see
@@ -781,28 +811,24 @@
                       <span class="mention">@{title(page)}</span> and you.{/if}
                   </p>
                 </div>{/if}
-              {#if heads[page] || roomPosts.length}<div
-                  class={[
-                    "day",
-                    {
-                      new:
-                        fresh && fresh === (heads[page]?.id ?? roomPosts[0].id),
-                    },
-                  ]}
-                >
-                  <b>Today</b>
-                </div>{/if}
-              {#if heads[page]}{@render children()}{/if}
-              {#each roomPosts as post, i (post.id)}
-                {#if post.id === fresh && (i || heads[page])}<div
-                    class="day new"
-                  ></div>{/if}
-                {@render message(post, roomPosts[i - 1])}
+              {#each lines as post, i (post.id)}
+                {const before = $derived(lines[i - 1])}
+                {#if !before || before.day !== post.day}<div
+                    class={["day", { new: post.id === fresh }]}
+                  >
+                    <b>{dayLabel(post.day)}</b>
+                  </div>
+                {:else if post.id === fresh}<div class="day new"></div>{/if}
+                {#if post === heads[page]}{@render children()}
+                {:else}{@render message(
+                    post,
+                    before === heads[page] ? undefined : before,
+                  )}{/if}
               {/each}
             </div>{/key}
           {#if page === "dm"}
-            {#if activity.length > 1}<div class="switcher r">
-                {#each activity as a}<button onclick={() => show("dm", a.id)}>
+            {#if active.length > 1}<div class="switcher r">
+                {#each active as a}<button onclick={() => show("dm", a.id)}>
                     {a.name} · {a.status}
                   </button>{/each}
               </div>{/if}
@@ -1098,6 +1124,12 @@
     margin-left: 6px;
     opacity: 0.7;
   }
+  :global(#v .sl) .entry small {
+    margin-left: 8px;
+    color: #616061;
+    font-size: 13px;
+    font-weight: 400;
+  }
   :global(#v .sl) .online,
   :global(#v .sl) .profile {
     position: relative;
@@ -1251,12 +1283,6 @@
   :global(#v .sl) .intro {
     padding: 24px 20px 12px;
     color: #454447;
-  }
-  :global(#v .sl) .intro h2 {
-    margin: 0 0 4px;
-    color: #1d1c1d;
-    font-size: 28px;
-    line-height: 34px;
   }
   :global(#v .sl) .intro > strong {
     margin-left: 8px;

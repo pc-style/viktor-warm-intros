@@ -10,6 +10,8 @@ test("every prospect has a LinkedIn page that shows the signal Viktor used", asy
   ).flat();
   expect(people.length).toBeGreaterThan(0);
   for (const p of people) {
+    // Derived in world/pages.ts and tested in world.test.ts.
+    if (p.met) continue;
     const page = pages[p.id];
     expect(page && p.details && p.about && p.location, p.name).toBeTruthy();
     if (!p.signal) continue;

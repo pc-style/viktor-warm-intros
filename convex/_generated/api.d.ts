@@ -28,6 +28,12 @@ import type * as targeting from "../targeting.js";
 import type * as team from "../team.js";
 import type * as usage from "../usage.js";
 import type * as voice from "../voice.js";
+import type * as world_companies from "../world/companies.js";
+import type * as world_network from "../world/network.js";
+import type * as world_pages from "../world/pages.js";
+import type * as world_people from "../world/people.js";
+import type * as world_staff from "../world/staff.js";
+import type * as world_voices from "../world/voices.js";
 
 import type {
   ApiFromModules,
@@ -56,6 +62,12 @@ declare const fullApi: ApiFromModules<{
   team: typeof team;
   usage: typeof usage;
   voice: typeof voice;
+  "world/companies": typeof world_companies;
+  "world/network": typeof world_network;
+  "world/pages": typeof world_pages;
+  "world/people": typeof world_people;
+  "world/staff": typeof world_staff;
+  "world/voices": typeof world_voices;
 }>;
 
 /**

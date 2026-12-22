@@ -1327,7 +1327,7 @@
                       onclick={() => (details = details === c._id ? "" : c._id)}
                     >
                       {details === c._id ? "Hide" : "View"}
-                    </button>{/if}
+                    </button>{:else}{@render profileButton(c)}{/if}
                 </div>
                 {#if details === c._id}<div class="quote">
                     {c.opener || "I’ll write this one when they’re next."}

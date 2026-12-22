@@ -31,6 +31,8 @@ export const person = v.object({
       post: v.string(),
     }),
   ),
+  // How the employee knows them, in a sentence.
+  met: v.optional(v.string()),
   about: v.optional(v.string()),
   location: v.optional(v.string()),
   suppression: v.optional(

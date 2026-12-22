@@ -390,15 +390,18 @@ test("prompt examples follow the rules they teach", () => {
 });
 
 test("the example shown before connecting is a real opener to a stranger", async () => {
-  const connected = new Set<string>();
+  // Nor a coworker's name, or it reads as a note to them.
+  const connected = new Set<string>(employees);
   for (const employee of employees)
     for (const { name } of await network().connections("mock", employee))
       connected.add(name.split(" ")[0]);
   expect(connected).toContain("Maya");
-  ["Nina", "Leo", "Alex"].forEach((employee, i) => {
+  employees.forEach((employee, i) => {
     const { example, shots } = voice(employee);
-    const { task, ...facts } = scenes[i];
-    expect(reviewIntro(employee, shots[i], facts, task)).toEqual({
+    const { task, ...facts } = scenes[i % scenes.length];
+    expect(
+      reviewIntro(employee, shots[i % scenes.length], facts, task),
+    ).toEqual({
       text: example,
       problems: [],
     });

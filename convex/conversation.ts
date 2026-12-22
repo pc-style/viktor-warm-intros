@@ -1,4 +1,4 @@
-import { voice } from "./voice.ts";
+import { register, voice } from "./voice.ts";
 import type { Doc } from "./_generated/dataModel";
 import type { Suggestion } from "./assistant";
 
@@ -176,6 +176,7 @@ export function replies(
   const topic = aboutBonus ? "bonus" : intent.topic;
   const offer = topic === "bonus" ? intent.call : intent.offer;
   const style = voice(employee);
+  const tone = register(employee);
   const asked = questions(text).length > 0;
   let lines: string[];
   switch (topic) {
@@ -234,13 +235,13 @@ export function replies(
               "I don’t want to guess on that one, so bring it to the call.",
               "Let me ask about that, and a call works too.",
             ]
-          : employee === "Nina"
+          : tone === "casual"
             ? [
                 "yep!",
                 "of course, happy to set that up.",
                 "sure, pick whatever time works.",
               ]
-            : employee === "Alex"
+            : tone === "blunt"
               ? ["Yep.", "Sounds good.", "Sure thing."]
               : [
                   "Of course.",
@@ -290,7 +291,7 @@ export function replies(
   }
   return lines.map((line) => {
     const body =
-      employee === "Nina" ? line[0].toLowerCase() + line.slice(1) : line;
+      tone === "casual" ? line[0].toLowerCase() + line.slice(1) : line;
     return (
       body +
       ((secure || topic === "bonus") && price

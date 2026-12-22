@@ -188,7 +188,10 @@ export const view = query({
           ? // Sam has a call to prepare for these.
             Number(b.stage === "Booked") - Number(a.stage === "Booked") ||
             b.lastActivity - a.lastActivity
-          : (a.due ?? Infinity) - (b.due ?? Infinity) ||
+          : // Most of a network is ruled out, so those people go last.
+            Number(!!a.blocked && !a.revision) -
+              Number(!!b.blocked && !b.revision) ||
+            (a.due ?? Infinity) - (b.due ?? Infinity) ||
             priority(b.profile) - priority(a.profile),
       ),
     };
@@ -662,8 +665,9 @@ export const importNetwork = internalMutation({
         .unique();
       if (claim) {
         if (p.suppression || p.facts?.exclude) {
+          // Coworkers share contacts. One already ruled out leaves the queue as it was.
+          if (!claim.blocked) affected.add(claim.session);
           await block(ctx, claim, p.suppression ?? p.facts!.exclude!);
-          affected.add(claim.session);
           continue;
         }
         if (

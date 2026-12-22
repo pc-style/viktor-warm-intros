@@ -1,3 +1,5 @@
+import { coworkers } from "./world/voices.ts";
+
 type Variant = "question" | "example";
 
 // Everything the model may draw on. A detail outside this object is an invention.
@@ -10,10 +12,6 @@ export type Facts = {
 type Voice = {
   samples: string[];
   style: string;
-  lowercase?: boolean;
-  // Shortest and longest sentence, in words.
-  pace: [number, number];
-  avoid: RegExp;
   // One per scene below, in the same order.
   shots: string[];
   invite: string;
@@ -32,9 +30,6 @@ export const voices: Record<string, Voice> = {
     ],
     style:
       "all lowercase, contractions, loose run-on commas. Warm and quick, like replying between meetings.",
-    lowercase: true,
-    pace: [1, 24],
-    avoid: /[;:]|\b(?:whom|therefore|however|perhaps|regarding|shall)\b/i,
     shots: [
       "standing orders finally off paper, the Brackwater whiteboard could never. who puts the baking list together now?",
       "corrections on one sheet, imagine that for midnight proofreading at Quill House. who keeps the sheet tidy?",
@@ -54,8 +49,6 @@ export const voices: Record<string, Voice> = {
     ],
     style:
       "complete, unhurried sentences with normal capitals. Thoughtful and precise, asks how people decide things. No slang or exclamation marks.",
-    pace: [5, 30],
-    avoid: /!|\b(?:hey|haha|lol|yep|yeah|ok|gonna|wanna|kinda|btw|tbh)\b/i,
     shots: [
       "Your orders moving off paper reminded me of the Brackwater whiteboard. How is the baking list made now?",
       "One sheet would have spared us midnight proofreading at Quill House. How do you decide which corrections count?",
@@ -76,8 +69,6 @@ export const voices: Record<string, Voice> = {
     ],
     style:
       "blunt, dry fragments. Full stops, not commas. No sentence over eight words.",
-    pace: [1, 9],
-    avoid: /[!;]|\b(?:haha|lol|perhaps|wondering|curious|would love)\b/i,
     shots: [
       "Standing orders off paper. Brackwater whiteboard would be jealous. Who writes the baking list now?",
       "Corrections on one sheet. No phone calls. Quill House at midnight needed that. Who checks the sheet?",
@@ -89,10 +80,42 @@ export const voices: Record<string, Voice> = {
     example:
       "Hey Marit. Every supplier. Before noon. On a Tuesday. Who gets called first? I work on Viktor now. It’s an AI employee that can draft the call list from open orders.",
   },
+  ...coworkers,
 };
 
 export const voice = (employee: string) =>
   Object.hasOwn(voices, employee) ? voices[employee] : voices.Leo;
+
+// How someone writes, read off their samples.
+type Register = "casual" | "blunt" | "full";
+export function register(employee: string): Register {
+  const { samples } = voice(employee);
+  if (samples.every((s) => /^\p{Ll}/u.test(s))) return "casual";
+  return samples.every((s) => s.length < 40) ? "blunt" : "full";
+}
+const manners: Record<
+  Register,
+  {
+    lowercase?: boolean;
+    // Shortest and longest sentence, in words.
+    pace: [number, number];
+    avoid: RegExp;
+  }
+> = {
+  casual: {
+    lowercase: true,
+    pace: [1, 24],
+    avoid: /[;:]|\b(?:whom|therefore|however|perhaps|regarding|shall)\b/i,
+  },
+  blunt: {
+    pace: [1, 9],
+    avoid: /[!;]|\b(?:haha|lol|perhaps|wondering|curious|would love)\b/i,
+  },
+  full: {
+    pace: [5, 30],
+    avoid: /!|\b(?:hey|haha|lol|yep|yeah|ok|gonna|wanna|kinda|btw|tbh)\b/i,
+  },
+};
 
 // The same people for every voice, so the examples differ only in style.
 export const scenes: (Facts & { task: string })[] = [
@@ -195,8 +218,10 @@ const lower = (s: string) =>
   s.replace(/^\p{Lu}(?=\p{Ll}|\s)/u, (c) => c.toLowerCase());
 
 // The opener sends automatically, so the greeting and what we say about Viktor never come from the model.
-const pitch = (employee: string, task: string) =>
-  `${employee === "Nina" ? "i" : "I"} work on Viktor now${employee === "Alex" ? ". It’s" : ","} an AI employee that can ${task}`;
+const pitch = (employee: string, task: string) => {
+  const tone = register(employee);
+  return `${tone === "casual" ? "i" : "I"} work on Viktor now${tone === "blunt" ? ". It’s" : ","} an AI employee that can ${task}`;
+};
 
 export function opening(
   employee: string,
@@ -207,14 +232,15 @@ export function opening(
   variant: Variant = "question",
 ) {
   const lead = variant === "example";
+  const tone = register(employee);
   const line = pitch(employee, task);
-  if (employee === "Nina") {
+  if (tone === "casual") {
     const text = (shared ? `i still remember ${shared}. ` : "") + body;
     return lead
       ? `hey ${first}! ${line}, and thought of you. ${text}`
       : `hey ${first}! ${text} asking because ${line}.`;
   }
-  if (employee === "Alex") {
+  if (tone === "blunt") {
     const text = (shared ? `Still remember ${shared}. ` : "") + upper(body);
     return lead
       ? `Hey ${first}. ${line}. ${text}`
@@ -278,7 +304,7 @@ export function reviewIntro(
   task: string,
   variant?: Variant,
 ) {
-  const { lowercase, pace, avoid } = voice(employee);
+  const { lowercase, pace, avoid } = manners[register(employee)];
   const first = facts.prospect.name.split(" ")[0];
   const known = JSON.stringify(facts);
   const body = draft

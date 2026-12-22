@@ -1,6 +1,13 @@
 <script module lang="ts">
   import { createContext } from "svelte";
-  import { color, people, title, type Member, type Post } from "./workspace";
+  import {
+    color,
+    dayLabel,
+    people,
+    title,
+    type Member,
+    type Post,
+  } from "./workspace";
   type Author = Member | "dm";
   type Reactions = Record<string, Member[]>;
   /** What a message needs from the conversation that shows it. */
@@ -49,6 +56,7 @@
     id,
     from,
     time,
+    day,
     reactions: initial = {},
     compact = false,
     threaded = true,
@@ -58,6 +66,8 @@
     id: string;
     from: Author;
     time: string;
+    /** Working days ago. Left out for today. */
+    day?: number;
     reactions?: Reactions;
     /** Follows a message by the same person: no avatar or name. */
     compact?: boolean;
@@ -133,7 +143,7 @@
   <div class="copy">
     {#if !compact}<strong>{title(from)}</strong>
       {#if from === "dm"}<span class="tag">APP</span>{/if}
-      <time data-tip="Today at {time}">{time}</time>{/if}
+      <time data-tip="{dayLabel(day)} at {time}">{time}</time>{/if}
     <div bind:this={body}>{@render children()}</div>
     {#if Object.keys(reactions).length}<div class="reactions">
         {#each Object.entries(reactions) as [symbol, who] (symbol)}<button

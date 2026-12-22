@@ -9,6 +9,8 @@ vi.mock("../convex/model", async (original) => ({
   ...(await original<typeof import("../convex/model")>()),
   generateJSON: vi.fn(),
 }));
+// Only the hand-written prospects, so answers can name everyone who was ruled out.
+vi.mock("../convex/world/network", () => ({ network: () => [] }));
 const model = vi.mocked(generateJSON);
 const usage = { inputTokens: 0, outputTokens: 0 };
 const reply = (intent: string, person = "", text = "") =>

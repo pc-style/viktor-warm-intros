@@ -345,6 +345,9 @@ export function bridge(
         q.split(/[^a-z]+/).includes(r.profile.name.split(" ")[0].toLowerCase()),
       );
       c = matches.length === 1 ? matches[0] : undefined;
+      const ruledOut = state.contacts.filter(
+        (r) => r.blocked && r.blocked !== "Skipped" && !r.revision,
+      );
       const context = db
         .prepare(
           "SELECT focus,recent FROM context WHERE team=? AND user=? AND thread=?",
@@ -362,11 +365,13 @@ export function bridge(
             section(
               `${employee} · ${state.paused ? "Paused" : "Connected"}\n` +
                 state.contacts
+                  .filter((r) => !ruledOut.includes(r))
                   .map(
                     (r) =>
                       `${r.profile.name}: ${r.status}${r.due && !state.paused ? ` in ${Math.max(1, Math.ceil((r.due - state.offset - Date.now()) / 60000))} min` : ""}${r.private ? " · private" : ""}`,
                   )
-                  .join("\n"),
+                  .join("\n") +
+                (ruledOut.length ? `\n${ruledOut.length} ruled out` : ""),
             ),
             actions(
               button(

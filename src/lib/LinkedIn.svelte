@@ -31,6 +31,7 @@
   import type { Connection } from "../../convex/provider";
   import { logos, pages } from "../../convex/demoProfiles";
   import { team, type Employee } from "../../convex/team";
+  import { page as derive } from "../../convex/world/pages";
   type Contact = NonNullable<
     FunctionReturnType<typeof api.intros.view>
   >["contacts"][number];
@@ -60,7 +61,8 @@
   });
 
   // Gateway profiles have no details, so a real person can never match a demo page.
-  const pageOf = (p: Connection) => (p.details ? pages[p.id] : undefined);
+  const pageOf = (p: Connection): (typeof pages)[string] =>
+    p.details ? (pages[p.id] ?? derive(p)) : undefined;
   const nameOf = (employee: string) => team[employee as Employee] ?? employee;
   const profile = $derived(contact.profile),
     details = $derived(profile.details),
@@ -392,10 +394,11 @@
                     ? owner === viewer
                       ? `and ${first} are connected`
                       : "are connected"
-                    : details
+                    : details && !profile.met
                       ? `both worked at ${details.previous}`
                       : "worked together"}
                 </b>
+                {#if profile.met}<small>{profile.met}</small>{/if}
                 {#if profile.lastContactDays != null}<small>
                     Last in touch {profile.lastContactDays} days ago
                   </small>{/if}

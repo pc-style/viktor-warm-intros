@@ -8,7 +8,7 @@ import { decision, handoff, questions, replies } from "./conversation";
 import { generateJSON, modelEnabled, type ModelError } from "./model";
 import { persona, scripted, type Move } from "./personas";
 import { recordUsage, refused } from "./usage";
-import { voice } from "./voice";
+import { register, voice } from "./voice";
 
 const turn = { ref: v.id("referrals"), revision: v.number() };
 export const context = internalQuery({
@@ -206,7 +206,7 @@ export const suggest = internalAction({
     const options = replies(last.text, linkSent, employee, previous, sample);
     const ranked = approved.includes(topic);
     const { samples } = voice(employee);
-    const lowercase = samples.every((t) => /^[a-z]/.test(t));
+    const lowercase = register(employee) === "casual";
     const style = `Sender samples: ${JSON.stringify(samples)}`;
     let drafts: string[] = [];
     let failure: ModelError | "invalid_draft" = "invalid_draft";

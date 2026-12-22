@@ -25,6 +25,8 @@ vi.mock("convex/browser", () => ({
     };
   },
 }));
+// These tests connect up to 60 visitors each. The full networks would take seconds to import.
+vi.mock("../convex/world/network", () => ({ network: () => [] }));
 // Also fits the Anthropic provider in #1, which adds modelEnabled and wraps its result in data.
 vi.mock("../convex/model", () => ({
   generateJSON: vi.fn(),

@@ -719,7 +719,7 @@ test("hesitation and privacy questions do not solicit meetings or claim support"
     const options = (await view(true))[0].choices;
     expect(options).toHaveLength(3);
     expect(options.join(" ")).not.toContain("cal.com");
-    if (text.includes("names")) expect(options[0]).toContain("check");
+    if (text.includes("names")) expect(options[0]).toContain("hosted");
   }
 });
 

@@ -15,7 +15,6 @@ type Voice = {
   // One per scene below, in the same order.
   shots: string[];
   invite: string;
-  check: string;
   // Shown before LinkedIn is connected, so never a real connection.
   example: string;
 };
@@ -37,7 +36,6 @@ export const voices: Record<string, Voice> = {
       "do you write up what to change right after each climbing event, or once you’ve slept on it?",
     ],
     invite: "Sam can show you:",
-    check: "i’d try a blank copy of yours first, just to make sure.",
     example:
       "hey Rafi! standing orders finally off paper, the Brackwater whiteboard could never. who puts the baking list together now? asking because i work on Viktor now, an AI employee that can draft one from the café orders.",
   },
@@ -56,8 +54,6 @@ export const voices: Record<string, Voice> = {
       "When you write up a climbing event, how do you decide which changes are worth making?",
     ],
     invite: "Here’s Sam’s calendar:",
-    check:
-      "I’d want to check with a blank copy of your template before saying yes.",
     example:
       "Hi Solveig, one sheet would have spared us midnight proofreading at Quill House. How do you decide which corrections count? I ask because I work on Viktor now, an AI employee that can group corrections by page.",
   },
@@ -76,7 +72,6 @@ export const voices: Record<string, Voice> = {
       "Write-up after every climbing event. What actually gets changed?",
     ],
     invite: "Grab a slot with Sam:",
-    check: "Worth testing. Got a blank copy we can try?",
     example:
       "Hey Marit. Every supplier. Before noon. On a Tuesday. Who gets called first? I work on Viktor now. It’s an AI employee that can draft the call list from open orders.",
   },

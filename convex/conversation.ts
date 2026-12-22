@@ -98,9 +98,11 @@ function classify(raw: string, sent: boolean, previousOffer: boolean) {
     /\b(?:works for (?:me|us)|works well|monday|tuesday|wednesday|thursday|friday|next week|tomorrow|afternoon|morning)\b/.test(
       text,
     );
-  const sample = /\b(?:example|sample|mock.up|illustration|preview)\b/.test(
-    text,
-  );
+  // Asking to see one. "A blank example tells us nothing" isn't.
+  const sample =
+    /\b(?:show|send|share|see|give|try|have|got|just|need|want)\b[^.?!]{0,40}\b(?:example|sample|mock.up|illustration|preview)\b/.test(
+      text,
+    );
   const asyncOnly =
     /\b(?:in chat|in this thread|over email|by email|just here|right here|async|here instead|prefer (?:an? )?(?:email|message|text)|not (?:interested )?in (?:a )?(?:call|demo|meeting)|(?:email|text) (?:me|us) instead)\b/.test(
       text,
@@ -134,7 +136,7 @@ function classify(raw: string, sent: boolean, previousOffer: boolean) {
           ? "privacy"
           : price
             ? "pricing"
-            : sample
+            : sample && !call
               ? "sample"
               : /\btemplates?\b/.test(text)
                 ? "template"
@@ -218,15 +220,15 @@ export function replies(
       break;
     case "pricing":
       lines = [
-        "I don’t have a confirmed price. I can check with Sam.",
-        "I’d rather get you an accurate quote. How big is the team?",
-        "Let me check what it would cost for your setup.",
+        "It’s free to start, and after that you pay for the whole team, not per person.",
+        "You can start free without talking to anyone. Paid plans cover the whole workspace.",
+        "Free to try first. The paid plans are shared by the whole team.",
       ];
       break;
     case "privacy":
       lines = [
-        "I’d rather check with our team than guess.",
-        "Let me check, and meanwhile we can use a made-up example with no real details.",
+        "It’s hosted, so your files would leave your systems. I’d only start with made-up ones.",
+        "It doesn’t train foundation models on your files, but they’d sit on our side. Made-up ones first?",
         "I’ll ask our team if you tell me which rule you need to meet.",
       ];
       break;
@@ -292,9 +294,9 @@ export function replies(
       break;
     case "template":
       lines = [
-        style.check,
-        "I think so, but let’s test it on a blank copy first.",
-        "I’d rather try it with a blank copy than promise.",
+        "You point it to your template and a few old ones, and it drafts in that.",
+        "It works from your own template, so it shouldn’t look like anyone else’s.",
+        "Yes, it drafts from the template you give it, and someone still reads it over.",
       ];
       break;
     default:

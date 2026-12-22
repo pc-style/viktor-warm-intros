@@ -168,6 +168,7 @@ test("retrying failed reply drafts asks the model again", async () => {
   expect(await maya()).toMatchObject({ source: "template", revision: 2 });
   model = says({
     asksAboutBonus: false,
+    unknown: "",
     direct: "makes sense, that’s how we started too",
     curious: "makes sense. who puts it together?",
     brief: "ha, been there",

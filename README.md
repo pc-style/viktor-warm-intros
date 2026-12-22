@@ -49,7 +49,7 @@ A hosted Convex deployment refuses every call until it has a secret that only th
 | Limit                                            | Allows                                            | Then                                   |
 | ------------------------------------------------ | ------------------------------------------------- | -------------------------------------- |
 | Network, any `/demo` request or `/admin` sign-in | 240 per minute and 10,000 per UTC day             | Refused before Convex                  |
-| Session, per minute                              | 12 actions that can reach the model, bursts of 20 | Asks the visitor to wait               |
+| Session, per minute                              | 12 actions that can start work, bursts of 20      | Asks the visitor to wait               |
 | Network, per minute                              | 40 of those actions, bursts of 60                 | Asks the visitor to wait               |
 | Network, per UTC day                             | 300 of those actions                              | Asks the visitor to come back tomorrow |
 | Session, per UTC day                             | 40 model calls                                    | Templates and a notice                 |

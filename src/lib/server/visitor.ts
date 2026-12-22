@@ -70,7 +70,8 @@ export function caller(address = "") {
 export async function human() {
   if (import.meta.env.VITE_BOTID !== "true") return true;
   try {
-    return !(await checkBotId()).isBot;
+    // An outage can answer without a verdict, and that isn't a person.
+    return (await checkBotId()).isBot === false;
   } catch (e) {
     // A malformed challenge can also make the check throw, so an error never lets a request in.
     console.error("BotID check failed", e);

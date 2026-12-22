@@ -12,7 +12,7 @@
 // a fixed code that is safe to log: it never holds the key or a provider response.
 // usage counts the tokens Anthropic reported, including replies that failed the
 // schema. After a timeout it is zero, although Anthropic may still bill the call.
-// One call takes at most 20 seconds, including one retry on 429 or 5xx.
+// One call sends one request and takes at most 20 seconds.
 //
 // Convex env: ANTHROPIC_API_KEY turns generation on. MODEL_ENABLED is the kill
 // switch: any value other than "true" turns generation off. Check modelEnabled()
@@ -98,7 +98,6 @@ export async function generateJSON<T>({
   const fail = (error: ModelError) => ({ data: null, usage, error });
   if (!modelEnabled()) return fail("disabled");
   system += guardrails;
-  const deadline = Date.now() + 20000;
   const signal = AbortSignal.timeout(20000);
   const send = () =>
     fetch(endpoint(), {
@@ -130,17 +129,8 @@ export async function generateJSON<T>({
     });
   let body: unknown;
   try {
-    let response = await send();
-    const wait = Number(response.headers.get("retry-after") ?? 1);
-    if (
-      (response.status === 429 || response.status >= 500) &&
-      response.headers.get("x-should-retry") !== "false" &&
-      wait <= 5 &&
-      Date.now() + wait * 1000 < deadline
-    ) {
-      await new Promise((resolve) => setTimeout(resolve, wait * 1000));
-      response = await send();
-    }
+    // One reservation pays for one request, so a failure falls back to a template.
+    const response = await send();
     if (!response.ok) return fail(`http_${response.status}`);
     body = await response.json();
   } catch (cause) {

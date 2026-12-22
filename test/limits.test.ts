@@ -79,7 +79,8 @@ function visitor(ip = `ip-${++count}`, employee: Employee = "Nina") {
   const token = "web:" + crypto.randomUUID();
   const from = { secret, ip, token, employee };
   return {
-    connect: () => t.action(api.provider.connect, from),
+    connect: (demoClock = false) =>
+      t.action(api.provider.connect, { ...from, demoClock }),
     ask: (message = "Why Maya?", recent: string[] = []) =>
       t.action(api.drafting.ask, { ...from, focus: "maya", recent, message }),
     command: (op: string, extra = {}) =>
@@ -171,6 +172,67 @@ test("a session that asks too quickly has to slow down, and others do not", asyn
   expect(await other.ask()).toMatchObject({ text: "From the model" });
   minutes(1);
   expect(await fast.ask()).toMatchObject({ text: "From the model" });
+});
+test("the action limit stops new drafts, never a skip", async () => {
+  const v = visitor();
+  await v.connect();
+  await settle();
+  const contact = async (id: string) =>
+    (await v.contacts()).find((c) => c.profile.id === id)!;
+  // Skipping and undoing drafts the same two people over and over.
+  for (let i = 0; i < 9; i++) {
+    await v.command("skip");
+    await v.command("unskip");
+  }
+  for (let i = 0; i < 5; i++) await v.command("share").catch(() => {});
+  await expect(v.command("share")).rejects.toEqual(limited);
+  await settle();
+  const calls = model.mock.calls.length;
+  await v.command("skip");
+  await settle();
+  expect(await contact("maya")).toMatchObject({ blocked: "Skipped" });
+  expect((await contact("maya")).due).toBeUndefined();
+  expect(await contact("jo")).toMatchObject({
+    source: "template",
+    drafting: false,
+  });
+  expect(model).toHaveBeenCalledTimes(calls);
+  await expect(v.command("unskip")).rejects.toEqual(limited);
+  await v.command("pause");
+});
+test("moving the demo clock counts against the action limit", async () => {
+  const v = visitor();
+  await v.connect(true);
+  let moved = 0;
+  // Every change of speed can bring the next event, and its drafts, closer.
+  while (moved < 60 && (await speed(v, moved % 2 ? 1 : 60))) moved++;
+  expect(moved).toBeLessThan(20);
+  await expect(v.command("until", { text: "0" })).rejects.toEqual(limited);
+  await expect(v.command("book")).rejects.toEqual(limited);
+  await expect(v.command("remind")).rejects.toEqual(limited);
+});
+const speed = (v: ReturnType<typeof visitor>, value: number) =>
+  v.command("speed", { text: String(value) }).then(
+    () => true,
+    (e) => {
+      expect(e).toEqual(limited);
+      return false;
+    },
+  );
+test("four weeks at 60× write one draft while nobody opens it", async () => {
+  const v = visitor();
+  await v.connect(true);
+  await settle();
+  expect(model).toHaveBeenCalledTimes(1);
+  // The clock drops back to 1× every morning, so someone has to keep pressing 60×.
+  // One demo day is 24 real minutes.
+  for (let i = 0; i < 28; i++) {
+    expect(await speed(v, 60)).toBe(true);
+    await settle(24 * 60000);
+  }
+  const mornings = await t.run((ctx) => ctx.db.query("posts").take(100));
+  expect(mornings.length).toBeGreaterThan(15);
+  expect(model).toHaveBeenCalledTimes(1);
 });
 test("new sessions do not reset a network's limits", async () => {
   let opened = 0;
@@ -494,6 +556,8 @@ test("bots never reach Convex, and a failed check counts as a bot", async () => 
   await expect(post({ op: "connect" })).rejects.toEqual(refused);
   vi.spyOn(console, "error").mockImplementationOnce(() => {});
   check.mockRejectedValueOnce(Error("offline"));
+  await expect(post({ op: "connect" })).rejects.toEqual(refused);
+  check.mockResolvedValueOnce({ error: "unavailable" } as never);
   await expect(post({ op: "connect" })).rejects.toEqual(refused);
   expect(await sessions()).toEqual([]);
   check.mockResolvedValueOnce({ isBot: false } as never);

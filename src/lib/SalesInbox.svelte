@@ -31,7 +31,8 @@
     lead = $derived(leads.find((c) => c.profile.id === selected));
   // Pick once. New activity reorders the list and must not swap the open lead.
   $effect(() => {
-    if (lead) return;
+    // Someone can arrive here to read one lead, which isn't there until the list loads.
+    if (lead || loading) return;
     reading = false;
     if (leads.length) selected = leads[0].profile.id;
   });
@@ -117,6 +118,7 @@
       {#each listed as c (c._id)}<button
           class={{ on: c === lead }}
           aria-current={c === lead}
+          data-tour={c === lead ? "inbox" : undefined}
           onclick={() => {
             selected = c.profile.id;
             reading = true;
@@ -191,11 +193,11 @@
           </ol>
           <div class="columns">
             <div>
-              {#if lead.callAt}<dl class="call">
+              {#if lead.callAt}<dl class="call" data-tour="inbox">
                   <dt>Demo call</dt>
                   <dd>{callTime(lead.callAt)}</dd>
                 </dl>{/if}
-              <section aria-label="Viktor’s summary">
+              <section aria-label="Viktor’s summary" data-tour="inbox">
                 <div class="r by">
                   <img src="/bot.webp" alt="" /><b>Viktor’s summary</b>
                   {#if lead.booked && !lead.briefed && !lead.briefing}<small>

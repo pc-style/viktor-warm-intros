@@ -4,7 +4,14 @@ import { v } from "convex/values";
 import { z } from "zod";
 import { internalAction, internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { decision, handoff, questions, replies } from "./conversation";
+import {
+  decision,
+  handoff,
+  questions,
+  replies,
+  topicOf,
+  unshown,
+} from "./conversation";
 import { generateJSON, modelEnabled, type ModelError } from "./model";
 import { persona, scripted, type Move } from "./personas";
 import { recordUsage, refused } from "./usage";
@@ -199,10 +206,17 @@ export const suggest = internalAction({
       return;
     }
     // Free drafts never see the made-up sample, or they retell it as something real.
-    const { session, employee, linkSent, sample, id: _id, ...facts } = input;
+    const { session, employee, linkSent, id: _id, ...rest } = input;
+    const { sample: made, ...facts } = rest;
+    const sample = unshown(
+      made,
+      input.history.filter((m) => m.from === "sender").map((m) => m.text),
+    );
     const prior = input.history.at(-2);
     const previous = prior?.from === "prospect" ? prior.text : "";
-    const { topic, offer } = decision(last.text, linkSent, previous);
+    const intent = decision(last.text, linkSent, previous);
+    const { offer } = intent;
+    const topic = topicOf(intent, sample);
     const options = replies(last.text, linkSent, employee, previous, sample);
     const ranked = approved.includes(topic);
     const { samples } = voice(employee);

@@ -3,7 +3,7 @@ import rateLimiter from "@convex-dev/rate-limiter/test";
 import { afterEach, expect, test, vi } from "vitest";
 import schema from "../convex/schema";
 import { api } from "../convex/_generated/api";
-import { calendar, decision, replies } from "../convex/conversation";
+import { calendar, decision, replies, unshown } from "../convex/conversation";
 import { persona } from "../convex/personas";
 
 const modules = import.meta.glob([
@@ -370,6 +370,17 @@ test("asking for a call does not turn a product question into a yes", async () =
     expect(choice).not.toMatch(/^(?:yes|yep|sure|of course)/i);
     expect(choice.split(calendar)).toHaveLength(2);
   }
+});
+
+test("a made-up sample is never sent twice", () => {
+  const sample = "“Spend held at $500.”";
+  const ask = (text: string, sent: string[]) =>
+    replies(text, false, "Nina", "", unshown(sample, sent)).join("\n");
+  const call = "can we set up a call so you can show me the blank example?";
+  expect(ask("can you show me an example?", [])).toContain(sample);
+  const later = ask(call, [`a made-up example: ${sample}`]);
+  expect(later).not.toContain(sample);
+  expect(later).toContain(calendar);
 });
 
 test("a plain request for a call gets a plain yes", () => {

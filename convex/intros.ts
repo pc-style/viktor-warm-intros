@@ -21,6 +21,7 @@ import {
   calendar,
   handoff,
   replies,
+  unshown,
   validCalendar,
 } from "./conversation";
 
@@ -101,7 +102,10 @@ export const view = query({
                 linkSent,
                 owner(member),
                 history.at(-2)?.incoming ? history.at(-2)?.body : "",
-                r.profile.facts?.sample,
+                unshown(
+                  r.profile.facts?.sample,
+                  history.filter((m) => !m.incoming).map((m) => m.body),
+                ),
               ))
             : [];
         const status =

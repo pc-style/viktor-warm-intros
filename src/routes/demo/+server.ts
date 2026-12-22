@@ -14,10 +14,21 @@ import {
 } from "../../lib/server/visitor";
 
 const client = new ConvexHttpClient(
-  process.env.PUBLIC_CONVEX_URL ?? "http://127.0.0.1:3210",
+  process.env.PUBLIC_CONVEX_URL || "http://127.0.0.1:3210",
 );
-const result = (token: string, sales: boolean, employee: Employee) =>
-  client
+// Only GET gives up on a hung Convex. A POST can wait on the model, and retrying it
+// could repeat an action.
+const reader = new ConvexHttpClient(client.url, {
+  fetch: (input, init) =>
+    fetch(input, { ...init, signal: AbortSignal.timeout(5000) }),
+});
+const result = (
+  token: string,
+  sales: boolean,
+  employee: Employee,
+  convex = client,
+) =>
+  convex
     .query(api.intros.view, {
       secret: caller().secret,
       token,
@@ -50,7 +61,7 @@ export const GET: RequestHandler = async ({
     .enum(employees)
     .safeParse(url.searchParams.get("employee") ?? "Nina");
   if (!employee.success) error(400);
-  return result(token, url.searchParams.has("sales"), employee.data);
+  return result(token, url.searchParams.has("sales"), employee.data, reader);
 };
 const payload = z
   .object({

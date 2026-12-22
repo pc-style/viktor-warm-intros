@@ -31,10 +31,18 @@
   import { voices } from "../../convex/voice";
   import { validCalendar } from "../../convex/conversation";
   import LinkedIn from "../lib/LinkedIn.svelte";
-  const sandbox = import.meta.env.VITE_SANDBOX === "true";
+  let sandbox = import.meta.env.VITE_SANDBOX === "true",
+    loaded = false;
   async function request(path: string, init?: RequestInit) {
-    if (sandbox) return (await import("../lib/sandbox")).request(path, init);
-    return fetch(path, init);
+    if (!sandbox) {
+      const response = await fetch(path, init);
+      // Convex is down. Go offline unless this tab has a hosted session to return to.
+      sandbox ||=
+        !loaded && response.status >= 500 && !sessionStorage.getItem("hosted");
+      loaded ||= response.ok;
+      if (!sandbox) return response;
+    }
+    return (await import("../lib/sandbox")).request(path, init);
   }
   // Bot checks, rate limits and outages answer with a message written for the visitor.
   async function refusal(response: Response): Promise<string> {
@@ -70,6 +78,9 @@
       !sales && page !== "job" && page !== "activity" && page !== "chat",
     ),
     connected = $derived(!!data?.connected);
+  $effect(() => {
+    if (connected && !sandbox) sessionStorage.setItem("hosted", "1");
+  });
   const contacts = $derived(data?.contacts ?? []),
     profile = $derived(contacts.find((c) => c._id === profileId)?.profile),
     next = $derived(contacts.find((c) => c.due)),
@@ -390,6 +401,7 @@
         if (op === "reset") {
           sessionStorage.removeItem("employee");
           sessionStorage.removeItem("workspace");
+          sessionStorage.removeItem("hosted");
           resetId++;
           employee = "Nina";
         }

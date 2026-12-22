@@ -73,8 +73,7 @@
     press?: string;
     go?: [string, () => unknown];
   };
-  const video =
-    "https://github.com/pc-style/viktor-warm-intros/blob/main/demo/Warm-Intros.mp4";
+  const video = "/warm-intros.mp4";
   let welcome: HTMLDialogElement, pill: HTMLButtonElement;
   let on = $state(false),
     ended = $state(false),
@@ -428,7 +427,7 @@
   >
     <RotateCcw />{vw > 700 ? "Reset demo" : "Reset"}
   </button>
-  <a href={video} target="_blank" rel="noreferrer">AI walkthrough ↗</a>
+  <a href={video} target="_blank" rel="noreferrer">Launch video ↗</a>
 </div>
 
 <dialog

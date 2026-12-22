@@ -23,6 +23,7 @@ import type * as limits from "../limits.js";
 import type * as model from "../model.js";
 import type * as personas from "../personas.js";
 import type * as proactive from "../proactive.js";
+import type * as product from "../product.js";
 import type * as provider from "../provider.js";
 import type * as replies from "../replies.js";
 import type * as sales from "../sales.js";
@@ -60,6 +61,7 @@ declare const fullApi: ApiFromModules<{
   model: typeof model;
   personas: typeof personas;
   proactive: typeof proactive;
+  product: typeof product;
   provider: typeof provider;
   replies: typeof replies;
   sales: typeof sales;

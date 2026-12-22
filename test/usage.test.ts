@@ -149,6 +149,7 @@ test("logs intros, replies and chat with what the visitor got", async () => {
   await settle();
   respond = () => ({
     asksAboutBonus: false,
+    unknown: "",
     direct: "happy to set that up.",
     curious: "happy to. what should Sam prepare?",
     brief: "let’s do it.",

@@ -3,6 +3,7 @@
   import { X } from "@lucide/svelte";
   import type { FunctionReturnType } from "convex/server";
   import type { api } from "../../convex/_generated/api";
+  import { pages } from "../../convex/demoProfiles";
   type Contacts = NonNullable<
     FunctionReturnType<typeof api.intros.view>
   >["contacts"];
@@ -36,7 +37,7 @@
     {#each picked as c (c._id)}
       <section>
         <div class="who">
-          {#if c.profile.details}<img src="/{c.profile.id}.webp" alt="" />{/if}
+          {#if c.profile.details && pages[c.profile.id]?.photo}<img src="/{c.profile.id}.webp" alt="" />{/if}
           <div>
             <b>{c.profile.name}</b>
             <div class="dim">

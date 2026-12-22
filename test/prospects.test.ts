@@ -50,7 +50,7 @@ function model(answers: { prospect?: Answer; replies?: Answer }) {
         : undefined;
     if (!value) return new Response(null, { status: 400 });
     if (kind === "replies")
-      Object.assign(value, { asksAboutBonus: false, ...value });
+      Object.assign(value, { asksAboutBonus: false, unknown: "", ...value });
     return Response.json({
       stop_reason: "end_turn",
       content: [{ type: "text", text: JSON.stringify(value) }],
@@ -373,16 +373,19 @@ test.each([
   },
 ])("suggestions never include $name", async ({ message, unsafe, safe }) => {
   model({
-    replies: () => ({ direct: unsafe[0], curious: unsafe[1], brief: safe }),
+    replies: () => ({
+      unknown: message,
+      direct: unsafe[0],
+      curious: unsafe[1],
+      brief: safe,
+    }),
   });
   const { view, cmd, advance } = await sent("maya", "Nina");
   await cmd("inbound", { event: "ask", text: message });
   await advance(10);
   const { choices } = await view();
-  expect(choices).toHaveLength(3);
-  expect(choices[0]).toBe(safe);
-  for (const text of unsafe) expect(choices).not.toContain(text);
-  expect(choices.join(" ")).not.toContain(calendar);
+  // No canned line fills the gap, because it could contradict the safe one.
+  expect(choices).toEqual([safe]);
 });
 
 test("a question about the sender's habits is not a product question", async () => {
@@ -405,6 +408,7 @@ test("a question about the sender's habits is not a product question", async () 
 test("asking for a call does not turn a product question into a yes", async () => {
   model({
     replies: () => ({
+      unknown: "whether it works with their CRM",
       direct: "yes, it works with your CRM",
       curious: "yep, which CRM is it?",
       brief: "not sure, let’s check that together",
@@ -417,12 +421,9 @@ test("asking for a call does not turn a product question into a yes", async () =
   });
   await advance(10);
   const { choices } = await view();
-  expect(choices).toHaveLength(3);
+  expect(choices).toHaveLength(1);
   expect(choices[0]).toMatch(/^not sure, let’s check that together /);
-  for (const choice of choices) {
-    expect(choice).not.toMatch(/^(?:yes|yep|sure|of course)/i);
-    expect(choice.split(calendar)).toHaveLength(2);
-  }
+  expect(choices[0].split(calendar)).toHaveLength(2);
 });
 
 test("a made-up sample is never sent twice", () => {
@@ -471,7 +472,10 @@ test.each([
     // A question may follow the answer, never replace it.
     for (const choice of choices) expect(choice).not.toMatch(/^[^.!,]*\?/);
     if (text.includes("template"))
-      expect(choices.join("\n").match(/blank copy/g)).toHaveLength(3);
+      for (const choice of choices) {
+        expect(choice).toContain("template");
+        expect(choice).not.toMatch(/blank|not sure/i);
+      }
   }
 });
 

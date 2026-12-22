@@ -2,7 +2,6 @@
   import { createContext } from "svelte";
   import {
     color,
-    dayLabel,
     people,
     title,
     type Member,
@@ -54,11 +53,12 @@
   } from "@lucide/svelte";
   import Popover from "./Popover.svelte";
   import EmojiPicker, { emoji } from "./EmojiPicker.svelte";
+  import { dayLabel } from "./time.svelte";
+  import { clockTime } from "../../convex/time";
   let {
     id,
     from,
-    time,
-    day,
+    at,
     reactions: initial = {},
     compact = false,
     threaded = true,
@@ -67,9 +67,7 @@
   }: {
     id: string;
     from: Author;
-    time: string;
-    /** Working days ago. Left out for today. */
-    day?: number;
+    at: number;
     reactions?: Reactions;
     /** Follows a message by the same person: no avatar or name. */
     compact?: boolean;
@@ -77,7 +75,8 @@
     class?: string;
     children: Snippet;
   } = $props();
-  const room = conversation();
+  const room = conversation(),
+    time = $derived(clockTime(at));
   let body = $state<HTMLDivElement>();
   const reactions = $derived(room.reactions(id) ?? initial),
     replies = $derived(room.replies(id)),
@@ -146,7 +145,7 @@
   <div class="copy">
     {#if !compact}<strong>{title(from)}</strong>
       {#if from === "dm"}<span class="tag">APP</span>{/if}
-      <time data-tip="{dayLabel(day)} at {time}">{time}</time>{/if}
+      <time data-tip="{dayLabel(at)} at {time}">{time}</time>{/if}
     <div bind:this={body}>{@render children()}</div>
     {#if Object.keys(reactions).length}<div class="reactions">
         {#each Object.entries(reactions) as [symbol, who] (symbol)}<button
@@ -168,10 +167,16 @@
             />{/snippet}
         </Popover>
       </div>{/if}
-    {#if replies.length}<button class="replies" onclick={() => room.thread(id)}>
+    {#if replies.length}
+      {const last = $derived(replies.at(-1)!.at)}
+      <button class="replies" onclick={() => room.thread(id)}>
         {#each faces as face}{@render avatar(face)}{/each}
         <b>{replies.length} {replies.length === 1 ? "reply" : "replies"}</b>
-        <span class="last">Last reply today at {replies.at(-1)?.time}</span>
+        <span class="last">
+          Last reply {dayLabel(last).replace(/^(To|Yester)day/, (d) =>
+            d.toLowerCase(),
+          )} at {clockTime(last)}
+        </span>
         <span class="view">View thread</span><ChevronRight />
       </button>{/if}
   </div>

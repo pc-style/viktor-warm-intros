@@ -9,6 +9,7 @@
  */
 
 import type * as assistant from "../assistant.js";
+import type * as clock from "../clock.js";
 import type * as conversation from "../conversation.js";
 import type * as delivery from "../delivery.js";
 import type * as demoProfiles from "../demoProfiles.js";
@@ -21,12 +22,14 @@ import type * as intros from "../intros.js";
 import type * as limits from "../limits.js";
 import type * as model from "../model.js";
 import type * as personas from "../personas.js";
+import type * as proactive from "../proactive.js";
 import type * as product from "../product.js";
 import type * as provider from "../provider.js";
 import type * as replies from "../replies.js";
 import type * as sales from "../sales.js";
 import type * as targeting from "../targeting.js";
 import type * as team from "../team.js";
+import type * as time from "../time.js";
 import type * as usage from "../usage.js";
 import type * as voice from "../voice.js";
 import type * as world_companies from "../world/companies.js";
@@ -44,6 +47,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   assistant: typeof assistant;
+  clock: typeof clock;
   conversation: typeof conversation;
   delivery: typeof delivery;
   demoProfiles: typeof demoProfiles;
@@ -56,12 +60,14 @@ declare const fullApi: ApiFromModules<{
   limits: typeof limits;
   model: typeof model;
   personas: typeof personas;
+  proactive: typeof proactive;
   product: typeof product;
   provider: typeof provider;
   replies: typeof replies;
   sales: typeof sales;
   targeting: typeof targeting;
   team: typeof team;
+  time: typeof time;
   usage: typeof usage;
   voice: typeof voice;
   "world/companies": typeof world_companies;

@@ -1,9 +1,9 @@
-// Fictional chatter from the rest of the team. `day` counts working days back from
-// today, so the dates stay recent. Don't name a weekday or season in the text.
-import type { Member, Post } from "./workspace";
+// Fictional chatter from the rest of the team. `day` counts working days back from the
+// morning the story starts. Nothing may be later than 10:20 AM on that day.
+import type { Member, Seed } from "./workspace";
 
 type Line = [day: number, time: string, from: Member, text: string];
-const say = (room: string, lines: Line[]): Omit<Post, "id">[] =>
+const say = (room: string, lines: Line[]): Seed[] =>
   lines.map(([day, time, from, text]) => ({
     room,
     day: day || undefined,
@@ -48,7 +48,7 @@ const channels: Record<string, Line[]> = {
     [1, "9:37 AM", "Siobhan", "No, we don’t, and it’s section two of the terms. Send them the section rather than a summary of it."],
     [1, "1:50 PM", "Hugo", "Deals that start with an introduction close in about half the time of cold ones. It’s only 22 deals, so treat it as a hint."],
     [1, "1:58 PM", "Sam", "That’s the hint I was hoping for. I’m working on something for intros. More tomorrow."],
-    [0, "10:41 AM", "Marcus", "Quarter’s at 84%. Two good weeks gets us there."],
+    [0, "9:41 AM", "Marcus", "Quarter’s at 84%. Two good weeks gets us there."],
   ],
   "#product": [
     [3, "10:20 AM", "Ingrid", "I watched five people write their weekly report. Four of them opened last week’s, changed the numbers and forgot to change one sentence. The same sentence, more or less."],

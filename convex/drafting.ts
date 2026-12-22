@@ -5,6 +5,7 @@ import { api, internal } from "./_generated/api";
 import { suggest, type Suggestion } from "./assistant";
 import { introPrompt, reviewIntro, type Facts } from "./voice";
 import { generateJSON } from "./model";
+import { demoTime } from "./time";
 import { recordUsage, refused } from "./usage";
 
 const turn = {
@@ -47,7 +48,10 @@ export const ask = action({
       employee,
       state.contacts,
       state.paused,
-      state.offset,
+      // At 60× the offset keeps moving, so read it at the moment of the question.
+      state.timeline
+        ? demoTime(state.timeline.clock, Date.now()) - Date.now()
+        : state.offset,
       person?.profile.name ?? "",
       recent,
       message,

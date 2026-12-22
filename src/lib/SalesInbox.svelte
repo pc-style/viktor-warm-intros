@@ -4,6 +4,7 @@
   import type { api } from "../../convex/_generated/api";
   import { team, employees, type Employee } from "../../convex/team";
   import { callTime, color } from "./workspace";
+  import { stamp } from "./time.svelte";
   import Typing from "./Typing.svelte";
   type Lead = FunctionReturnType<typeof api.intros.view>["contacts"][number];
   let {
@@ -37,20 +38,10 @@
     if (leads.length) selected = leads[0].profile.id;
   });
   const first = (c: Lead) => c.profile.name.split(" ")[0];
-  const when = (ms: number) =>
-    new Date(ms).toLocaleString(
-      "en-US",
-      new Date(ms).toDateString() === new Date().toDateString()
-        ? { hour: "numeric", minute: "2-digit" }
-        : { month: "short", day: "numeric" },
-    );
   function steps(c: Lead) {
     const all = [
-      { name: "Intro sent", at: c.history.at(0)?._creationTime },
-      {
-        name: "Replied",
-        at: c.history.find((m) => m.incoming)?._creationTime,
-      },
+      { name: "Intro sent", at: c.history.at(0)?.at },
+      { name: "Replied", at: c.history.find((m) => m.incoming)?.at },
       { name: "Booked", at: c.bookedAt },
       { name: "Won", at: c.wonAt },
     ];
@@ -124,7 +115,7 @@
             reading = true;
           }}
         >
-          <b>{c.profile.name}</b><time>{when(c.lastActivity)}</time>
+          <b>{c.profile.name}</b><time>{stamp(c.lastActivity)}</time>
           <span>{c.profile.company}, via {c.profile.employee}</span>
           <span class={["stage", c.stage]}>
             {c.stage === "Closed" ? c.blocked : c.stage}
@@ -188,7 +179,7 @@
             {#each steps(lead) as s}<li
                 class={{ done: s.at, closed: s.name === lead.blocked }}
               >
-                {s.name}<time>{s.at ? when(s.at) : ""}</time>
+                {s.name}<time>{s.at ? stamp(s.at) : ""}</time>
               </li>{/each}
           </ol>
           <div class="columns">
@@ -222,7 +213,7 @@
                 <b>LinkedIn thread</b>
                 {#each lead.history as m}<div class="message">
                     <b>{m.incoming ? p.name : team[employee]}</b>
-                    <time>{when(m._creationTime)}</time>
+                    <time>{stamp(m.at ?? m._creationTime)}</time>
                     <div>{m.body}</div>
                   </div>{/each}
                 {#if lead.typing}<div class="message">

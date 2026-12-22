@@ -964,6 +964,11 @@ body {
   flex-wrap: wrap;
   flex-shrink: 0;
 }
+@media (max-width: 1350px) {
+  #v .top .wide {
+    display: none;
+  }
+}
 #v .demo {
   order: -1;
   margin-right: 10px;
@@ -1002,11 +1007,6 @@ body {
 }
 #v .sl .actions {
   margin-top: 13px;
-}
-#v .sl .account {
-  gap: 4px;
-  font-size: 14px;
-  margin: 4px 0 8px;
 }
 #v .sl .post .copy {
   overflow-wrap: anywhere;

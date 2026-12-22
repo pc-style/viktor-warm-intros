@@ -30,20 +30,23 @@
   import Message, { avatar, setConversation, text } from "./Message.svelte";
   import Composer from "./Composer.svelte";
   import Popover from "./Popover.svelte";
+  import Leaderboard from "./Leaderboard.svelte";
+  import { dayLabel, demo } from "./time.svelte";
+  import { clockTime, day, storyStart } from "../../convex/time";
   import {
     people,
     channels,
-    dayLabel,
     documents,
+    launched,
     posts,
     profiles,
     rooms,
     roomKey,
     title,
-    time as clock,
     callTime,
     type Post,
     type Member,
+    type Timeline,
   } from "./workspace";
   import { answers } from "./messages";
   import type { Employee } from "../../convex/team";
@@ -60,6 +63,9 @@
     composerSlot,
     activity,
     bookings,
+    feed,
+    dm,
+    line,
     paused,
     waiting,
   }: {
@@ -73,6 +79,11 @@
     composerSlot: Snippet;
     activity: { name: string; id: string; status: string; reason: string }[];
     bookings: FunctionReturnType<typeof api.intros.view>["bookings"];
+    /** What Viktor posted on his own. */
+    feed: Timeline["posts"];
+    /** Viktor’s DM, oldest first. The page renders each message with `line`. */
+    dm: Pick<Post, "id" | "from" | "at" | "text">[];
+    line: Snippet<[id: string]>;
     paused: boolean;
     /** Replies in Viktor’s DM this employee hasn’t seen. */
     waiting: number;
@@ -152,16 +163,24 @@
         room: "#sales",
         from: "dm",
         at: b.at,
-        time: clock(b.at),
         lead: b.person,
         text: `${b.name}, ${b.role} at ${b.company}, booked a demo with Sam${b.callAt ? ` for ${callTime(b.callAt)}` : ""}. ${b.employee} ${b.workedTogether ? `used to work with ${first} and ` : ""}made the intro.`,
       };
     }),
   );
-  const all = $derived([
-    ...posts,
-    ...[...booked, ...store.sent].sort((a, b) => (a.at ?? 0) - (b.at ?? 0)),
-  ]);
+  const all = $derived(
+    [
+      ...posts,
+      ...booked,
+      ...feed
+        .filter((p) => p.room !== "dm")
+        .map(({ _id: id, room, at, body: text, board }): Post => {
+          return { id, room, at, text, from: "dm", board };
+        }),
+      ...dm.map((m): Post => ({ ...m, room: roomKey("dm", employee) })),
+      ...store.sent,
+    ].sort((a, b) => a.at - b.at),
+  );
   const inRoom = (r: string) =>
     all.filter((m) => m.room === roomKey(r, employee) && (!m.parent || m.also));
   const repliesTo = (id: string) => all.filter((m) => m.parent === id);
@@ -174,19 +193,34 @@
         .map((m) => m.id),
     ].filter((id) => repliesTo(id).length),
   );
-  // Sam’s launch post and Viktor’s card live in the page, not in the posts.
-  const heads: Record<string, Post> = {
-    general: { id: "launch", room: "general", from: "Sam", time: "", text: "" },
-    dm: { id: "viktor", room: "dm", from: "dm", time: "", text: "" },
+  // Sam’s launch post and Viktor’s introduction live in the page, not in the posts.
+  const launch: Post = {
+    id: "launch",
+    room: "general",
+    from: "Sam",
+    at: launched,
+    text: "",
   };
-  /** A conversation, oldest first. The page’s own post goes before anything sent in the demo. */
+  const intro: Post = {
+    id: "viktor",
+    room: "dm",
+    from: "dm",
+    at: storyStart,
+    text: "",
+  };
+  const head = (r: string) =>
+    r === "general" ? launch : r === "dm" && !dm.length ? intro : undefined;
+  /** A conversation, oldest first. */
   function timeline(r: string) {
-    const list = inRoom(r);
-    if (!heads[r]) return list;
-    const sent = list.findIndex((m) => m.at);
-    return list.toSpliced(sent < 0 ? list.length : sent, 0, heads[r]);
+    const list = inRoom(r),
+      own = head(r);
+    if (!own) return list;
+    const later = list.findIndex((m) => m.at > own.at);
+    return list.toSpliced(later < 0 ? list.length : later, 0, own);
   }
-  const lines = $derived(timeline(page));
+  const lines = $derived(timeline(page)),
+    newest = $derived(lines.at(-1)?.id);
+  const today = Math.floor(storyStart / day) * day;
   /** Unfinished messages and thread replies, for Drafts & sent. */
   const drafts = $derived(
     rooms.flatMap((r) => {
@@ -204,20 +238,24 @@
   );
   const readKey = (r: string) => employee + "-" + roomKey(r, employee);
   function unread(r: string) {
-    // Viktor edits his card in place, so there is no last message to compare.
-    // The page counts his unread replies.
-    if (r === "dm") return [];
     const list = timeline(r);
     // Until someone opens a conversation, they've read up to their own last message,
     // everything from earlier days, and in #general everything before the launch.
-    const launch = list.indexOf(heads[r]);
+    // Connecting opens Viktor's DM, so it has nothing unread before that.
+    const own = r === "general" ? launched : today;
     const last =
       store.read[readKey(r)] ??
-      list.findLast((m, i) => m.from === employee || m.day || i < launch)?.id;
-    return list
-      .slice(list.findIndex((m) => m.id === last) + 1)
-      .filter((m) => m.from !== employee);
+      (r === "dm"
+        ? list.at(-1)
+        : list.findLast((m) => m.from === employee || m.at < own)
+      )?.id;
+    const at = list.findIndex((m) => m.id === last);
+    // The last message they read can be gone, such as a note that a draft replaced.
+    if (last && at < 0) return [];
+    return list.slice(at + 1).filter((m) => m.from !== employee);
   }
+  // An unread channel turns bold. Only a direct message gets a number, and Viktor's
+  // counts the replies that wait for an answer.
   const badge = (r: string) =>
     r === "dm" ? waiting : channels.includes(r) ? 0 : unread(r).length;
   const badges = $derived(directory.reduce((sum, r) => sum + badge(r), 0));
@@ -268,18 +306,20 @@
       .querySelector<HTMLTextAreaElement>(".thread-pane textarea")
       ?.focus({ preventScroll: true });
   }
-  const minutes = (time: string) => {
-    const [, h, m, half] = time.match(/(\d+):(\d+) (.)/)!;
-    return ((+h % 12) + (half === "P" ? 12 : 0)) * 60 + +m;
-  };
-  /** Slack hides the name when someone posts again within five minutes. */
+  const sameDay = (a: Post, b: Post) =>
+    Math.floor(a.at / day) === Math.floor(b.at / day);
+  /**
+   * Slack hides the name when someone posts again within five minutes. Viktor always
+   * keeps his, because each of his messages is its own event.
+   */
   const follows = (post: Post, before?: Post) =>
     !!before &&
     before.from === post.from &&
-    before.day === post.day &&
+    post.from !== "dm" &&
+    sameDay(before, post) &&
     !post.also &&
     post.id !== fresh &&
-    Math.abs(minutes(post.time) - minutes(before.time)) <= 5;
+    post.at - before.at <= 5 * 60000;
   /** Too narrow for two panes: an open thread replaces the conversation. */
   const narrow = new MediaQuery("max-width: 960px");
   const nav = [
@@ -343,13 +383,29 @@
       save();
     });
   });
+  // New messages count as read while their conversation is on screen.
+  $effect(() => {
+    if (!newest || panel || (files && currentFiles.length)) return;
+    untrack(() => {
+      markRead(page);
+      save();
+    });
+  });
+  // Follow new messages, unless the reader has scrolled up.
+  $effect.pre(() => {
+    if (!newest || !log) return;
+    if (log.scrollHeight - log.scrollTop - log.clientHeight < 40)
+      tick().then(() => log?.scrollTo({ top: log.scrollHeight }));
+  });
   /** Open at the first unread message, or at the latest one. */
   function settle(node: HTMLDivElement) {
     // Wait for the saved messages and the unread line. On mount this would otherwise
     // run first, and saving here would erase the saved workspace.
     tick().then(() => {
       node.scrollTop = node.scrollHeight;
-      const first = node.querySelector<HTMLElement>(".new, .thread-start");
+      const first =
+        node.querySelector<HTMLElement>(".new") ??
+        node.querySelector<HTMLElement>(".thread-start");
       if (first)
         node.scrollTop = Math.min(node.scrollTop, first.offsetTop - 12);
       const letter = [...node.querySelectorAll(".letter p")];
@@ -358,7 +414,7 @@
         id: "launch",
         room: "general",
         from: "Sam",
-        time: node.querySelector(".thread-start time")?.textContent ?? "",
+        at: launched,
         text: letter
           .map((p) => p.textContent.replace(/\s+/g, " ").trim())
           .join(" "),
@@ -406,8 +462,7 @@
           room: roomKey(from, employee),
           from,
           text: answers[from],
-          time: clock(),
-          at: Date.now(),
+          at: demo.now,
         });
         if (page === from) markRead(from);
         save();
@@ -424,8 +479,7 @@
       room,
       from: employee,
       text: body,
-      time: clock(),
-      at: Date.now(),
+      at: demo.now,
       parent,
       also: !!parent && also,
     });
@@ -502,7 +556,11 @@
     {@render avatar(m.from)}
     <span>
       <b>{title(m.from)}</b>
-      <time>{m.day ? `${dayLabel(m.day)} at ` : ""}{m.time}</time>
+      <time>
+        {dayLabel(m.at) === "Today" ? "" : `${dayLabel(m.at)} at `}{clockTime(
+          m.at,
+        )}
+      </time>
       <span class="excerpt">{before}<mark>{match}</mark>{after}</span>
     </span>
   </button>
@@ -517,11 +575,10 @@
   <Message
     id={post.id}
     from={post.from}
-    time={post.time}
-    day={post.day}
+    at={post.at}
     reactions={post.reactions}
     compact={follows(post, before)}
-    threaded={!post.parent}
+    threaded={!post.parent && page !== "dm"}
   >
     {#if post.also && !before?.parent}<button
         class="context"
@@ -529,7 +586,9 @@
       >
         replied to a thread: <span>{subject(post.parent!)}</span>
       </button>{/if}
-    {@render text(post.text)}
+    {#if page === "dm"}{@render line(post.id)}
+    {:else}{@render text(post.text)}{/if}
+    {#if post.board}<Leaderboard board={post.board} />{/if}
     {#if post.lead}<div class="r actions">
         <button class="outline" onclick={() => show("sales", post.lead)}>
           Open in Sales inbox
@@ -871,16 +930,16 @@
                 </div>{/if}
               {#each lines as post, i (post.id)}
                 {const before = $derived(lines[i - 1])}
-                {#if !before || before.day !== post.day}<div
+                {#if !before || !sameDay(before, post)}<div
                     class={["day", { new: post.id === fresh }]}
                   >
-                    <b>{dayLabel(post.day)}</b>
+                    <b>{dayLabel(post.at)}</b>
                   </div>
                 {:else if post.id === fresh}<div class="day new"></div>{/if}
-                {#if post === heads[page]}{@render children()}
+                {#if post === head(page)}{@render children()}
                 {:else}{@render message(
                     post,
-                    before === heads[page] ? undefined : before,
+                    before === head(page) ? undefined : before,
                   )}{/if}
               {/each}
             </div>{/key}

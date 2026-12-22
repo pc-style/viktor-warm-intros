@@ -14,7 +14,6 @@
     Briefcase,
     Inbox,
     Bell,
-    Check,
     Pause,
     Play,
     RotateCcw,
@@ -27,7 +26,16 @@
   import { predict, type Intent } from "../lib/optimistic";
   import Message, { avatar, text } from "../lib/Message.svelte";
   import Composer from "../lib/Composer.svelte";
-  import { callTime, time as now } from "../lib/workspace";
+  import DemoClock from "../lib/DemoClock.svelte";
+  import { launched } from "../lib/workspace";
+  import { countdown, dayLabel, demo, stamp } from "../lib/time.svelte";
+  import {
+    first,
+    viktorMessages,
+    type Contact as ContactRow,
+    type Message as Event,
+  } from "../lib/dm";
+  import { clockTime, storyStart, weekday } from "../../convex/time";
   import type { FunctionReturnType } from "convex/server";
   import type { api } from "../../convex/_generated/api";
   import "./app.css";
@@ -62,7 +70,6 @@
   let workspace = $state<ReturnType<typeof Slack>>();
   let trail = $state(["general"]),
     position = $state(0);
-  type ContactRow = NonNullable<View>["contacts"][number];
   let profileId = $state(""),
     consenting = $state(false),
     why = $state(false);
@@ -95,6 +102,7 @@
   $effect(() => {
     if (connected && !sandbox) sessionStorage.setItem("hosted", "1");
   });
+  const lastAt = (c: ContactRow) => c.history.at(-1)?.at ?? 0;
   const contacts = $derived(data?.contacts ?? []),
     viewing = $derived(contacts.find((c) => c._id === profileId)),
     next = $derived(contacts.find((c) => c.due)),
@@ -104,8 +112,12 @@
           (c) => c.pending || c.choices.length || (c.drafting && c.revision),
         ) ??
         next ??
-        contacts.find((c) => !c.revision && !c.blocked) ??
-        contacts.find((c) => c.revision),
+        contacts.find((c) => !c.blocked && (c.awaitingPreview || c.drafting)) ??
+        // Nothing to decide: stay on the thread that moved last.
+        contacts
+          .filter((c) => c.revision)
+          .sort((a, b) => lastAt(b) - lastAt(a))[0] ??
+        contacts.find((c) => !c.blocked),
     );
   const key = $derived(`${current?._id}:${current?.revision}`);
   type Answer = FunctionReturnType<typeof api.drafting.ask>;
@@ -114,7 +126,8 @@
     question: string;
     focus: string;
     recent: string[];
-    time: string;
+    at: number;
+    answered?: number;
     answer?: Answer;
     failed?: string;
     original?: string;
@@ -122,54 +135,139 @@
   };
   let chats = $state<Record<string, Turn[]>>({}),
     question = $state(""),
-    controlsOpen = $state(false),
-    lastMessage = $state<HTMLDivElement>();
+    controlsOpen = $state(false);
   const turns = $derived(chats[employee] ?? []);
-  const discussionRows = $derived(
-    turns.map((turn) => ({
-      turn,
-      a: turn.answer,
-      target: contacts.find((c) => c.profile.name === turn.answer?.person),
-    })),
-  );
   const asking = $derived(turns.some((turn) => !turn.answer && !turn.failed));
   const hint = $derived(
     current?.due ? "Make it shorter" : "Who did you rule out?",
   );
   const needed = "Sam needs this thread for the call. Hide it anyway?";
+  // People Viktor left out himself, before he offered anyone.
   const ruledOut = $derived(
     contacts.filter(
-      (c) => c.blocked && c.blocked !== "Skipped" && !c.revision,
+      (c) =>
+        c.blocked && c.blocked !== "Skipped" && !c.revision && !c.offered,
     ),
   );
-  let clock = $state(Date.now()),
-    input = $state<HTMLTextAreaElement>();
+  let input = $state<HTMLTextAreaElement>();
+  const timeline = $derived(data?.timeline ?? null),
+    coming = $derived(timeline?.next),
+    feed = $derived(timeline?.posts ?? []),
+    since = $derived(timeline?.started ?? storyStart);
+  $effect.pre(() => {
+    if (timeline) demo.sync(timeline);
+  });
+  // Real seconds before an answer is due, so the wait looks the same at any speed.
+  const typing = (c: ContactRow) =>
+    !c.booked &&
+    (c.typing ||
+      (coming?.kind === "reply" &&
+        coming.person === c.profile.id &&
+        coming.at - demo.now < 5000 * timeline!.clock.speed));
+  const events = $derived(
+    viktorMessages(
+      contacts,
+      feed.filter((p) => p.room === "dm"),
+    ),
+  );
+  const messages = $derived.by(() => {
+    const out = ruledOut[0];
+    const list: Event[] = [
+      {
+        id: "hello",
+        at: since,
+        text: `On it. I checked ${contacts.length} connections and ruled out ${ruledOut.length}.${slack || !out ? "" : ` ${out.why.excluded}, so I left ${first(out)} out.`}`,
+      },
+      ...events,
+    ];
+    const mention = (contact: ContactRow | undefined, text: string) => {
+      if (!contact || !list.some((m) => m.contact === contact))
+        list.push({
+          id: contact ? "note:" + contact._id : "note",
+          at: Math.max(list.at(-1)!.at, turns.at(-1)?.at ?? 0),
+          text,
+          contact,
+        });
+    };
+    // Someone Viktor hasn't brought up yet, because he's still drafting or it isn't their day.
+    if (undo) mention(undo, `Okay, I won’t message ${first(undo)}.`);
+    if (!current) mention(undefined, "That’s everyone I’d message for now.");
+    else
+      mention(
+        current,
+        current.blocked
+          ? stopped(current)
+          : data?.paused
+            ? "New intros are paused."
+            : current.drafting
+              ? `Writing to ${current.profile.name} now.`
+              : `${current.profile.name} is next. You’ll see the draft here at 9:00 AM next workday.`,
+      );
+    return list;
+  });
+  // Only the newest message about someone has their buttons.
+  const newest = $derived(new Map(messages.map((m) => [m.contact, m.id])));
+  type Row = { id: string; at: number; text: string; from: Employee | "dm" } & (
+    | { event: Event; turn?: undefined }
+    | { turn: Turn; event?: undefined }
+  );
+  const log = $derived.by(() => {
+    const rows: Row[] = messages.map((event) => {
+      const { id, at, text } = event;
+      return { id, at, text, from: "dm", event };
+    });
+    for (const turn of turns)
+      rows.push(
+        {
+          id: turn.id,
+          at: turn.at,
+          text: turn.question,
+          from: employee,
+          turn,
+        },
+        {
+          id: turn.id + ":answer",
+          // Until it's answered, Viktor's typing stays below whatever he posts meanwhile.
+          at: turn.answered ?? Math.max(turn.at, messages.at(-1)!.at),
+          text: turn.answer?.text ?? "",
+          from: "dm",
+          turn,
+        },
+      );
+    return rows.sort((a, b) => a.at - b.at);
+  });
+  const rows = () => [
+    ...document.querySelectorAll(":is(.log, .joblog) :is(.post, .mine)"),
+  ];
+  function follow() {
+    const last = rows().at(-1);
+    // On a phone a reply and its drafts can be taller than the screen. Start at the top.
+    const tall =
+      !!last && last.clientHeight > last.parentElement!.clientHeight - 40;
+    last?.scrollIntoView({ block: tall ? "start" : "nearest" });
+  }
   function insert(text: string) {
     question = (question + text).slice(0, 1200);
     input?.focus();
   }
-  const first = (c: ContactRow) => c.profile.name.split(" ")[0];
-  function outcome(c: ContactRow) {
+  // Why nothing more goes out to someone.
+  function stopped(c: ContactRow) {
     const name = first(c);
-    if (c.won)
-      return `${c.profile.company} signed up. That’s $100 in demo credit for you.`;
-    if (c.booked)
-      return `${name} booked a call with Sam${c.callAt ? ` for ${callTime(c.callAt)}` : ""}. He’ll take it from here.`;
     if (c.rejected)
       return `Okay, I won’t send ${name} any of those replies.`;
     switch (c.status) {
+      case "Skipped":
+        return `Okay, I won’t message ${name}.`;
       case "Opted out":
         return `${name} asked us to stop, so I won’t message them again.`;
       case "Not interested":
         return `${name} passed. I won’t follow up.`;
       case "Outreach stopped":
         return `Stopped. I won’t message ${name} again.`;
-      case "Link sent":
-        return `Sent Sam’s booking link. Waiting for ${name} to pick a time.`;
-      case "Sent":
-        return `Sent from your LinkedIn. If ${name} replies, you’ll see it here.`;
+      case "Existing customer":
+        return `${c.profile.company} is already a customer, so I dropped ${name}.`;
       default:
-        return c.status;
+        return `${name}: ${c.status}.`;
     }
   }
   async function ask() {
@@ -181,7 +279,8 @@
       {
         id: `chat:${++asked}`,
         question: message,
-        time: now(),
+        // A clock that runs behind must not file this above Viktor's last message.
+        at: Math.max(demo.now, log.at(-1)!.at),
         focus: current?.profile.id ?? "",
         recent: turns
           .filter((t) => t.answer)
@@ -202,9 +301,9 @@
     const owner = employee,
       before = contacts,
       { question: message, focus, recent } = turn;
-    turn.failed = undefined;
+    turn.failed = turn.answered = undefined;
     await tick();
-    lastMessage?.scrollIntoView({ block: "nearest" });
+    follow();
     let limit = "";
     try {
       const response = await request("/demo", {
@@ -243,8 +342,9 @@
           ? "That took too long, so I stopped. Your queue hasn’t changed."
           : "I couldn’t connect just now. Your queue hasn’t changed.");
     }
+    turn.answered = Math.max(demo.now, turn.at, messages.at(-1)!.at);
     await tick();
-    if (owner === employee) lastMessage?.scrollIntoView({ block: "nearest" });
+    if (owner === employee) follow();
   }
   function edit(c: ContactRow, text: string) {
     selected = c.profile.id;
@@ -275,7 +375,7 @@
     ),
   );
   let seq = 0,
-    note = $state(""),
+    saved = $state(false),
     updates = 0,
     started = false,
     stop = () => {},
@@ -366,23 +466,28 @@
         .filter((c) => c.choices.length && c.profile.employee === employee)
         .map((c) => `${c._id}:${c.revision}`),
     ),
-    reading = $derived(page === "dm" && visible),
+    // Viktor Job shows the same messages as his DM.
+    reading = $derived((page === "dm" || page === "chat") && visible),
     unread = $derived(
       reading ? 0 : waiting.filter((reply) => !seen.includes(reply)).length,
     );
   $effect(() => {
     if (reading) seen = waiting;
   });
-  const dmState = $derived(`${key}:${current?.status}`);
+  const dmState = $derived(`${key}:${current?.status}:${events.length}`);
+  let rendered = 0;
   $effect(() => {
-    if (page !== "dm") return;
-    const state = dmState;
+    const state = dmState,
+      place = page,
+      fresh = events.length !== rendered,
+      open = place === "dm" || place === "chat";
+    rendered = open ? events.length : 0;
+    if (!open) return;
     tick().then(() => {
-      if (page === "dm" && state === dmState && !editing)
-        (
-          document.querySelector(".approval") ??
-          document.querySelector(".thread-start")
-        )?.scrollIntoView({ block: "nearest" });
+      if (page !== place || state !== dmState || editing) return;
+      const live = rows().find((row) => row.querySelector(".live"));
+      if (live && !fresh) live.scrollIntoView({ block: "nearest" });
+      else follow();
     });
   });
   $effect(() => {
@@ -420,10 +525,8 @@
     };
     visibility();
     document.addEventListener("visibilitychange", visibility);
-    const timer = setInterval(() => (clock = Date.now()), 1200);
     return () => {
       stop();
-      clearInterval(timer);
       document.removeEventListener("visibilitychange", visibility);
     };
   });
@@ -437,7 +540,8 @@
     sessionStorage.setItem("employee", e);
     server = null;
     page = "general";
-    selected = reply = draft = draftKey = details = note = undoId = "";
+    selected = reply = draft = draftKey = details = undoId = "";
+    saved = false;
     sim = editing = config = example = false;
     await load();
     if (connected) show("dm");
@@ -463,7 +567,8 @@
         : "");
     page = p;
     config = sim = editing = false;
-    problem = refused = note = undoId = "";
+    problem = refused = undoId = "";
+    saved = false;
     details = hiding = "";
     if (change) {
       server = null;
@@ -471,6 +576,8 @@
       await load();
     }
   }
+  const unopened = (c?: ContactRow) =>
+    !!server?.contacts.some((x) => x._id === c?._id && x.awaitingPreview);
   async function run(op: string, c = current, text?: string) {
     if (busy) return;
     busy = true;
@@ -523,13 +630,7 @@
       // Couldn't tell which is newer. Subscribing again starts from the latest.
       else await load();
       if (!["previewed", "skip"].includes(op)) undoId = "";
-      if (op !== "previewed")
-        note =
-          op === "edit"
-            ? "Saved. You’ve got a fresh 15 minutes."
-            : op === "customer"
-              ? `${c!.profile.company} is already a customer, so I dropped ${first(c!)}.`
-              : "";
+      if (op !== "previewed") saved = op === "edit";
       sim = config = false;
       if (
         ![
@@ -537,7 +638,8 @@
           "share",
           "pause",
           "resume",
-          "remind",
+          "speed",
+          "until",
           "previewed",
         ].includes(op)
       ) {
@@ -557,6 +659,7 @@
           resetId++;
           employee = "Nina";
           server = null;
+          demo.sync(null);
           started = false;
           stop();
         }
@@ -571,14 +674,12 @@
         selected = "";
       } else if (
         [
-          "jump",
           "timeout",
           "inbound",
           "approve",
           "check",
           "book",
           "convert",
-          "remind",
         ].includes(op)
       ) {
         page = "dm";
@@ -594,37 +695,25 @@
       const failed = !!(problem || refused);
       if (failed && leaving) selected = c?.profile.id ?? "";
       // Nobody clicked this one, so try again instead of leaving the intro unscheduled.
-      if ((failed || behind) && op === "previewed")
-        setTimeout(() => {
+      if ((failed || behind) && op === "previewed") {
+        const again = () => {
           problem = refused = "";
           behind = false;
-        }, 10000);
+        };
+        if (unopened(c)) setTimeout(again, 10000);
+        else again();
+      }
     }
   }
-  function format(ms: number) {
-    const minutes = Math.ceil(
-      (ms - Math.max(Date.now(), clock) - (data?.offset ?? 0)) / 60000,
-    );
-    const local = new Date(ms).toLocaleString("en-US", {
-      weekday: "short",
-      hour: "numeric",
-      minute: "2-digit",
-    });
-    return minutes <= 0
-      ? "shortly"
-      : minutes <= 60
-        ? `in ${minutes} min (${local})`
-        : `on ${local}`;
+  // Land where it happened, unless you're watching from the Sales inbox or the job.
+  async function skip() {
+    const next = coming,
+      stay = !slack;
+    if (!next) return;
+    await run("until", current, String(next.at));
+    if (!stay && !problem && !refused)
+      await show(next.kind === "recap" ? "general" : "dm", next.person);
   }
-  /** When Viktor picked up this queue. */
-  const cardTime = $derived(
-    contacts.length
-      ? new Date(contacts[0]._creationTime).toLocaleTimeString("en-US", {
-          hour: "numeric",
-          minute: "2-digit",
-        })
-      : "10:15 AM",
-  );
   const activity = $derived(
     contacts
       .filter((c) => !c.blocked || c.revision)
@@ -686,149 +775,189 @@
     </div>
   </form>{/if}
 {/snippet}
-{#snippet discussion()}
-  {#each discussionRows as { turn, a, target }, i}
-    <div class="exchange">
-      {#snippet answer()}
-          <div class={{ bubble: !slack }} aria-live="polite">
-            {#if turn.failed}{turn.failed}
-              {#if i === turns.length - 1}<div class="r actions">
-                  <button class="outline" onclick={() => respond(turn)}>
-                    <RotateCcw />Try again
-                  </button>
-                </div>{/if}
-            {:else if !a}<Typing name="Viktor" late="Still working on it…" />
-            {:else if a.intent === "answer"}<Reveal
-                id={turn.id}
-                text={a.text}
-              />
-            {:else if a.intent === "pause"}{data?.paused
-                ? "New intros are paused."
-                : "Pause new intros? You can still answer existing threads."}
-            {:else if a.intent === "resume"}{data?.paused
-                ? "Start new intros again? You’ll get a fresh 15 minutes on the next one."
-                : "New intros are running."}
-            {:else if !target}Which person did you mean?
-            {:else if a.intent === "rewrite"}<div>
-                {a.note || `For ${target.profile.name}, I’d try:`}
-              </div>
-              <div class="quote"><Reveal id={turn.id} text={a.text} /></div>
-            {:else if a.intent === "private"}{target.private
-                ? `${a.person} is hidden from Sales.`
-                : target.booked
-                  ? `${a.person} has a call booked with Sam, so I can’t hide the thread from him.`
-                  : target.linkSent && !target.blocked
-                    ? needed
-                    : `Keep ${a.person} out of the Sales inbox?`}
-            {:else if a.intent === "share"}{target.private
-                ? `Let Sales see ${a.person}’s thread?`
-                : `${a.person}’s thread is shared with Sales.`}
-            {:else if a.intent === "unskip" && target.blocked === "Skipped"}Put {a.person}
-              back in your queue?
-            {:else if a.intent === "unskip" && !target.blocked}{a.person} is back in
-              your queue.
-            {:else if a.intent === "skip" && target.blocked === "Skipped"}Okay, I
-              won’t message {target.profile.name.split(" ")[0]}.
-            {:else if a.intent === "skip"}Skip {a.person}? I won’t until
-              you confirm.
-            {:else}{a.person} · {target.status}{/if}
-            {#if a && i === turns.length - 1 && a.intent !== "answer"}<div
-                class="r actions"
-              >
-                {#if a.intent === "pause" && !data?.paused}<button
-                    class="outline"
-                    onclick={() => run("pause")}
-                  >
-                    Pause intros
-                  </button>
-                {:else if a.intent === "resume" && data?.paused}<button
-                    class="outline"
-                    onclick={() => run("resume")}
-                  >
-                    Resume intros
-                  </button>
-                {:else if target}
-                  {#if a.intent === "rewrite" && !editing && target.revision === turn.revision && target.opener === turn.original && !target.pending && (target.choices.length || (target.due && !data?.paused))}
-                    <button
-                      class="outline"
-                      disabled={busy}
-                      onclick={async () => {
-                        await show("dm", target.profile.id);
-                        edit(target, a.text);
-                      }}
-                    >
-                      Review draft
-                    </button>
-                    <small>
-                      {target.due
-                        ? "The original still goes out unless you save this one."
-                        : "Nothing goes out until you approve it."}
-                    </small>
-                  {:else if a.intent === "private" && !target.private && !target.booked}<button
-                      class="outline"
-                      onclick={() => run("private", target)}
-                    >
-                      Keep private
-                    </button>
-                  {:else if a.intent === "share" && target.private}<button
-                      class="outline"
-                      onclick={() => run("share", target)}
-                    >
-                      Share with Sales
-                    </button>
-                  {:else if a.intent === "skip" && !target.blocked && !target.revision && !target.pending}<button
-                      class="outline"
-                      onclick={() => run("skip", target)}
-                    >
-                      Skip {a.person}
-                    </button>
-                  {:else if a.intent.endsWith("skip") && target.blocked === "Skipped"}<button
-                      class="outline"
-                      onclick={() => run("unskip", target)}
-                    >
-                      {a.intent === "skip" ? "Undo" : "Undo skip"}
-                    </button>
-                  {:else if !target.blocked}<button
-                      class="outline"
-                      onclick={() => show("dm", target.profile.id)}
-                    >
-                      Open latest thread
-                    </button>
-                  {:else}{target.status}{/if}
-                {/if}
-              </div>{/if}
-          </div>
-      {/snippet}
-      {#if slack}
-        <Message
-          id="{employee}-ask-{turn.time}-{turn.question}"
-          from={employee}
-          time={turn.time}
-          threaded={false}
-        >
-          {@render text(turn.question)}
-        </Message>
-        <Message
-          id="{employee}-answer-{turn.time}-{turn.question}"
-          from="dm"
-          time={turn.time}
-          threaded={false}
-        >
-          {@render answer()}
-        </Message>
-      {:else}
-        <div class="mine"><span class="sr-only">You:</span>{turn.question}</div>
-        <div class="post">
-          <img src="/bot.webp" alt="" />
-          <div class="copy">
-            <strong>Viktor</strong>
-            {@render answer()}
-          </div>
-        </div>
-      {/if}
+{#snippet answer(turn: Turn)}
+  {const a = $derived(turn.answer)}
+  {const target = $derived(contacts.find((c) => c.profile.name === a?.person))}
+  <div class={{ bubble: !slack }} aria-live="polite">
+    {#if turn.failed}{turn.failed}
+      {#if turn === turns.at(-1)}<div class="r actions">
+          <button class="outline" onclick={() => respond(turn)}>
+            <RotateCcw />Try again
+          </button>
+        </div>{/if}
+    {:else if !a}<Typing name="Viktor" late="Still working on it…" />
+    {:else if a.intent === "answer"}<Reveal
+        id={turn.id}
+        text={a.text}
+      />
+    {:else if a.intent === "pause"}{data?.paused
+        ? "New intros are paused."
+        : "Pause new intros? You can still answer existing threads."}
+    {:else if a.intent === "resume"}{data?.paused
+        ? "Start new intros again? You’ll get a fresh 15 minutes on the next one."
+        : "New intros are running."}
+    {:else if !target}Which person did you mean?
+    {:else if a.intent === "rewrite"}<div>
+        {a.note || `For ${target.profile.name}, I’d try:`}
+      </div>
+      <div class="quote"><Reveal id={turn.id} text={a.text} /></div>
+    {:else if a.intent === "private"}{target.private
+        ? `${a.person} is hidden from Sales.`
+        : target.booked
+          ? `${a.person} has a call booked with Sam, so I can’t hide the thread from him.`
+          : target.linkSent && !target.blocked
+            ? needed
+            : `Keep ${a.person} out of the Sales inbox?`}
+    {:else if a.intent === "share"}{target.private
+        ? `Let Sales see ${a.person}’s thread?`
+        : `${a.person}’s thread is shared with Sales.`}
+    {:else if a.intent === "unskip" && target.blocked === "Skipped"}Put {a.person}
+      back in your queue?
+    {:else if a.intent === "unskip" && !target.blocked}{a.person} is back in
+      your queue.
+    {:else if a.intent === "skip" && target.blocked === "Skipped"}Okay, I
+      won’t message {target.profile.name.split(" ")[0]}.
+    {:else if a.intent === "skip"}Skip {a.person}? I won’t until you
+      confirm.
+    {:else}{a.person} · {target.status}{/if}
+    {#if a && turn === turns.at(-1) && a.intent !== "answer"}<div
+        class="r actions"
+      >
+        {#if a.intent === "pause" && !data?.paused}<button
+            class="outline"
+            onclick={() => run("pause")}
+          >
+            Pause intros
+          </button>
+        {:else if a.intent === "resume" && data?.paused}<button
+            class="outline"
+            onclick={() => run("resume")}
+          >
+            Resume intros
+          </button>
+        {:else if target}
+          {#if a.intent === "rewrite" && !editing && target.revision === turn.revision && target.opener === turn.original && !target.pending && (target.choices.length || (target.due && !data?.paused))}
+            <button
+              class="outline"
+              disabled={busy}
+              onclick={async () => {
+                await show("dm", target.profile.id);
+                edit(target, a.text);
+              }}
+            >
+              Review draft
+            </button>
+            <small>
+              {target.due
+                ? "The original still goes out unless you save this one."
+                : "Nothing goes out until you approve it."}
+            </small>
+          {:else if a.intent === "private" && !target.private && !target.booked}<button
+              class="outline"
+              onclick={() => run("private", target)}
+            >
+              Keep private
+            </button>
+          {:else if a.intent === "share" && target.private}<button
+              class="outline"
+              onclick={() => run("share", target)}
+            >
+              Share with Sales
+            </button>
+          {:else if a.intent === "skip" && !target.blocked && !target.revision && !target.pending}<button
+              class="outline"
+              onclick={() => run("skip", target)}
+            >
+              Skip {a.person}
+            </button>
+          {:else if a.intent.endsWith("skip") && target.blocked === "Skipped"}<button
+              class="outline"
+              onclick={() => run("unskip", target)}
+            >
+              {a.intent === "skip" ? "Undo" : "Undo skip"}
+            </button>
+          {:else if !target.blocked}<button
+              class="outline"
+              onclick={() => show("dm", target.profile.id)}
+            >
+              Open latest thread
+            </button>
+          {:else}{target.status}{/if}
+        {/if}
+      </div>{/if}
+  </div>
+{/snippet}
+{#snippet when(at: number)}
+  {const left = $derived(at - demo.now)}
+  {#if left <= 0}now{:else if left < 3600000}at {clockTime(at)}, in
+    <b class="countdown" role="timer" aria-live="off">{countdown(left)}</b
+    >{:else}{dayLabel(at) === "Today" ? "" : `${weekday(at)} `}at {clockTime(
+      at,
+    )}{/if}
+{/snippet}
+{#snippet line(id: string)}
+  {const row = $derived(log.find((m) => m.id === id))}
+  {#if row?.event}{@render event(row.event)}
+  {:else if row?.from === "dm"}{@render answer(row.turn!)}
+  {:else if row}{@render text(row.text)}{/if}
+{/snippet}
+{#snippet event(m: Event)}
+  {const c = $derived(m.contact)}
+  {const last = $derived(!!c && newest.get(c) === m.id)}
+  {const live = $derived(last && c === current)}
+  {@render text(m.text)}
+  {#if m.quote && !(m.draft && c === current && !c?.revision)}<div
+      class="quoted"
+    >
+      {m.quote}
+    </div>{/if}
+  {#if m.id === "note"}{@render whyButton("See who I ruled out")}
+  {:else if c && live}<div class="live" data-tour="thread">
+      {@render card(c)}
     </div>
-  {/each}
-  <div bind:this={lastMessage}></div>
+  {:else if c && last}
+    {#if c === undo}<div class="r">
+        {#if !m.id.startsWith("note:")}<span role="status">
+            Okay, I won’t message {first(c)}.
+          </span>{/if}<button
+          class="outline"
+          disabled={busy}
+          onclick={() => run("unskip", c)}
+        >
+          Undo
+        </button>
+      </div>
+    {:else if c.blocked}<div class="dim">{stopped(c)}</div>
+    {:else if typing(c)}<Typing name={first(c)} />
+    {:else if !c.pending && (c.choices.length || !c.revision)}<div
+        class="r actions"
+      >
+        <button class="outline" onclick={() => show("dm", c.profile.id)}>
+          Review {c.choices.length ? "reply" : "draft"}
+        </button>
+      </div>{/if}
+  {/if}
+{/snippet}
+{#snippet bubble(m: Event)}
+  {const c = $derived(m.contact)}
+  <div class="bubble">{m.text}</div>
+  {#if m.quote}<div class="quote">{m.quote}</div>{/if}
+  {#if c && c === current && newest.get(c) === m.id}
+    {#if c.drafting}<div class="bubble">{@render writing()}</div>
+    {:else if typing(c)}<div class="bubble"><Typing name={first(c)} /></div>
+    {:else if !data?.paused && !c.blocked && (c.due || c.awaitingPreview)}<small
+        class="dim"
+      >
+        {#if c.due}Sending {@render when(c.due)}{:else}Open it in Slack to start
+          the 15-minute window.{/if}
+      </small>{/if}
+    <div class="live r actions">
+      <button class="outline" onclick={() => show("dm", c.profile.id)}>
+        Open in Slack <ArrowRight />
+      </button><button onclick={() => show("job")}>
+        View all {contacts.length} connections
+      </button>
+    </div>{/if}
 {/snippet}
 {#snippet profileButton(c: ContactRow)}
   <button
@@ -918,15 +1047,55 @@
       <RotateCcw />Try AI again
     </button>{/if}
 {/snippet}
-{#snippet conversation(c: ContactRow)}
-  <div class="r person">
+{#snippet introduction(c: ContactRow)}
+  {#if saved}<p role="status">Saved. You’ve got a fresh 15 minutes.</p>{/if}
+  <p>
+    {#if data?.paused}New intros are paused.
+    {:else if c.due}I’ll send this {@render when(c.due)}, unless you skip or pause.
+    {:else}You’ll have at least 15 minutes to make changes.{/if}
+  </p>
+  {#if editing && draftKey === key}
+    <textarea
+      class="draft-edit"
+      aria-label="Introduction"
+      maxlength="1000"
+      bind:value={draft}></textarea>
+    <div class="r actions">
+      <button
+        class="primary"
+        disabled={busy ||
+          data?.paused ||
+          !c.due ||
+          !draft.trim() ||
+          !validCalendar(draft, false)}
+        onclick={() => run("edit", c, draft)}
+      >
+        Save draft
+      </button><button onclick={() => (editing = false)}>Cancel</button><small>
+        {data?.paused
+          ? "Resume to save."
+          : !validCalendar(draft, false)
+            ? "Remove the calendar link from your intro."
+            : "The original stays scheduled until you save. Saving restarts the 15 minutes."}
+      </small>
+    </div>
+  {:else}<div class="quoted" data-tour="preview">
+      <Reveal id={key} text={c.opener} />
+    </div>{/if}
+  <div class="dim reason" data-tour="preview">{c.reason}</div>
+  {#if c.source !== "model" && c.source !== "employee"}<div
+      class="r dim"
+      data-tour="preview"
+    >
+      {c.notice ?? "From a template. Edit it so it sounds like you."}
+      {#if !editing && !data?.paused}{@render redraft(c)}{/if}
+    </div>{/if}
+{/snippet}
+{#snippet card(c: ContactRow)}
+  <div class="r person" data-tour="preview">
     {@render identity(c)}
     {@render whyButton()}
   </div>
-  {#each c.history as m}<div class="quoted" data-tour="thread">
-      <b>{m.incoming ? c.profile.name : c.profile.employee}</b>
-      <div>{m.body}</div>
-    </div>{/each}
   {#if c.outgoing}<div class="quoted">
       <b>{c.profile.employee}</b>
       <div>{c.outgoing}</div>
@@ -1010,9 +1179,12 @@
             <span>{option.replace(c.ending, "")}</span><b>Use reply</b>
           </button>{/if}{/each}
     </div>
-  {:else if c.typing && !c.booked}<Typing name={first(c)} />
-  {:else}<div class={["decision", { quiet: c.blocked || c.rejected }]}>
-      {outcome(c)}
+  {:else if typing(c)}<Typing name={first(c)} />
+  {:else if !c.blocked && (c.due || c.awaitingPreview)}{@render introduction(c)}
+  {:else if c.revision && (c.blocked || c.rejected)}<div
+      class="decision quiet"
+    >
+      {stopped(c)}
     </div>
     {#if c.rejected}<button class="outline" onclick={() => run("restore", c)}>
         Review again
@@ -1087,12 +1259,14 @@
       {busy}
       hold={editing || consenting}
       contact={current}
+      hurry={coming?.kind === "reply" && coming.person === current?.profile.id
+        ? skip
+        : undefined}
       {run}
       {show}
       {switchEmployee}
     />
-    {#if connected && !editing && page === "dm" && current && !current.blocked && !current.pending}
-      <button
+    {#if connected && !editing && page === "dm" && current && !current.blocked && !current.pending}<button
         aria-label="Demo controls"
         aria-expanded={controlsOpen}
         onclick={() => {
@@ -1101,25 +1275,14 @@
         }}
       >
         <SlidersHorizontal /><span class="wide">Demo controls</span>
-      </button>
-      {#if current.due && current === next && !data?.paused}<button
-          class="on"
-          onclick={() => run("jump", next)}
-        >
-          Jump to send <ArrowRight />
-        </button>
-      {:else if current.revision === 1 && !current.typing && current.profile.id !== "ben"}<button
-          class="on"
-          onclick={() => run("advance")}
-        >
-          Jump to reply <ArrowRight />
-        </button>
-      {:else if current.linkSent && !current.booked && !current.history.at(-1)?.incoming}<button
-          class="on"
-          onclick={() => run("book")}
-        >
-          Jump to booking <ArrowRight />
-        </button>{/if}{/if}
+      </button>{/if}
+    <DemoClock
+      timeline={connected ? timeline : null}
+      typist={contacts.find((c) => c.typing)}
+      disabled={busy || editing}
+      setSpeed={(speed) => run("speed", current, String(speed))}
+      {skip}
+    />
   </nav>
   {#if controlsOpen && connected && !editing && page === "dm" && current && !current.blocked && !current.pending}<div
       class="r simulator"
@@ -1141,13 +1304,7 @@
           aria-expanded={sim} onclick={() => (sim = !sim)}
         >
           Simulate reply
-        </button>{#if current.ending && !current.reminder}<button
-            onclick={() => run("remind")}
-          >
-            Preview 4h reminder
-          </button>{/if}{#if current.linkSent}<button
-            onclick={() => run("book")}
-          >
+        </button>{#if current.linkSent}<button onclick={() => run("book")}>
             Simulate booking
           </button>{/if}{:else}<small class="dim">
           Nothing to simulate right now.
@@ -1203,6 +1360,9 @@
           {connected}
           {activity}
           bookings={data?.bookings ?? []}
+          {feed}
+          dm={connected ? log : []}
+          {line}
           {composerSlot}
           paused={!!data?.paused}
           waiting={unread}
@@ -1210,7 +1370,7 @@
           <Message
             id={page === "general" ? "launch" : "viktor"}
             from={page === "general" ? "Sam" : "dm"}
-            time={page === "general" ? "10:14 AM" : cardTime}
+            at={page === "general" ? launched : since}
             reactions={page === "general"
               ? { "🙌": ["Leo", "Alex"], "💸": ["Leo"] }
               : {}}
@@ -1266,18 +1426,6 @@
                     </div>
                   </div>{/if}
               {:else}
-                {#if undo}<div class="r">
-                    <span role="status">
-                      Okay, I won’t message {undo.profile.name.split(" ")[0]}.
-                    </span><button
-                      class="outline"
-                      disabled={busy}
-                      onclick={() => run("unskip", undo)}
-                    >
-                      Undo
-                    </button>
-                  </div>
-                {:else if note}<p role="status">{note}</p>{/if}
                 {#if !connected}<p>
                     Connect your LinkedIn and I’ll look for people you know who
                     could use me. I message one a day at most, and you’ll see it
@@ -1295,85 +1443,8 @@
                   >
                     {connectLabel}
                   </button>
-                {:else if current && !current.revision && !current.due && !current.awaitingPreview && !current.pending && !current.blocked}<p
-                    role="status"
-                  >
-                    {data?.paused
-                      ? "New intros are paused."
-                      : current.drafting
-                        ? `I checked ${contacts.length} connections and ruled out ${ruledOut.length}. Writing to ${current.profile.name} now.`
-                        : `${current.profile.name} is next. You’ll see the draft here before it goes out.`}
-                  </p>
-                  {#if current.drafting && !data?.paused}{@render writing()}{/if}
-                  <div class="r">
-                    {@render profileButton(current)}
-                    {@render whyButton()}
-                  </div>
-                  {@render controls(current)}
-                {:else if current && !current.blocked && (current.due || current.awaitingPreview)}<div
-                    class="r dim account"
-                  >
-                    <Check />I checked {contacts.length} connections and ruled out
-                    {ruledOut.length}.
-                    {@render whyButton()}
-                  </div>
-                  <p>
-                    {data?.paused
-                      ? "New intros are paused."
-                      : current.due
-                        ? `I’ll send this ${format(current.due)} unless you skip or pause.`
-                        : "You’ll have at least 15 minutes to make changes."}
-                  </p>
-                  <div class="r person" data-tour="preview">
-                    {@render identity(current)}
-                  </div>
-                  {#if editing && draftKey === key}
-                    <textarea
-                      class="draft-edit"
-                      aria-label="Introduction"
-                      maxlength="1000"
-                      bind:value={draft}></textarea>
-                    <div class="r actions">
-                      <button
-                        class="primary"
-                        disabled={busy ||
-                          data?.paused ||
-                          !current.due ||
-                          !draft.trim() ||
-                          !validCalendar(draft, false)}
-                        onclick={() => run("edit", current, draft)}
-                      >
-                        Save draft
-                      </button><button onclick={() => (editing = false)}>
-                        Cancel
-                      </button><small>
-                        {data?.paused
-                          ? "Resume to save."
-                          : !validCalendar(draft, false)
-                            ? "Remove the calendar link from your intro."
-                            : "The original stays scheduled until you save. Saving restarts the 15 minutes."}
-                      </small>
-                    </div>
-                  {:else}<div class="quoted" data-tour="preview">
-                      <Reveal id={key} text={current.opener} />
-                    </div>{/if}
-                  <div class="dim reason" data-tour="preview">{current.reason}</div>
-                  {#if current.source !== "model" && current.source !== "employee"}<div
-                      class="r dim"
-                    >
-                      {current.notice ??
-                        "From a template. Edit it so it sounds like you."}
-                      {#if !editing && !data?.paused}{@render redraft(
-                          current,
-                        )}{/if}
-                    </div>{/if}
-                  {@render controls(current)}
-                {:else if current}{@render conversation(current)}{:else}<p>
-                    That’s everyone I’d message for now.
-                  </p>
-                  {@render whyButton("See who I ruled out")}{/if}{/if}
+                {/if}{/if}
           </Message>
-          {#if page === "dm" && connected}{@render discussion()}{/if}
         </Slack>{/key}
     {:else}
       <nav class="rail" aria-label="Viktor">
@@ -1464,56 +1535,21 @@
           {:else if page === "chat"}
             <!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard scrolling) -->
             <div class="joblog" role="log" aria-label="Chat with Viktor" aria-relevant="additions" tabindex="0">
-              <div class="date">
-                {new Date(contacts[0]?._creationTime ?? clock).toLocaleString(
-                  "en-US",
-                  { weekday: "long", hour: "numeric", minute: "2-digit" },
-                )}
-              </div>
-              <div class="post">
-                <img src="/bot.webp" alt="" />
-                <div class="copy">
-                  <strong>Viktor</strong>
-                  <div class="bubble">
-                    Checking your LinkedIn connections.
-                  </div>
-                  <div class="bubble">
-                    I checked {contacts.length} connections. {#if ruledOut.length}{ruledOut[0].why
-                        .excluded}, so I left {ruledOut[0].profile.name.split(
-                        " ",
-                      )[0]} out.{/if}
-                    {#if data?.paused}I’ve paused new intros.{:else if current?.choices.length}
-                      {first(current)} replied. I’ve got three answers for you.{:else if current?.revision}
-                      {outcome(current)}{:else if current}
-                      I’d start with <b>{current.profile.name}</b> at {current
-                        .profile.company}. {current.reason}{/if}
-                  </div>
-                  {#if current?.drafting}<div class="bubble">
-                      {@render writing()}
-                    </div>{:else if current?.awaitingPreview && !data?.paused && !current.blocked}<div
-                      class="bubble"
-                    >
-                      The draft’s ready. The 15 minutes start when you open it in Slack.
-                    </div>{:else if current?.due}<div class="bubble">
-                      <b>Draft for {current.profile.name.split(" ")[0]}</b>
-                      <div class="quote">{current.opener}</div>
-                      {#if !data?.paused}<small class="dim">
-                          Sending {format(current.due)}
-                        </small>{/if}
-                    </div>{/if}
-                  <div class="r actions">
-                    {#if current}<button
-                        class="outline"
-                        onclick={() => show("dm", current?.profile.id)}
-                      >
-                        Open in Slack <ArrowRight />
-                      </button>{/if}<button onclick={() => show("job")}>
-                      View all {contacts.length} connections
-                    </button>
-                  </div>
-                </div>
-              </div>
-              {@render discussion()}
+              <div class="date">{weekday(since)}, {clockTime(since)}</div>
+              {#each log as m (m.id)}
+                {#if m.from !== "dm"}<div class="mine"><span class="sr-only">You:</span>{m.text}</div>
+                {:else}<div class="post">
+                    <img src="/bot.webp" alt="" />
+                    <div class="copy">
+                      <strong>Viktor</strong>
+                      {#if m.event || m.turn.answered}<time>
+                          {stamp(m.at)}
+                        </time>{/if}
+                      {#if m.event}{@render bubble(m.event)}
+                      {:else}{@render answer(m.turn)}{/if}
+                    </div>
+                  </div>{/if}
+              {/each}
             </div>
             {@render composerSlot()}
           {:else if page === "activity"}<b>Activity</b>
@@ -1592,6 +1628,9 @@
   #v .person {
     flex-wrap: wrap;
   }
+  #v .live {
+    margin-top: 6px;
+  }
   #v .sl .person > span {
     margin-right: auto;
   }
@@ -1611,9 +1650,6 @@
   #v .frame {
     flex: 1;
     min-height: 0;
-  }
-  #v .account {
-    flex-wrap: wrap;
   }
   #v .reason {
     text-wrap: pretty;
@@ -1694,11 +1730,8 @@
     opacity: 0.45;
     cursor: default;
   }
-  #v .exchange {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    margin-top: 20px;
+  #v .countdown {
+    font-variant-numeric: tabular-nums;
   }
   #v .joblog {
     flex: 1;
@@ -1757,10 +1790,6 @@
     border-radius: 6px;
     padding: 10px;
   }
-  #v .sl .exchange {
-    gap: 0;
-    margin-top: 0;
-  }
   #v .sl :global(.thread-start .copy) {
     max-width: 760px;
   }
@@ -1775,7 +1804,7 @@
     color: var(--ink);
     font-weight: 400;
   }
-  #v .sl .exchange .quote {
+  #v .sl .copy .quote {
     border-color: #ddd;
   }
   #v .ask-viktor {
@@ -1792,10 +1821,6 @@
     }
   }
   @media (max-width: 700px) {
-    /* On its own line here, so it starts where the text does. */
-    #v .sl .account .why {
-      margin-left: 0;
-    }
     #v .composer {
       padding: 4px 8px;
     }

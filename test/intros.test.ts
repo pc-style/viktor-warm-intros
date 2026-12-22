@@ -292,6 +292,22 @@ test("an unanswered handoff prompts only the employee, then tracks booking and c
     { won: true, status: "Customer", choices: [] },
   ]);
 });
+test("openers stay 24 hours apart across midnight, not one per calendar day", async () => {
+  const { cmd, view, advance } = await setup("web:");
+  vi.setSystemTime(Date.UTC(2026, 11, 21, 23, 40));
+  const contact = async (id: string) =>
+    (await view()).find((c) => c.profile.id === id)!;
+  await cmd("previewed", { text: (await contact("maya")).opener });
+  await advance(900010);
+  const sent = (await contact("maya")).history[0].at!;
+  const { opener } = await contact("jo");
+  await cmd("previewed", { person: "jo", text: opener });
+  expect((await contact("jo")).due).toBe(sent + 86400000);
+  await advance(86400000 - 1000);
+  expect((await contact("jo")).revision).toBe(0);
+  await advance(1000);
+  expect((await contact("jo")).revision).toBe(1);
+});
 test("pause, customer conversion, fresh window, then disconnect", async () => {
   const { cmd, advance, ledger } = await setup();
   await cmd("pause");

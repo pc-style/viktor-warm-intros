@@ -291,8 +291,12 @@ export const connect = action({
     ip: v.optional(v.string()),
     token: v.string(),
     employee,
+    demoClock: v.optional(v.boolean()),
   },
-  handler: async (ctx, { secret, ip, token, employee }): Promise<void> => {
+  handler: async (
+    ctx,
+    { secret, ip, token, employee, demoClock },
+  ): Promise<void> => {
     const scope = await authorize(ctx, secret, token, employee);
     const provider = network();
     const account = await provider.connect(scope.identity, employee);
@@ -304,6 +308,7 @@ export const connect = action({
       account,
       profiles,
       remote: remoteMode(),
+      demoClock,
     });
   },
 });

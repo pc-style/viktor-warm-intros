@@ -10,7 +10,7 @@ Use Node 22.13+ and run `npm ci`, then `npm run backend` and `npm run dev` in se
 
 Connect as Nina from the [#general post](LAUNCH.md). Open Maya’s profile. With AI enabled, ask **Viktor Job** “Why Maya over Jo?” then “Shorter, mention Brightside and keep the offer.” Review and save the rewrite in the DM. Asking alone doesn’t change a scheduled message.
 
-Use **Jump to send**, **Jump to reply**, approve a reply with Sam’s calendar, then **Jump to booking**. Viktor posts the booking and call time in #sales and hands Sam a summary in the Sales inbox, where Sam marks the deal won and the bonus paid. Without shortcuts, Maya replies after 22 seconds and books 38 seconds after the link. A skippable tour walks through the same path. Switch employees or reset from the top bar, and use Demo controls to simulate objections.
+The demo starts on a Thursday at 10:20 AM, and the clock in the top bar runs in real time. **Skip** moves it to the next thing that happens: the send, Maya’s reply, her booking, Friday’s digest, then the weekly recap. **60×** plays the same wait instead, 15 minutes in 15 seconds, and drops back to 1× when Viktor needs you. Viktor’s DM keeps one message per event, in order with your chat, and only the newest message about someone has buttons. Approve a reply with Sam’s calendar before skipping to the booking, then check **#wins**. Viktor also posts the call time in #sales and hands Sam a summary in the Sales inbox, where Sam marks the deal won and the bonus paid. A skippable tour walks through the same path. Switch employees or reset from the top bar, and use Demo controls to simulate objections.
 
 ## Who owns each step
 
@@ -28,9 +28,17 @@ Each connection gets a score out of 100, with no AI involved. **Connection** is 
 
 Opt-outs, people a teammate already contacted, customers, competitors, students, other roles and unverified companies are ruled out whatever their score. There is no minimum score, so weak matches wait at the end of the queue. **Why these people?** in the DM shows every score, its reasons and who was ruled out.
 
+## What Viktor posts on his own
+
+On weekdays at 9:00 AM he DMs each employee who he’d introduce that day, with the draft, and who is still waiting on them. If a reply waits four hours, he nudges. A booking goes to **#wins**. Fridays at 4:00 PM **#general** gets the leaderboard and payouts. He stays quiet when there is nothing new. These posts are templates and never call the model.
+
+Coworkers only see shared threads. Keeping a thread private, or disconnecting, also takes it out of #wins and out of recaps that were already posted. Sharing it again brings them back, but a referral that was private when it booked is never announced.
+
+Each workspace has one demo clock. Every wait is a Convex scheduled function that a speed change reschedules, so messages keep the time they were due even when you skip past them. Slack and gateway workspaces have no demo clock and none of these posts.
+
 ## What can go wrong
 
-Convex reserves one opener per LinkedIn account per UTC day and one send per turn. Try **Scenarios → Send and lose receipt**: the simulator accepts the message, then Viktor checks the receipt instead of sending again. Duplicate events have no effect. New messages invalidate old drafts. Clear refusals stop outreach. A meeting request gets Sam’s calendar with employee approval. Asking for an example in chat doesn’t.
+Convex keeps openers from one LinkedIn account at least 24 hours apart and reserves one send per turn. In the browser demo they also go out only from 9 AM to 5 PM on weekdays, office time. Slack and gateway workspaces don’t store a time zone yet, so add one before live sends. Try **Scenarios → Send and lose receipt**: the simulator accepts the message, then Viktor checks the receipt instead of sending again. Duplicate events have no effect. New messages invalidate old drafts. Clear refusals stop outreach. A meeting request gets Sam’s calendar with employee approval. Asking for an example in chat doesn’t.
 
 LinkedIn can restrict or ban accounts for unauthorized automation, even at low volume. Use an approved integration and stop on provider warnings. Set `OUTREACH_ENABLED=false` in Convex to block new sends across accounts. Already submitted messages cannot be recalled. Stale titles, company aliases and incorrect CRM data can cause bad matches. Recheck exclusions before live sends.
 

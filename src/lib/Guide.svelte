@@ -48,6 +48,7 @@
     busy,
     hold,
     contact,
+    hurry,
     run,
     show,
     switchEmployee,
@@ -59,6 +60,8 @@
     busy: boolean;
     hold: boolean;
     contact?: Contact;
+    /** Moves the clock to their reply. Undefined when none is coming. */
+    hurry?: () => Promise<void>;
     run: (op: string, c?: Contact, text?: string) => Promise<void>;
     show: (page: string, id?: string) => Promise<void>;
     switchEmployee: (e: Employee) => Promise<void>;
@@ -168,15 +171,16 @@
           text: `It’s out, from your LinkedIn. Now it’s up to ${first}.`,
           go: [
             "Fast-forward",
-            // Only the first scripted reply can be hurried.
             () =>
               c!.revision === 1
                 ? run("advance", c)
-                : run(
-                    "inbound",
-                    c,
-                    "I’d love to see it. Can we schedule a demo?",
-                  ),
+                : hurry
+                  ? hurry()
+                  : run(
+                      "inbound",
+                      c,
+                      "I’d love to see it. Can we schedule a demo?",
+                    ),
           ],
         };
       case "quiet":
@@ -261,8 +265,12 @@
     const shown = [
       ...document.querySelectorAll<HTMLElement>(`[data-tour="${name}"]`),
     ].filter((el) => el.getClientRects().length);
-    const main = shown.filter((el) => el.closest("main"));
-    return main.length ? main : shown;
+    const main = shown.filter((el) => el.closest("main")),
+      found = main.length ? main : shown;
+    // Each step of a thread is its own message, so mark all of it with the time it came.
+    return name === "thread"
+      ? found.map((el) => el.closest<HTMLElement>(".post") ?? el)
+      : found;
   }
   // A stop can change on its own, with a gap while someone types. If focus was on the
   // card, take it along.
@@ -293,10 +301,13 @@
       const clip = all[0]
         ?.closest(".log, main, aside")
         ?.getBoundingClientRect();
-      const left = Math.max(Math.min(...rects.map((r) => r.left)) - 6, 2),
+      const left = Math.max(
+          Math.min(...rects.map((r) => r.left)) - 6,
+          (clip?.left ?? 0) + 2,
+        ),
         right = Math.min(
           Math.max(...rects.map((r) => r.right)) + 6,
-          innerWidth - 2,
+          (clip?.right ?? innerWidth) - 2,
         ),
         top = Math.max(
           Math.min(...rects.map((r) => r.top)) - 6,
@@ -525,13 +536,15 @@
     /* As wide as the name it shows, not the longest one it offers. */
     field-sizing: content;
   }
+  /* Leaves room for the demo clock. The last card links the video too. */
+  @media (max-width: 1500px) {
+    .bar a {
+      display: none;
+    }
+  }
   @media (max-width: 900px) {
     :global(#v) .bar {
       display: contents;
-    }
-    /* The last card links it too. */
-    .bar a {
-      display: none;
     }
   }
   @media (max-width: 700px) {

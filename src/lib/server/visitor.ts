@@ -50,9 +50,11 @@ export function flood(address: string) {
   }
 }
 
+// Renamed when workspaces got a demo clock. Older ones have none, so they start over.
+export const sessionCookie = "intro-clock";
 /** The visitor's session, or nothing if this server can't have set the cookie. */
 export function session(cookies: Cookies) {
-  const token = cookies.get("intro");
+  const token = cookies.get(sessionCookie);
   return token && /^web:[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/.test(token)
     ? token
     : undefined;

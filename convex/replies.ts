@@ -14,7 +14,7 @@ import {
   unshown,
 } from "./conversation";
 import { generateJSON, modelEnabled, type ModelError } from "./model";
-import { persona, scripted, type Move } from "./personas";
+import { persona, scripted, textOf, type Move } from "./personas";
 import { product } from "./product";
 import { recordUsage, refused } from "./usage";
 import { register, voice } from "./voice";
@@ -98,20 +98,23 @@ function settle(move: Move, raw: string, linkSent: boolean) {
 }
 
 export const prospect = internalAction({
-  args: { ref: turn.ref, revision: turn.revision },
-  handler: async (ctx, args): Promise<void> => {
+  // On the demo clock, `at` is when the reply was due. The model is always a bit late.
+  args: {
+    ref: turn.ref,
+    revision: turn.revision,
+    at: v.optional(v.number()),
+  },
+  handler: async (ctx, { at, ...args }): Promise<void> => {
     const input = await ctx.runQuery(internal.replies.context, args);
     const last = input?.history.at(-1);
     const who = input && persona(input.id);
     // Always report back, even to send nothing, or they look like they're still typing.
-    const deliver = (
-      { move, text }: { move: Move; text: string },
-      notice?: string,
-    ) =>
+    const deliver = (answer: { move: Move; text: string }, notice?: string) =>
       ctx.runMutation(internal.intros.simulate, {
         ...args,
         notice,
-        text: move === "ignore" ? undefined : move === "book" ? null : text,
+        text: textOf(answer),
+        at,
       });
     if (!who || last?.from !== "sender") {
       await deliver({ move: "ignore", text: "" });

@@ -7,6 +7,7 @@ import {
   mutation,
 } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { now } from "./clock";
 import { brief, shared } from "./handoff";
 import { win } from "./intros";
 import { generateJSON } from "./model";
@@ -30,12 +31,12 @@ export const update = mutation({
         q.eq("workspace", token).eq("profile.id", person),
       )
       .unique();
-    if (!r || !shared(r, await ctx.db.get("sessions", r.session)))
-      throw new ConvexError("Not shared with Sales");
+    const s = r && (await ctx.db.get("sessions", r.session));
+    if (!s || !shared(r, s)) throw new ConvexError("Not shared with Sales");
     if (op === "won" && r.booked && !r.blocked) return win(ctx, token, r);
     if (op === "paid" && r.won) {
       if (!r.paidAt)
-        await ctx.db.patch("referrals", r._id, { paidAt: Date.now() });
+        await ctx.db.patch("referrals", r._id, { paidAt: now(s) });
       return;
     }
     throw new ConvexError("This referral isn’t ready for that yet");

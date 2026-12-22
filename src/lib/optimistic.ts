@@ -1,5 +1,6 @@
 import { explain } from "../../convex/targeting";
 import type { View } from "./live";
+import { demo } from "./time.svelte";
 
 export type Intent = {
   op: string;
@@ -89,7 +90,14 @@ function change(c: Contact, op: string, text: string): Partial<Contact> {
         typing: false,
         history: [
           ...c.history,
-          { ...c.history.at(-1)!, body: text, incoming: true },
+          {
+            ...c.history.at(-1)!,
+            // The list is keyed by ID, and the server hasn't made one yet.
+            _id: `sending:${c.revision}` as Contact["history"][number]["_id"],
+            at: demo.now,
+            body: text,
+            incoming: true,
+          },
         ],
       };
     case "book":
@@ -105,7 +113,7 @@ function change(c: Contact, op: string, text: string): Partial<Contact> {
     case "won":
       return { won: true, status: "Customer", stage: "Won" };
     case "paid":
-      return { paidAt: Date.now() };
+      return { paidAt: demo.now };
     default:
       return {};
   }

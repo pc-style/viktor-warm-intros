@@ -37,11 +37,11 @@ const hours = [14.5, 10, 15, 13, 9.5, 14, 10.5, 13.5, 9];
 // to the next one.
 export function* openings(
   booked: number,
-  messages: Pick<Doc<"messages">, "incoming" | "body" | "_creationTime">[],
+  messages: Pick<Doc<"messages">, "incoming" | "body" | "at" | "_creationTime">[],
 ) {
   let asked = "",
     said = booked;
-  for (const { incoming, body, _creationTime } of messages) {
+  for (const { incoming, body, at, _creationTime } of messages) {
     if (!incoming) continue;
     const text = body
       .toLowerCase()
@@ -51,7 +51,7 @@ export function* openings(
       .join(". ");
     if (!text) continue;
     asked = text;
-    said = _creationTime;
+    said = at ?? _creationTime;
     break;
   }
   const has = (word: string) => new RegExp(`\\b${word}\\b`).test(asked);

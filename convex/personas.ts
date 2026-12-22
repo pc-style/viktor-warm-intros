@@ -148,3 +148,7 @@ export function scripted(
   if (turn === 2) return { move: "reply", text: script.second };
   return { move: "ignore", text: "" };
 }
+
+// How a move reaches the thread: null books the call, undefined sends nothing.
+export const textOf = ({ move, text }: { move: Move; text: string }) =>
+  move === "ignore" ? undefined : move === "book" ? null : text;

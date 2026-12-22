@@ -79,7 +79,8 @@ function visitor(ip = `ip-${++count}`, employee: Employee = "Nina") {
   const token = "web:" + crypto.randomUUID();
   const from = { secret, ip, token, employee };
   return {
-    connect: () => t.action(api.provider.connect, from),
+    connect: (demoClock = false) =>
+      t.action(api.provider.connect, { ...from, demoClock }),
     ask: (message = "Why Maya?", recent: string[] = []) =>
       t.action(api.drafting.ask, { ...from, focus: "maya", recent, message }),
     command: (op: string, extra = {}) =>
@@ -198,6 +199,40 @@ test("the action limit stops new drafts, never a skip", async () => {
   expect(model).toHaveBeenCalledTimes(calls);
   await expect(v.command("unskip")).rejects.toEqual(limited);
   await v.command("pause");
+});
+test("moving the demo clock counts against the action limit", async () => {
+  const v = visitor();
+  await v.connect(true);
+  let moved = 0;
+  // Every change of speed can bring the next event, and its drafts, closer.
+  while (moved < 60 && (await speed(v, moved % 2 ? 1 : 60))) moved++;
+  expect(moved).toBeLessThan(20);
+  await expect(v.command("until", { text: "0" })).rejects.toEqual(limited);
+  await expect(v.command("book")).rejects.toEqual(limited);
+  await expect(v.command("remind")).rejects.toEqual(limited);
+});
+const speed = (v: ReturnType<typeof visitor>, value: number) =>
+  v.command("speed", { text: String(value) }).then(
+    () => true,
+    (e) => {
+      expect(e).toEqual(limited);
+      return false;
+    },
+  );
+test("four weeks at 60× write one draft while nobody opens it", async () => {
+  const v = visitor();
+  await v.connect(true);
+  await settle();
+  expect(model).toHaveBeenCalledTimes(1);
+  // The clock drops back to 1× every morning, so someone has to keep pressing 60×.
+  // One demo day is 24 real minutes.
+  for (let i = 0; i < 28; i++) {
+    expect(await speed(v, 60)).toBe(true);
+    await settle(24 * 60000);
+  }
+  const mornings = await t.run((ctx) => ctx.db.query("posts").take(100));
+  expect(mornings.length).toBeGreaterThan(15);
+  expect(model).toHaveBeenCalledTimes(1);
 });
 test("new sessions do not reset a network's limits", async () => {
   let opened = 0;
@@ -440,7 +475,7 @@ test("a new or forged session is replaced before it reaches Convex", async () =>
     const { status, set } = await poll("192.0.2.1", cookie);
     expect(status).toBe(200);
     const [name, token, options] = set.mock.calls[0];
-    expect(name).toBe("intro");
+    expect(name).toBe("intro-clock");
     expect(token).toMatch(/^web:/);
     expect(options).toMatchObject({ httpOnly: true });
     expect(sent).toHaveBeenCalledExactlyOnceWith(

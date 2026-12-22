@@ -1,4 +1,7 @@
+import type { FunctionReturnType } from "convex/server";
+import type { api } from "../../convex/_generated/api";
 import { team, type Employee } from "../../convex/team";
+import { day, storyStart } from "../../convex/time";
 import { staff } from "../../convex/world/staff";
 import { earlier, today } from "./messages";
 
@@ -36,7 +39,8 @@ export type Post = {
   id: string;
   from: Member | "dm";
   text: string;
-  time: string;
+  /** Demo time. */
+  at: number;
   room: string;
   reactions?: Record<string, Member[]>;
   /** Its replies outlived it, so the thread keeps this in its place. */
@@ -45,26 +49,25 @@ export type Post = {
   parent?: string;
   /** A thread reply that was also sent to the channel. */
   also?: boolean;
-  /** Working days ago. Left out for today. */
-  day?: number;
-  /** When it was posted, for messages added during the demo. */
-  at?: number;
   /** The booked prospect this post is about. */
   lead?: string;
+  /** The weekly recap’s table. */
+  board?: Timeline["posts"][number]["board"];
 };
-export function dayLabel(ago = 0) {
-  if (!ago) return "Today";
-  const date = new Date();
-  while (ago) {
-    date.setDate(date.getDate() - 1);
-    if (date.getDay() % 6) ago--;
-  }
-  return date.toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  });
+export type Timeline = NonNullable<
+  NonNullable<FunctionReturnType<typeof api.intros.view>>["timeline"]
+>;
+/** A scripted post. Its day counts working days back from the day the story starts. */
+export type Seed = Omit<Post, "id" | "at"> & { time: string; day?: number };
+function seeded(time: string, ago = 0) {
+  const [, h, m, half] = time.match(/(\d+):(\d+) (.)/)!;
+  let date = Math.floor(storyStart / day);
+  while (ago) if (new Date(--date * day).getUTCDay() % 6) ago--;
+  return (
+    date * day + (((+h % 12) + (half === "P" ? 12 : 0)) * 60 + +m) * 60000
+  );
 }
+export const launched = seeded("10:14 AM");
 export const channels = ["general", "#sales", "#product", "#wins", "#random"];
 export const rooms = [...channels, ...Object.keys(people), "dm"];
 export const title = (room: string) =>
@@ -75,11 +78,6 @@ export const title = (room: string) =>
       : (people[room as Member] ?? room);
 export const roomKey = (room: string, employee: Employee) =>
   channels.includes(room) ? room : [employee, room].sort().join(":");
-export const time = (ms = Date.now()) =>
-  new Date(ms).toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
 // Sam's calendar is in London, so everyone reads the same time wherever they are.
 export const callTime = (ms: number) =>
   new Date(ms).toLocaleString("en-US", {
@@ -107,13 +105,13 @@ export const documents = [
     body: "Use the last seven days of campaign data. Compare spend and signups with the previous week. Include the biggest change, one possible explanation, and a question for the client. Flag missing data rather than estimating.",
   },
 ];
-const seeds: Omit<Post, "id">[] = [
+const seeds: Seed[] = [
   ...earlier,
   {
     room: "general",
     parent: "launch",
     from: "Alex",
-    time: "10:17 AM",
+    time: "10:16 AM",
     text: "If two of us know the same person, who sends it?",
   },
   {
@@ -121,39 +119,39 @@ const seeds: Omit<Post, "id">[] = [
     parent: "launch",
     reactions: { "👍": ["Alex", "Leo"] },
     from: "Sam",
-    time: "10:18 AM",
+    time: "10:17 AM",
     text: "Just one of you. We give it to the person with the closer connection.",
   },
   {
     room: "general",
     parent: "launch",
     from: "Aisha",
-    time: "10:21 AM",
+    time: "10:18 AM",
     text: "What if they work somewhere that already uses us? I’d hate to pitch my own customer.",
   },
   {
     room: "general",
     parent: "launch",
     from: "Hugo",
-    time: "10:22 AM",
+    time: "10:19 AM",
     text: "Viktor checks the customer list first, and I’ve just cleaned it up.",
   },
   {
     room: "#sales",
     from: "Leo",
-    time: "10:26 AM",
+    time: "10:16 AM",
     text: "Do we take over the thread when someone asks for a demo?",
   },
   {
     room: "#sales",
     from: "Sam",
-    time: "10:31 AM",
+    time: "10:17 AM",
     text: "No, let the person who knows them reply. I’ll take the call once it’s booked.",
   },
   {
     room: "#sales",
     from: "Nina",
-    time: "10:34 AM",
+    time: "10:19 AM",
     text: "got it. i’ll keep the conversation on linkedin then",
   },
   {
@@ -217,13 +215,13 @@ const seeds: Omit<Post, "id">[] = [
   {
     room: "Leo:Nina",
     from: "Leo",
-    time: "10:21 AM",
+    time: "10:17 AM",
     text: "You worked with Maya at Brightside, right? I only know her from a workshop.",
   },
   {
     room: "Leo:Nina",
     from: "Nina",
-    time: "10:22 AM",
+    time: "10:18 AM",
     text: "yeah! we used to sit next to each other",
   },
   {
@@ -246,4 +244,8 @@ const seeds: Omit<Post, "id">[] = [
   })),
   ...today,
 ];
-export const posts: Post[] = seeds.map((post, i) => ({ id: "p" + i, ...post }));
+export const posts: Post[] = seeds.map(({ time, day, ...post }, i) => ({
+  id: "p" + i,
+  at: seeded(time, day),
+  ...post,
+}));

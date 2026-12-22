@@ -25,7 +25,8 @@ const notices = {
 };
 
 // Commands that ask the model for a draft or a summary, make a prospect reply within
-// seconds, or start other background work. Skipping someone drafts whoever is next.
+// seconds, or start other background work. Skipping someone drafts whoever is next, and
+// moving the clock plays whatever was due on the way.
 export const costly = [
   "inbound",
   "approve",
@@ -40,6 +41,10 @@ export const costly = [
   "resume",
   "share",
   "check",
+  "book",
+  "remind",
+  "until",
+  "speed",
 ];
 
 /** Refuses a caller that is starting model work too quickly. */

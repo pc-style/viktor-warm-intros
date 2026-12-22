@@ -63,6 +63,9 @@ export default defineSchema({
     paused: v.boolean(),
     offset: v.number(),
     timeout: v.boolean(),
+    clock: v.optional(
+      v.object({ speed: v.number(), anchor: v.number(), started: v.number() }),
+    ),
   })
     .index("token", ["token"])
     .index("account", ["account"]),
@@ -91,6 +94,7 @@ export default defineSchema({
     private: v.boolean(),
     due: v.optional(v.number()),
     awaitingPreview: v.optional(v.boolean()),
+    offered: v.optional(v.number()),
     revision: v.number(),
     rejected: v.boolean(),
     booked: v.boolean(),
@@ -120,6 +124,7 @@ export default defineSchema({
     retries: v.optional(v.number()),
     turn: v.number(),
     day: v.optional(v.number()),
+    at: v.optional(v.number()),
     body: v.string(),
     status: v.union(
       v.literal("dispatching"),
@@ -176,7 +181,48 @@ export default defineSchema({
     event: v.string(),
     body: v.string(),
     incoming: v.boolean(),
+    at: v.optional(v.number()),
   })
     .index("event", ["ref", "event"])
     .index("chronological", ["ref"]),
+  // Everything the demo clock still has to run. `at` is demo time.
+  timers: defineTable({
+    workspace: v.string(),
+    at: v.number(),
+    job: v.union(
+      v.literal("dispatch"),
+      v.literal("respond"),
+      v.literal("remind"),
+      v.literal("digest"),
+      v.literal("recap"),
+    ),
+    args: v.object({
+      ref: v.optional(v.id("referrals")),
+      revision: v.optional(v.number()),
+      session: v.optional(v.id("sessions")),
+    }),
+    scheduled: v.optional(v.id("_scheduled_functions")),
+  }).index("due", ["workspace", "at"]),
+  // What Viktor posts without being asked. `session` is set on direct messages only.
+  posts: defineTable({
+    workspace: v.string(),
+    room: v.union(v.literal("dm"), v.literal("#wins"), v.literal("general")),
+    at: v.number(),
+    body: v.string(),
+    session: v.optional(v.id("sessions")),
+    ref: v.optional(v.id("referrals")),
+    // The referrals a recap counted, as they stood. Hidden ones drop out when it's read.
+    counted: v.optional(
+      v.array(
+        v.object({
+          ref: v.id("referrals"),
+          booked: v.boolean(),
+          won: v.boolean(),
+        }),
+      ),
+    ),
+  })
+    .index("workspace", ["workspace", "at"])
+    .index("room", ["workspace", "room", "at"])
+    .index("ref", ["ref"]),
 });

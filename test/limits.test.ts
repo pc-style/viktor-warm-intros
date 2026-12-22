@@ -172,6 +172,19 @@ test("a session that asks too quickly has to slow down, and others do not", asyn
   minutes(1);
   expect(await fast.ask()).toMatchObject({ text: "From the model" });
 });
+test("skipping and undoing cannot start drafts without end", async () => {
+  const v = visitor();
+  await v.connect();
+  let refused = 0;
+  for (let i = 0; i < 40; i++)
+    await v.command(i % 2 ? "unskip" : "skip").catch((e) => {
+      expect(e).toEqual(limited);
+      refused++;
+    });
+  expect(refused).toBeGreaterThan(15);
+  // Stopping everything must work even then.
+  await v.command("pause");
+});
 test("new sessions do not reset a network's limits", async () => {
   let opened = 0;
   // What connect runs, minus the contacts: 300 full imports take minutes in memory.
@@ -494,6 +507,8 @@ test("bots never reach Convex, and a failed check counts as a bot", async () => 
   await expect(post({ op: "connect" })).rejects.toEqual(refused);
   vi.spyOn(console, "error").mockImplementationOnce(() => {});
   check.mockRejectedValueOnce(Error("offline"));
+  await expect(post({ op: "connect" })).rejects.toEqual(refused);
+  check.mockResolvedValueOnce({ error: "unavailable" } as never);
   await expect(post({ op: "connect" })).rejects.toEqual(refused);
   expect(await sessions()).toEqual([]);
   check.mockResolvedValueOnce({ isBot: false } as never);

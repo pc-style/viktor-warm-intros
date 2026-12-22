@@ -286,6 +286,11 @@ test.each([
     "Using their own template. “Can we book a demo?”",
   );
   expect(lead.brief!.opener).toMatch(/^Hi Maya, I’m Sam\. Nina told me/);
+  // Sharing a thread that is already shared must not pay for another try.
+  const calls = generateJSON.mock.calls.length;
+  await cmd("share");
+  await advance(10);
+  expect(generateJSON).toHaveBeenCalledTimes(calls);
 });
 
 test("an opt-out is never presented as something the prospect cares about", async () => {

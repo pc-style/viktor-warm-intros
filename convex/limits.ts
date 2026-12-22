@@ -23,7 +23,8 @@ const notices = {
     "This demo’s shared AI budget is used up for today, so I’m working from templates until midnight UTC. Everything else still works.",
 };
 
-// Commands that ask the model for a draft, or make a prospect reply within seconds.
+// Commands that ask the model for a draft or a summary, make a prospect reply within
+// seconds, or start other background work. Skipping someone drafts whoever is next.
 export const costly = [
   "inbound",
   "approve",
@@ -31,6 +32,13 @@ export const costly = [
   "jump",
   "timeout",
   "redraft",
+  "skip",
+  "unskip",
+  "customer",
+  "convert",
+  "resume",
+  "share",
+  "check",
 ];
 
 /** Refuses a caller that is starting model work too quickly. */

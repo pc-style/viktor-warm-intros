@@ -873,13 +873,14 @@ export const command = mutation({
     if (op === "private" || op === "share") {
       if (op === "private" && r.booked && !r.private)
         throw new ConvexError("Sam needs this thread for the call");
+      if (r.private === (op === "private")) return;
       await ctx.db.patch("referrals", r._id, { private: op === "private" });
       if (op === "share" && r.booked)
         await handOff(ctx, { ...r, private: false });
       return;
     }
     const a = await latest(ctx, r);
-    if (op === "check" && a) {
+    if (op === "check" && a?.status === "uncertain") {
       await ctx.scheduler.runAfter(0, internal.delivery.reconcile, {
         attempt: a._id,
         manual: true,

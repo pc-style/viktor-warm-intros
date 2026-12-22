@@ -655,6 +655,7 @@
       Ubuntu,
       sans-serif;
     -webkit-font-smoothing: antialiased;
+    -webkit-text-size-adjust: 100%;
     overscroll-behavior: contain;
   }
   @media (prefers-reduced-motion: no-preference) {
@@ -1339,6 +1340,33 @@
     border-top: 1px solid var(--line);
   }
 
+  @media (max-width: 900px), (pointer: coarse) {
+    nav button,
+    .pill,
+    .bar,
+    .menu > button,
+    .affiliation button {
+      min-height: 44px;
+    }
+    .pill {
+      border-radius: 22px;
+    }
+    .round {
+      padding: 10px;
+    }
+    /* These keep their size and get a 44px touch area around them. */
+    :is(.in, .link, .name, .exit button, .counters button) {
+      position: relative;
+    }
+    :is(.in, .link, .name, .exit button, .counters button)::after {
+      content: "";
+      position: absolute;
+      inset: -12px -6px;
+    }
+    .exit button::after {
+      inset: -9px -6px -17px;
+    }
+  }
   @media (max-width: 1180px) {
     .wide {
       display: none;

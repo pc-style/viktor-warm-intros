@@ -1,6 +1,6 @@
 import { expect, test as base } from "@playwright/test";
 import { calendar } from "../convex/conversation";
-import { question } from "./model.mjs";
+import { intro } from "./model.mjs";
 import { Viktor } from "./viktor";
 
 const test = base.extend<{ viktor: Viktor }>({
@@ -20,7 +20,7 @@ test("an intro goes from LinkedIn to a booked call in the Sales inbox", async ({
 
   await test.step("connecting previews a model-written intro", async () => {
     await viktor.connect("Maya");
-    await expect(main).toContainText(question);
+    await expect(main).toContainText(intro);
   });
 
   await test.step("the LinkedIn profile opens and closes", async () => {
@@ -29,7 +29,7 @@ test("an intro goes from LinkedIn to a booked call in the Sales inbox", async ({
 
   await test.step("saving an edit replaces the intro", async () => {
     await viktor.editIntro("Maya", edited);
-    await expect(main).not.toContainText(question);
+    await expect(main).not.toContainText(intro);
   });
 
   await test.step("the approved reply leads to a booking", async () => {

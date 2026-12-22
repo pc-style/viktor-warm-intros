@@ -24,6 +24,7 @@ function answer(schema) {
   if (wants.asksAboutBonus)
     return {
       asksAboutBonus: false,
+      unknown: "",
       direct: "sounds good, your Friday report is a good place to start.",
       curious: "happy to. which part takes you longest?",
       brief: "let’s do it.",

@@ -10,6 +10,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { modelEnabled } from "./model";
 import { authorize, enabled, remoteMode } from "./provider";
+import { isRateLimitError } from "@convex-dev/rate-limiter";
 import { costly, throttle } from "./limits";
 import { person } from "./schema";
 import { employee } from "./team";
@@ -218,8 +219,14 @@ const undrafted = (r: Referral) =>
   !r.blocked &&
   r.awaitingPreview === undefined;
 
-// Pass redate = false to start the next draft without moving anyone's date.
-async function schedule(ctx: MutationCtx, s: Session, redate = true) {
+// Pass redate = false to start the next draft without moving anyone's date, and
+// draft = false to show the template instead of starting one.
+async function schedule(
+  ctx: MutationCtx,
+  s: Session,
+  redate = true,
+  draft = true,
+) {
   if (!s.connected || s.paused) return;
   const queue = (await rows(ctx, s))
     .filter((r) => !r.blocked && !r.revision && r.profile.employee === owner(s))
@@ -232,7 +239,8 @@ async function schedule(ctx: MutationCtx, s: Session, redate = true) {
     if (await latest(ctx, r)) continue;
     if (next && !r.drafting && undrafted(r)) {
       if (redate) await ctx.db.patch("referrals", r._id, { due: undefined });
-      return generate(ctx, r._id, 0);
+      if (draft) return generate(ctx, r._id, 0);
+      await ctx.db.patch("referrals", r._id, { source: "template" });
     }
     if (!redate) return;
     next = false;
@@ -618,6 +626,7 @@ async function excludeCompany(
   ctx: MutationCtx,
   token: string,
   company: string,
+  draft = true,
 ) {
   if (await customer(ctx, token, company)) return;
   await ctx.db.insert("customers", {
@@ -637,7 +646,7 @@ async function excludeCompany(
     }
     // Only when this ruled out whoever was next: it would restart anyone else's veto window.
     if (moving && !(await rows(ctx, member)).some(inHand))
-      await schedule(ctx, member);
+      await schedule(ctx, member, true, draft);
   }
 }
 export const importNetwork = internalMutation({
@@ -830,7 +839,17 @@ export const command = mutation({
     },
   ) => {
     token = (await authorize(ctx, secret, token, employee)).token;
-    if (costly.includes(op)) await throttle(ctx, token, ip);
+    // A limit must never stop someone from cancelling an intro. It only costs them the
+    // next person's draft.
+    let draft = true;
+    if (costly.includes(op))
+      try {
+        await throttle(ctx, token, ip);
+      } catch (e) {
+        if (!isRateLimitError(e) || (op !== "skip" && op !== "customer"))
+          throw e;
+        draft = false;
+      }
     if (
       remoteMode() &&
       [
@@ -958,9 +977,9 @@ export const command = mutation({
       }
       if (op === "skip" || op === "customer") {
         if (op === "customer")
-          await excludeCompany(ctx, token, r.profile.company);
+          await excludeCompany(ctx, token, r.profile.company, draft);
         else await block(ctx, r, "Skipped");
-        return schedule(ctx, s);
+        return schedule(ctx, s, true, draft);
       }
       if ((op === "jump" || op === "timeout") && !s.paused && r.due) {
         const next = (await rows(ctx, s))

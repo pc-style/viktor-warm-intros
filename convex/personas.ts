@@ -28,9 +28,9 @@ const people: Record<string, Persona | null> = {
     delay: { first: 22000, later: 27000, booking: 38000 },
     script: {
       first:
-        "haha yep, still Fridays. we’re down to one page now though. can it use our own template? happy to take a look",
+        "haha still by hand, every Friday. we’re down to one page now though. can it use our own template? happy to take a look",
       second:
-        "the last bit, where we explain what changed. can we book a demo for next week?",
+        "sounds good. the bit where we explain what changed takes longest. can we book a demo for next week?",
     },
   },
   rosa: {
@@ -46,7 +46,7 @@ const people: Record<string, Persona | null> = {
     delay: { first: 47000, later: 27000, booking: 38000 },
     script: {
       first:
-        "Interesting. Our interview notes are confidential. Could we try a made-up example here first?",
+        "We still group the quotes by hand, because our interview notes are confidential. Could we try a made-up example here first?",
       second:
         "A fictional study works for me. Can we schedule a call with Sam?",
     },
@@ -100,7 +100,7 @@ const others: Persona[] = [
     delay: { first: 50000, later: 35000, booking: 45000 },
     script: {
       first:
-        "Thanks for the note. What would it need access to on our side before we could try it?",
+        "We do that by hand for now. What would it need access to on our side before we could try it?",
       second: "A made-up example works for me. Can we schedule a call?",
     },
   },

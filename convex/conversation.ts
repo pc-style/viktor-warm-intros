@@ -119,6 +119,18 @@ function classify(raw: string, sent: boolean, previousOffer: boolean) {
   return { topic, offer, closed, resending, price, secure };
 }
 
+// What they asked besides a call. A bare "yep!" would read as a yes to these too.
+export const questions = (text: string) =>
+  text
+    .split(/(?<=[.!?])\s+/)
+    .filter(
+      (s) =>
+        /\?$|^(?:can|could|do|does|is|are|will|would|how|what|which|when|where|who|why)\b/i.test(
+          s.trim(),
+        ) && !decision(s).offer,
+    );
+
+// Every line answers first. A question back may only follow the answer.
 export function replies(
   text: string,
   sent: boolean,
@@ -133,6 +145,7 @@ export function replies(
   );
   if (closed) return [];
   const style = voice(employee);
+  const asked = questions(text).length > 0;
   let lines: string[];
   switch (topic) {
     case "booked":
@@ -152,8 +165,8 @@ export function replies(
     case "privacy":
       lines = [
         "I’d rather check with our team than guess.",
-        "We can use a made-up example and leave real details out.",
-        "Is there a specific rule I should ask our team about?",
+        "Let me check, and meanwhile we can use a made-up example with no real details.",
+        "I’ll ask our team if you tell me which rule you need to meet.",
       ];
       break;
     case "sample":
@@ -164,9 +177,9 @@ export function replies(
             `For example, with fictional details: ${example} Is that the format you meant?`,
           ]
         : [
-            "Which part would you like an example of?",
-            "Would a made-up example work?",
-            "What would be useful to include?",
+            "Sure, tell me which part and I’ll write up a made-up one.",
+            "Happy to, with made-up details.",
+            "Yes, just tell me what it should include.",
           ];
       break;
     case "meeting":
@@ -176,43 +189,65 @@ export function replies(
             "Yep, sending it again.",
             "Sure, here you go.",
           ]
-        : employee === "Nina"
+        : asked
           ? [
-              "yep!",
-              "of course, happy to set that up.",
-              "sure, pick whatever time works.",
+              "Not sure about that yet, so let’s check it on a call.",
+              "I don’t want to guess on that one, so bring it to the call.",
+              "Let me ask about that, and a call works too.",
             ]
-          : employee === "Alex"
-            ? ["Yep.", "Sounds good.", "Sure thing."]
-            : ["Of course.", "Yes, that works.", "Happy to put you in touch."];
+          : employee === "Nina"
+            ? [
+                "yep!",
+                "of course, happy to set that up.",
+                "sure, pick whatever time works.",
+              ]
+            : employee === "Alex"
+              ? ["Yep.", "Sounds good.", "Sure thing."]
+              : [
+                  "Of course.",
+                  "Yes, that works.",
+                  "Happy to put you in touch.",
+                ];
       break;
     case "hesitation":
-      lines = [
-        "Fair enough. Happy to leave it there.",
-        "No rush at all.",
-        "I’d stick with what works for you.",
-      ];
+      lines = /\bwhy\b/i.test(text)
+        ? [
+            "You don’t have to if yours already works.",
+            "Only worth it if it saves you time.",
+            "I’d stick with what works for you.",
+          ]
+        : [
+            "Fair enough. Happy to leave it there.",
+            "No rush at all.",
+            "I’d stick with what works for you.",
+          ];
       break;
     case "resource":
       lines = [
         "I’ll check what I can share here.",
-        "Which part would be most useful?",
+        "Let me see what we have for the part you care about.",
         "I can check with the team for something relevant.",
       ];
       break;
     case "template":
       lines = [
         style.check,
-        "Which section matters most?",
-        "What would you want to test first?",
+        "I think so, but let’s test it on a blank copy first.",
+        "I’d rather try it with a blank copy than promise.",
       ];
       break;
     default:
-      lines = [
-        "What would you want to try first?",
-        "Happy to check that for you.",
-        "Would a made-up example help?",
-      ];
+      lines = asked
+        ? [
+            "I’m not sure, so let me check and get back to you.",
+            "Happy to check that for you.",
+            "I don’t want to guess, so I’ll ask our team.",
+          ]
+        : [
+            "What would you want to try first?",
+            "Happy to check that for you.",
+            "Would a made-up example help?",
+          ];
   }
   return lines.map((line) => {
     const body =

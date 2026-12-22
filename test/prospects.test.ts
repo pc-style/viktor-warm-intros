@@ -2,7 +2,7 @@ import { convexTest } from "convex-test";
 import { afterEach, expect, test, vi } from "vitest";
 import schema from "../convex/schema";
 import { api } from "../convex/_generated/api";
-import { calendar, decision } from "../convex/conversation";
+import { calendar, decision, replies } from "../convex/conversation";
 import { persona } from "../convex/personas";
 
 const modules = import.meta.glob("../convex/**/*.ts");
@@ -221,7 +221,7 @@ test.each([
   {
     name: "claims about the product",
     message: "does it work with our CRM?",
-    unsafe: ["yes, it works with your CRM", "yep, it connects to that"],
+    unsafe: ["it works with most CRMs", "yep, try it and see"],
     safe: "not sure, let me check with Sam",
   },
   {
@@ -235,6 +235,12 @@ test.each([
     message: "is anyone else in my field using this?",
     unsafe: ["yep, 40 agencies do", "about 12 so far"],
     safe: "let me check with Sam who else uses it",
+  },
+  {
+    name: "a question back instead of an answer",
+    message: "how long does setup take?",
+    unsafe: ["great, how do you do it today?", "what would you want first?"],
+    safe: "not sure, let me check with Sam",
   },
 ])("suggestions never include $name", async ({ message, unsafe, safe }) => {
   model({
@@ -265,6 +271,58 @@ test("a question about the sender's habits is not a product question", async () 
   });
   await advance(10);
   expect((await view()).choices[0]).toBe("mostly from last week’s notes");
+});
+
+test("asking for a call does not turn a product question into a yes", async () => {
+  model({
+    replies: () => ({
+      direct: "yes, it works with your CRM",
+      curious: "yep, which CRM is it?",
+      brief: "not sure, let’s check that together",
+    }),
+  });
+  const { view, cmd, advance } = await sent("maya", "Nina");
+  await cmd("inbound", {
+    event: "ask",
+    text: "does it work with our CRM? can we set up a call?",
+  });
+  await advance(10);
+  const { choices } = await view();
+  expect(choices).toHaveLength(3);
+  expect(choices[0]).toMatch(/^not sure, let’s check that together /);
+  for (const choice of choices) {
+    expect(choice).not.toMatch(/^(?:yes|yep|sure|of course)/i);
+    expect(choice.split(calendar)).toHaveLength(2);
+  }
+});
+
+test("a plain request for a call gets a plain yes", () => {
+  for (const employee of ["Nina", "Leo", "Alex"])
+    expect(replies("Can we set up a call?", false, employee)[0]).toMatch(
+      /^(?:yep|of course)/i,
+    );
+});
+
+test.each([
+  persona("maya")!.script.first,
+  persona("rosa")!.script.first,
+  "does it work with our CRM?",
+  "is there a mobile app",
+  "does it work with our CRM? can we set up a call?",
+  "how do you store candidate names?",
+  "can you show me an example?",
+  "do you have a case study?",
+  "how much is it?",
+  "why switch?",
+])("without a model every suggestion answers first: %s", (text) => {
+  for (const employee of ["Nina", "Leo", "Alex"]) {
+    const choices = replies(text, false, employee);
+    expect(new Set(choices).size).toBe(3);
+    // A question may follow the answer, never replace it.
+    for (const choice of choices) expect(choice).not.toMatch(/^[^.!,]*\?/);
+    if (text.includes("template"))
+      expect(choices.join("\n").match(/blank copy/g)).toHaveLength(3);
+  }
 });
 
 // The scripts only work if Viktor reads them the way they are meant.

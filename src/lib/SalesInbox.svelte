@@ -281,7 +281,7 @@
     flex-direction: column;
     height: max(100dvh, 560px);
   }
-  :global(#v:has(.inbox) .frame:not(.sl)) {
+  :global(#v:has(.frame .inbox) .frame:not(.sl)) {
     flex: 1;
     min-height: 0;
   }

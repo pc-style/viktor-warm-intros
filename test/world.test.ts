@@ -6,6 +6,7 @@ import type { Connection } from "../convex/provider";
 import { select } from "../convex/targeting";
 import { employees, team } from "../convex/team";
 import { voice } from "../convex/voice";
+import { replies } from "../convex/conversation";
 import { network as provider } from "../convex/provider";
 import { page } from "../convex/world/pages";
 import { alumni, type Row } from "../convex/world/people";
@@ -40,6 +41,15 @@ test("40 people work here, and each writes in their own voice", () => {
   const samples = employees.flatMap((e) => voice(e).samples);
   expect(new Set(samples).size).toBe(39 * 3);
 });
+
+test.each(employees)(
+  "%s answers a prospect before asking anything back",
+  (e) => {
+    for (const text of ["can it use our own template?", "why switch?"])
+      for (const line of replies(text, false, e))
+        expect(line).not.toMatch(/^[^.!,]*\?/);
+  },
+);
 
 test.each(employees)("%s has a network worth exploring", (employee) => {
   const known = network(employee);

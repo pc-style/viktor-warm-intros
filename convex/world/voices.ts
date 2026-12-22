@@ -11,7 +11,7 @@ export const coworkers = {
     style:
       "courteous and patient, in full sentences. Softens the question and never presses.",
     shots: [
-      "With standing orders off paper, the Tidewell whiteboard can rest. May I ask who prepares the baking list?",
+      "With standing orders off paper, the Brackwater whiteboard can rest. May I ask who prepares the baking list?",
       "Corrections on one sheet sound far calmer than midnight proofreading at Quill House. Who looks after it now?",
       "Calling every supplier before noon on Tuesday sounds demanding. Is there one you always leave until last?",
       "When a climbing event is over, who do you write up the changes for?",
@@ -30,15 +30,15 @@ export const coworkers = {
     style:
       "all lowercase, light and visual. Opens with “ooh” or “tiny question”, notices layout and who reads things.",
     shots: [
-      "ooh, standing orders off paper! does the baking list get its own wall now, like the Tidewell whiteboard?",
+      "ooh, standing orders off paper! does the baking list get its own wall now, like the Brackwater whiteboard?",
       "one sheet for corrections is so tidy, unlike midnight at Quill House. who reads it first?",
       "tiny question, when every supplier gets a call before noon on Tuesday, who’s top of the list?",
       "tiny question, who ends up reading the write-up after a climbing event?",
     ],
     invite: "sam can walk you through it:",
-    check: "can we try an empty version first? i’d hate to break your layout.",
+    check: "let’s try an empty version first, i’d hate to break your layout.",
     example:
-      "hey Selim! ooh, standing orders off paper! does the baking list get its own wall now, like the Tidewell whiteboard? asking because i work on Viktor now, an AI employee that can draft one from the café orders.",
+      "hey Rafi! ooh, standing orders off paper! does the baking list get its own wall now, like the Brackwater whiteboard? asking because i work on Viktor now, an AI employee that can draft one from the café orders.",
   },
   Anika: {
     samples: [
@@ -49,7 +49,7 @@ export const coworkers = {
     style:
       "clear and structured, in full sentences. Goes straight to who uses something and what they do next.",
     shots: [
-      "Standing orders off paper is further than the Tidewell whiteboard ever got. Who uses the baking list first?",
+      "Standing orders off paper is further than the Brackwater whiteboard ever got. Who uses the baking list first?",
       "Every correction on one sheet would have shortened our Quill House midnights. What happens to a correction next?",
       "You call every supplier before noon on Tuesday. What do you need from them on that call?",
       "When you write up a climbing event, which part actually changes the next one?",
@@ -57,7 +57,7 @@ export const coworkers = {
     invite: "If it’s worth 20 minutes, Sam’s calendar is here:",
     check: "I’d test it on one blank section before we say it fits.",
     example:
-      "Hi Ebo, every correction on one sheet would have shortened our Quill House midnights. What happens to a correction next? I ask because I work on Viktor now, an AI employee that can group corrections by page.",
+      "Hi Solveig, every correction on one sheet would have shortened our Quill House midnights. What happens to a correction next? I ask because I work on Viktor now, an AI employee that can group corrections by page.",
   },
   Tomasz: {
     samples: [
@@ -68,7 +68,7 @@ export const coworkers = {
     style:
       "blunt and deadpan. Full stops, short sentences, often without a subject. Never sounds excited.",
     shots: [
-      "Standing orders off paper. Tidewell whiteboard can rest. Who makes the baking list?",
+      "Standing orders off paper. Brackwater whiteboard can rest. Who makes the baking list?",
       "Honest question. One sheet for corrections. Not midnight at Quill House. Who sorts it?",
       "Every supplier before noon on Tuesday. Strict. Good. Who gets the first call?",
       "Climbing event ends. Then the write-up. How long is it?",
@@ -76,7 +76,7 @@ export const coworkers = {
     invite: "Sam has the details:",
     check: "Send no real data. Blank copy first.",
     example:
-      "Hey Greta. Every supplier before noon on Tuesday. Strict. Good. Who gets the first call? I work on Viktor now. It’s an AI employee that can draft the call list from open orders.",
+      "Hey Marit. Every supplier before noon on Tuesday. Strict. Good. Who gets the first call? I work on Viktor now. It’s an AI employee that can draft the call list from open orders.",
   },
   Grace: {
     samples: [
@@ -87,14 +87,14 @@ export const coworkers = {
     style:
       "warm and considerate, in full sentences. Asks about the people behind a job before the job itself.",
     shots: [
-      "With standing orders off paper, nobody has to guard a Tidewell whiteboard. Who looks after the baking list?",
+      "With standing orders off paper, nobody has to guard a Brackwater whiteboard. Who looks after the baking list?",
       "One sheet for corrections is gentler than midnight proofreading at Quill House. Who on your team keeps it?",
       "Reaching every supplier before noon on Tuesday is a busy morning. Does anyone take some calls for you?",
       "When you write up a climbing event, do the people who ran it add their part?",
     ],
     invite: "Sam is very easy to talk to, and you can pick a time here:",
     check:
-      "Shall we try it with a blank template first, so nothing real is in it?",
+      "Let’s try it with a blank template first, so nothing real is in it.",
     example:
       "Hi Odile, when you write up a climbing event, do the people who ran it add their part? I ask because I work on Viktor now, an AI employee that can draft the write-up from your event notes.",
   },
@@ -107,7 +107,7 @@ export const coworkers = {
     style:
       "all lowercase, upbeat and easygoing, with the odd “jaja” or “uf”. Practical, wants to see how it works.",
     shots: [
-      "jaja, standing orders off paper, no more guarding the Tidewell whiteboard. where does the baking list live?",
+      "jaja, standing orders off paper, no more guarding the Brackwater whiteboard. where does the baking list live?",
       "uf, one sheet for corrections would’ve saved us at midnight in Quill House. who fills it in?",
       "every supplier before noon on Tuesday, uf. do you start with the big orders or the late ones?",
       "good q for you, after a climbing event, what’s the first change you write down?",
@@ -115,7 +115,7 @@ export const coworkers = {
     invite: "sam’s the person for this, grab a time:",
     check: "let me run it on an empty copy first, just in case.",
     example:
-      "hey Selim! jaja, standing orders off paper, no more guarding the Tidewell whiteboard. where does the baking list live? asking because i work on Viktor now, an AI employee that can draft one from the café orders.",
+      "hey Rafi! jaja, standing orders off paper, no more guarding the Brackwater whiteboard. where does the baking list live? asking because i work on Viktor now, an AI employee that can draft one from the café orders.",
   },
   Hana: {
     samples: [
@@ -126,7 +126,7 @@ export const coworkers = {
     style:
       "precise and curious, in full sentences. Interested in counts, patterns and what was compared with what.",
     shots: [
-      "Standing orders off paper should be easier to count than Tidewell’s whiteboard. What goes into the baking list?",
+      "Standing orders off paper should be easier to count than Brackwater’s whiteboard. What goes into the baking list?",
       "One sheet is easier to study than midnight proofreading at Quill House. Which page collects the most corrections?",
       "Since you began calling every supplier before noon on Tuesday, which one causes the fewest rush deliveries?",
       "Across your climbing events, which change comes up most often when you write them up?",
@@ -135,7 +135,7 @@ export const coworkers = {
     check:
       "I’d compare it with one you’ve already finished before trusting it.",
     example:
-      "Hi Ebo, one sheet is easier to study than midnight proofreading at Quill House. Which page collects the most corrections? I ask because I work on Viktor now, an AI employee that can group corrections by page.",
+      "Hi Solveig, one sheet is easier to study than midnight proofreading at Quill House. Which page collects the most corrections? I ask because I work on Viktor now, an AI employee that can group corrections by page.",
   },
   Felix: {
     samples: [
@@ -146,7 +146,7 @@ export const coworkers = {
     style:
       "terse and technical. One fact, then one question about what goes in or what breaks. No small talk.",
     shots: [
-      "Standing orders off paper. No whiteboard, unlike Tidewell. What breaks the baking list most often?",
+      "Standing orders off paper. No whiteboard, unlike Brackwater. What breaks the baking list most often?",
       "Corrections go on one sheet. Quill House needed midnight proofreading instead. What still gets missed?",
       "Every supplier before noon on Tuesday. What happens when one doesn’t pick up?",
       "Climbing event. Write-up. Changes. Which step gets skipped?",
@@ -154,7 +154,7 @@ export const coworkers = {
     invite: "Talk to Sam:",
     check: "Try an empty template. Then decide.",
     example:
-      "Hey Greta. Every supplier before noon on Tuesday. What happens when one doesn’t pick up? I work on Viktor now. It’s an AI employee that can draft the call list from open orders.",
+      "Hey Marit. Every supplier before noon on Tuesday. What happens when one doesn’t pick up? I work on Viktor now. It’s an AI employee that can draft the call list from open orders.",
   },
   Ivy: {
     samples: [
@@ -165,14 +165,13 @@ export const coworkers = {
     style:
       "wry and literary, in full sentences. Enjoys a good line and a slightly odd comparison.",
     shots: [
-      "Standing orders off paper, and somewhere the Tidewell whiteboard is feeling its age. Who composes the baking list?",
+      "Standing orders off paper, and somewhere the Brackwater whiteboard is feeling its age. Who composes the baking list?",
       "One sheet of corrections is a haiku beside midnight proofreading at Quill House. Who has the final edit?",
       "Every supplier before noon on Tuesday has the pace of a thriller. Who gets the opening call?",
       "When you write up a climbing event, do you start with the triumphs or the changes?",
     ],
     invite: "Sam is good company and his calendar is here:",
-    check:
-      "Could we start with a blank brief, before it goes near a real client?",
+    check: "I’d start with a blank brief, before it goes near a real client.",
     example:
       "Hi Odile, when you write up a climbing event, do you start with the triumphs or the changes? I ask because I work on Viktor now, an AI employee that can draft the write-up from your event notes.",
   },
@@ -185,7 +184,7 @@ export const coworkers = {
     style:
       "all lowercase, nerdy and self-deprecating. Says “ok nerd question”, “haha” and “tbh”, asks how things get sorted.",
     shots: [
-      "ok nerd question, standing orders are off paper, so who builds the baking list without a Tidewell whiteboard?",
+      "ok nerd question, standing orders are off paper, so who builds the baking list without a Brackwater whiteboard?",
       "haha, corrections on one sheet, midnight me at Quill House is jealous. do you sort them by page?",
       "every supplier before noon on Tuesday, respect. how do you decide the order of calls?",
       "ok nerd question, do you write up a climbing event from notes or from memory?",
@@ -193,7 +192,7 @@ export const coworkers = {
     invite: "sam does proper demos, i just break things:",
     check: "let’s feed it a blank one first and see what it does.",
     example:
-      "hey Selim! ok nerd question, standing orders are off paper, so who builds the baking list without a Tidewell whiteboard? asking because i work on Viktor now, an AI employee that can draft one from the café orders.",
+      "hey Rafi! ok nerd question, standing orders are off paper, so who builds the baking list without a Brackwater whiteboard? asking because i work on Viktor now, an AI employee that can draft one from the café orders.",
   },
   Clara: {
     samples: [
@@ -204,7 +203,7 @@ export const coworkers = {
     style:
       "kind and attentive, in full sentences. Acknowledges the work, then asks which part is hardest.",
     shots: [
-      "Moving standing orders off paper took more than a Tidewell whiteboard. Who makes the baking list now?",
+      "Moving standing orders off paper took more than a Brackwater whiteboard. Who makes the baking list now?",
       "Corrections on one sheet would have helped us at midnight in Quill House. Which kind takes you longest?",
       "Calling every supplier before noon on Tuesday is a lot of talking. Which call usually takes longest?",
       "After a climbing event, which part of the write-up do you tend to leave until the end?",
@@ -212,7 +211,7 @@ export const coworkers = {
     invite: "Sam will look after you, and you can choose a time here:",
     check: "Let’s use an empty copy first so nothing of yours gets changed.",
     example:
-      "Hi Ebo, corrections on one sheet would have helped us at midnight in Quill House. Which kind takes you longest? I ask because I work on Viktor now, an AI employee that can group corrections by page.",
+      "Hi Solveig, corrections on one sheet would have helped us at midnight in Quill House. Which kind takes you longest? I ask because I work on Viktor now, an AI employee that can group corrections by page.",
   },
   Jonah: {
     samples: [
@@ -223,7 +222,7 @@ export const coworkers = {
     style:
       "short and polite, like a busy salesperson who means it. Plain sentences, no slang, easy to answer.",
     shots: [
-      "Standing orders are off paper now. Tidewell’s whiteboard is officially retired. Who writes the baking list?",
+      "Standing orders are off paper now. Brackwater’s whiteboard is officially retired. Who writes the baking list?",
       "One sheet for every correction. That beats midnight proofreading at Quill House. Who signs it off?",
       "Every supplier gets a call before noon Tuesday. Who goes first?",
       "Quick question for you. Who reads the write-up after each climbing event?",
@@ -231,7 +230,7 @@ export const coworkers = {
     invite: "Here’s Sam’s calendar:",
     check: "Blank template first. Then the real one.",
     example:
-      "Hey Greta. Every supplier gets a call before noon Tuesday. Who goes first? I work on Viktor now. It’s an AI employee that can draft the call list from open orders.",
+      "Hey Marit. Every supplier gets a call before noon Tuesday. Who goes first? I work on Viktor now. It’s an AI employee that can draft the call list from open orders.",
   },
   Lucia: {
     samples: [
@@ -242,13 +241,13 @@ export const coworkers = {
     style:
       "all lowercase, warm and a little dramatic, like a voice note between two venues. Says “oh no”.",
     shots: [
-      "standing orders off paper, and nobody guarding a whiteboard like at Tidewell. who does the baking list now?",
+      "standing orders off paper, and nobody guarding a whiteboard like at Brackwater. who does the baking list now?",
       "oh no, corrections by phone, pure midnight at Quill House. who checks the one sheet now?",
       "every supplier before noon on Tuesday, oh no. who always picks up last?",
       "when a climbing event ends, do you write it up that night or hide from it first?",
     ],
     invite: "sam’s calendar is here, he’s lovely:",
-    check: "shall we try it on an old event first? nothing live.",
+    check: "let’s try it on an old event first, nothing live.",
     example:
       "hey Odile! when a climbing event ends, do you write it up that night or hide from it first? asking because i work on Viktor now, an AI employee that can draft the write-up from your event notes.",
   },
@@ -261,7 +260,7 @@ export const coworkers = {
     style:
       "all lowercase, jokey and quick. Drops words, says “ha” and “lemme”, teases a little.",
     shots: [
-      "ha, standing orders off paper, the Tidewell whiteboard’s out of a job. who’s on baking list duty?",
+      "ha, standing orders off paper, the Brackwater whiteboard’s out of a job. who’s on baking list duty?",
       "ha, one sheet for corrections, and i thought Quill House midnights were normal. who keeps it in check?",
       "ha, every supplier before noon on Tuesday? who gets the first call?",
       "no judgement, but do you write up every climbing event or just the messy ones?",
@@ -269,7 +268,7 @@ export const coworkers = {
     invite: "sam’s got the good demo:",
     check: "blank copy first, then we’ll see if it behaves.",
     example:
-      "hey Selim! ha, standing orders off paper, the Tidewell whiteboard’s out of a job. who’s on baking list duty? asking because i work on Viktor now, an AI employee that can draft one from the café orders.",
+      "hey Rafi! ha, standing orders off paper, the Brackwater whiteboard’s out of a job. who’s on baking list duty? asking because i work on Viktor now, an AI employee that can draft one from the café orders.",
   },
   Elena: {
     samples: [
@@ -280,7 +279,7 @@ export const coworkers = {
     style:
       "formal and measured, in full sentences. Careful with claims, interested in what was checked and when.",
     shots: [
-      "Standing orders off paper are easier to check than the Tidewell whiteboard. Who approves the baking list now?",
+      "Standing orders off paper are easier to check than the Brackwater whiteboard. Who approves the baking list now?",
       "Corrections on one sheet leave a clearer record than Quill House at midnight. Who approves the final version?",
       "You call every supplier before noon on Tuesday. Which order do you confirm first, and why?",
       "Once a climbing event has finished, how soon do you write up what should change?",
@@ -289,7 +288,7 @@ export const coworkers = {
     check:
       "I’d ask for a trial on a blank statement before using real figures.",
     example:
-      "Hi Ebo, corrections on one sheet leave a clearer record than Quill House at midnight. Who approves the final version? I ask because I work on Viktor now, an AI employee that can group corrections by page.",
+      "Hi Solveig, corrections on one sheet leave a clearer record than Quill House at midnight. Who approves the final version? I ask because I work on Viktor now, an AI employee that can group corrections by page.",
   },
   Marcus: {
     samples: [
@@ -300,7 +299,7 @@ export const coworkers = {
     style:
       "relaxed Texan confidence in short sentences. Plain words, the odd “partner”, never pushy.",
     shots: [
-      "Standing orders off paper. Never thought I’d outlive that Tidewell whiteboard. Who runs the baking list?",
+      "Standing orders off paper. Never thought I’d outlive that Brackwater whiteboard. Who runs the baking list?",
       "One sheet for corrections, partner. No more Quill House midnights. Who has the last word on it?",
       "Every supplier before noon on Tuesday. That’s a full morning, partner. Who’s your first call?",
       "Climbing event’s over, partner. What do you write down first?",
@@ -308,7 +307,7 @@ export const coworkers = {
     invite: "Sam runs a tight 20 minutes:",
     check: "Let’s run a blank one first.",
     example:
-      "Hey Greta. Every supplier before noon on Tuesday. That’s a full morning, partner. Who’s your first call? I work on Viktor now. It’s an AI employee that can draft the call list from open orders.",
+      "Hey Marit. Every supplier before noon on Tuesday. That’s a full morning, partner. Who’s your first call? I work on Viktor now. It’s an AI employee that can draft the call list from open orders.",
   },
   Yuki: {
     samples: [
@@ -319,7 +318,7 @@ export const coworkers = {
     style:
       "polite and exact, in full sentences. Looks for the edge case and asks what happens then.",
     shots: [
-      "Standing orders off paper survive better than the Tidewell whiteboard. What happens when the baking list is wrong?",
+      "Standing orders off paper survive better than the Brackwater whiteboard. What happens when the baking list is wrong?",
       "One sheet is safer than midnight proofreading at Quill House. What happens when a correction arrives late?",
       "Before noon on Tuesday you call every supplier. What happens when one of them doesn’t answer?",
       "If a climbing event goes perfectly, do you still write up what to change?",
@@ -338,7 +337,7 @@ export const coworkers = {
     style:
       "all lowercase, curious and competitive about what works. Short bursts joined by commas, asks which one won.",
     shots: [
-      "standing orders off paper, and nobody had to erase the Tidewell whiteboard. who makes the baking list?",
+      "standing orders off paper, and nobody had to erase the Brackwater whiteboard. who makes the baking list?",
       "ok one sheet for corrections, Quill House would’ve finished before midnight. which page gets the most?",
       "wait, every supplier before noon on Tuesday? what happens if you call after lunch instead?",
       "which change from your event write-ups made the biggest difference at the climbing gym?",
@@ -346,7 +345,7 @@ export const coworkers = {
     invite: "sam’s calendar, he won’t bite:",
     check: "let’s try a blank issue first and compare.",
     example:
-      "hey Selim! standing orders off paper, and nobody had to erase the Tidewell whiteboard. who makes the baking list? asking because i work on Viktor now, an AI employee that can draft one from the café orders.",
+      "hey Rafi! standing orders off paper, and nobody had to erase the Brackwater whiteboard. who makes the baking list? asking because i work on Viktor now, an AI employee that can draft one from the café orders.",
   },
   Siobhan: {
     samples: [
@@ -357,7 +356,7 @@ export const coworkers = {
     style:
       "dry and precise, in full sentences. Separates what is agreed from what is assumed.",
     shots: [
-      "Standing orders off paper would have scandalised the Tidewell whiteboard. Who signs off the baking list now?",
+      "Standing orders off paper would have scandalised the Brackwater whiteboard. Who signs off the baking list now?",
       "One sheet is firmer evidence than midnight proofreading at Quill House. Who has the last word on corrections?",
       "Every supplier before noon on Tuesday is an admirably strict rule. Who is excused from the call?",
       "When you write up a climbing event, do the changes bind anyone, or merely suggest?",
@@ -366,7 +365,7 @@ export const coworkers = {
     check:
       "Use a blank template first. Nothing confidential until you’re satisfied.",
     example:
-      "Hi Ebo, one sheet is firmer evidence than midnight proofreading at Quill House. Who has the last word on corrections? I ask because I work on Viktor now, an AI employee that can group corrections by page.",
+      "Hi Solveig, one sheet is firmer evidence than midnight proofreading at Quill House. Who has the last word on corrections? I ask because I work on Viktor now, an AI employee that can group corrections by page.",
   },
   Theo: {
     samples: [
@@ -377,7 +376,7 @@ export const coworkers = {
     style:
       "all lowercase, airy and opinionated. Repeats a word when pleased, likes fewer things on the page.",
     shots: [
-      "yes yes, standing orders off paper, less clutter than the Tidewell whiteboard. who writes the baking list now?",
+      "yes yes, standing orders off paper, less clutter than the Brackwater whiteboard. who writes the baking list now?",
       "one sheet for corrections, that’s all Quill House needed at midnight. who keeps it from filling up?",
       "every supplier, before noon, on Tuesday. such a clean rule. who do you call first?",
       "after a climbing event, do you write one page or let it grow?",
@@ -385,7 +384,7 @@ export const coworkers = {
     invite: "sam will show you, it’s quick:",
     check: "try it on an empty page first, i’m fussy about layout too.",
     example:
-      "hey Greta! every supplier, before noon, on Tuesday. such a clean rule. who do you call first? asking because i work on Viktor now, an AI employee that can draft the call list from open orders.",
+      "hey Marit! every supplier, before noon, on Tuesday. such a clean rule. who do you call first? asking because i work on Viktor now, an AI employee that can draft the call list from open orders.",
   },
   Aisha: {
     samples: [
@@ -396,14 +395,13 @@ export const coworkers = {
     style:
       "friendly and encouraging, in full sentences. Picks up on what changed and asks how it is landing.",
     shots: [
-      "Standing orders off paper is a big step from the Tidewell whiteboard. Who writes the baking list now?",
+      "Standing orders off paper is a big step from the Brackwater whiteboard. Who writes the baking list now?",
       "Moving corrections to one sheet would have changed our Quill House midnights. How are your clients finding it?",
       "How are your suppliers finding the new rule of a call before noon on Tuesday?",
       "How do you choose which changes to write up after a climbing event?",
     ],
     invite: "Sam would love to meet you, and his calendar is here:",
-    check:
-      "Could we use a blank report first, so your clients never see a test?",
+    check: "I’d use a blank report first, so your clients never see a test.",
     example:
       "Hi Odile, how do you choose which changes to write up after a climbing event? I ask because I work on Viktor now, an AI employee that can draft the write-up from your event notes.",
   },
@@ -416,7 +414,7 @@ export const coworkers = {
     style:
       "minimal. A few words at a time, no warm-up, no filler. States the rule, asks for the exception.",
     shots: [
-      "Standing orders. No paper. No Tidewell whiteboard. Who builds the baking list?",
+      "Standing orders. No paper. No Brackwater whiteboard. Who builds the baking list?",
       "Corrections on one sheet. No midnight proofreading. Quill House would approve. What gets rejected?",
       "Every supplier. Tuesday. Before noon. Any exceptions?",
       "Write-up after every climbing event. Same format each time?",
@@ -424,7 +422,7 @@ export const coworkers = {
     invite: "Sam’s calendar:",
     check: "Dry run on a blank one.",
     example:
-      "Hey Selim. Standing orders. No paper. No Tidewell whiteboard. Who builds the baking list? I work on Viktor now. It’s an AI employee that can draft one from the café orders.",
+      "Hey Rafi. Standing orders. No paper. No Brackwater whiteboard. Who builds the baking list? I work on Viktor now. It’s an AI employee that can draft one from the café orders.",
   },
   Naomi: {
     samples: [
@@ -435,15 +433,15 @@ export const coworkers = {
     style:
       "all lowercase, chatty and confiding. Says “honestly” and “wait”, keeps questions small and easy.",
     shots: [
-      "honestly, standing orders off paper is huge after the Tidewell whiteboard. does the baking list still happen nightly?",
+      "honestly, standing orders off paper is huge after the Brackwater whiteboard. does the baking list still happen nightly?",
       "wait, all corrections on one sheet, no midnight panic like Quill House. who looks after it?",
       "honestly, calling every supplier before noon on Tuesday sounds like a lot. is anyone helping you?",
       "do you write up a climbing event straight away, or does it wait a few days?",
     ],
     invite: "here’s sam, he’s great with questions:",
-    check: "maybe a made-up candidate first? no real names.",
+    check: "maybe with a made-up candidate first, no real names.",
     example:
-      "hey Ebo! wait, all corrections on one sheet, no midnight panic like Quill House. who looks after it? asking because i work on Viktor now, an AI employee that can group corrections by page.",
+      "hey Solveig! wait, all corrections on one sheet, no midnight panic like Quill House. who looks after it? asking because i work on Viktor now, an AI employee that can group corrections by page.",
   },
   Diego: {
     samples: [
@@ -454,7 +452,7 @@ export const coworkers = {
     style:
       "sunny and informal in short sentences. Says “friend” and “no stress”.",
     shots: [
-      "Standing orders off paper, friend. The Tidewell whiteboard can finally relax. Who handles the baking list?",
+      "Standing orders off paper, friend. The Brackwater whiteboard can finally relax. Who handles the baking list?",
       "All corrections on one sheet. Where was that at Quill House, friend? Who keeps it current?",
       "Every supplier before noon on Tuesday. No stress, right? Who gets called first?",
       "How’s the write-up after a climbing event, friend? Quick or painful?",
@@ -462,7 +460,7 @@ export const coworkers = {
     invite: "Sam’s your guy:",
     check: "Blank copy first, no stress.",
     example:
-      "Hey Greta. Every supplier before noon on Tuesday. No stress, right? Who gets called first? I work on Viktor now. It’s an AI employee that can draft the call list from open orders.",
+      "Hey Marit. Every supplier before noon on Tuesday. No stress, right? Who gets called first? I work on Viktor now. It’s an AI employee that can draft the call list from open orders.",
   },
   Ruth: {
     samples: [
@@ -473,7 +471,7 @@ export const coworkers = {
     style:
       "organised and lightly self-mocking, in full sentences. Likes lists, days of the week and knowing who does what.",
     shots: [
-      "Standing orders off paper is progress, though I respected that Tidewell whiteboard. When is the baking list longest?",
+      "Standing orders off paper is progress, though I respected that Brackwater whiteboard. When is the baking list longest?",
       "One sheet for corrections is the list Quill House needed at midnight. Who ticks each one off?",
       "Every supplier before noon on Tuesday deserves a proper list. Who sits at the top of yours?",
       "Do you keep a list during a climbing event, or write up the changes afterwards?",
@@ -492,15 +490,15 @@ export const coworkers = {
     style:
       "short and Scottish, friendly without fuss. Uses “aye”, “nae bother” and “wee”.",
     shots: [
-      "Standing orders off paper, aye. The Tidewell whiteboard’s had its day. Who does the baking list?",
+      "Standing orders off paper, aye. The Brackwater whiteboard’s had its day. Who does the baking list?",
       "One wee sheet for corrections. Better than midnight at Quill House. Who fills it in?",
       "Every supplier before noon on a Tuesday. Nae bother, eh? Who’s the first call?",
       "Do you write up every climbing event? Or just the wee disasters?",
     ],
     invite: "Sam’s got time here:",
-    check: "Test one first, eh?",
+    check: "Nae promises. Blank copy first.",
     example:
-      "Hey Selim. Standing orders off paper, aye. The Tidewell whiteboard’s had its day. Who does the baking list? I work on Viktor now. It’s an AI employee that can draft one from the café orders.",
+      "Hey Rafi. Standing orders off paper, aye. The Brackwater whiteboard’s had its day. Who does the baking list? I work on Viktor now. It’s an AI employee that can draft one from the café orders.",
   },
   Mei: {
     samples: [
@@ -511,7 +509,7 @@ export const coworkers = {
     style:
       "quiet and exact, in full sentences. Interested in how things are grouped and where people disagree.",
     shots: [
-      "Standing orders off paper are easier to sort than the Tidewell whiteboard. How is the baking list grouped?",
+      "Standing orders off paper are easier to sort than the Brackwater whiteboard. How is the baking list grouped?",
       "With corrections on one sheet, nobody repeats our midnight proofreading at Quill House. How do you group them?",
       "You call every supplier before noon on Tuesday. Do you group the calls by product or by urgency?",
       "When you write up a climbing event, do people ever disagree about what to change?",
@@ -520,7 +518,7 @@ export const coworkers = {
     check:
       "I’d compare its version of a blank template with yours, side by side.",
     example:
-      "Hi Ebo, with corrections on one sheet, nobody repeats our midnight proofreading at Quill House. How do you group them? I ask because I work on Viktor now, an AI employee that can group corrections by page.",
+      "Hi Solveig, with corrections on one sheet, nobody repeats our midnight proofreading at Quill House. How do you group them? I ask because I work on Viktor now, an AI employee that can group corrections by page.",
   },
   Sofia: {
     samples: [
@@ -531,7 +529,7 @@ export const coworkers = {
     style:
       "all lowercase, enthusiastic and a bit breathless. Says “omg” and “wait”, picks out the small funny detail.",
     shots: [
-      "omg, standing orders off paper, would the Tidewell whiteboard survive this? who makes the baking list now?",
+      "omg, standing orders off paper, would the Brackwater whiteboard survive this? who makes the baking list now?",
       "omg, no corrections by phone anymore, imagine that on Quill House midnights. what lands on the sheet most?",
       "calling every supplier before noon on Tuesday, omg. which one talks the longest?",
       "what’s the funniest change you ever had to write down after a climbing event?",
@@ -539,7 +537,7 @@ export const coworkers = {
     invite: "sam’s calendar is right here:",
     check: "we could try an old episode first, no pressure.",
     example:
-      "hey Greta! calling every supplier before noon on Tuesday, omg. which one talks the longest? asking because i work on Viktor now, an AI employee that can draft the call list from open orders.",
+      "hey Marit! calling every supplier before noon on Tuesday, omg. which one talks the longest? asking because i work on Viktor now, an AI employee that can draft the call list from open orders.",
   },
   Piotr: {
     samples: [
@@ -550,7 +548,7 @@ export const coworkers = {
     style:
       "careful and clipped. Asks who can see or change things. Full stops only.",
     shots: [
-      "Standing orders off paper. At Tidewell, nobody could erase the whiteboard. Who can change the baking list?",
+      "Standing orders off paper. At Brackwater, nobody could erase the whiteboard. Who can change the baking list?",
       "Corrections on one sheet. No midnight proofreading like Quill House. Who can edit it?",
       "Every supplier, before noon, on Tuesday. Who decides the order of calls?",
       "Write-up after each climbing event. Who sees it?",
@@ -569,7 +567,7 @@ export const coworkers = {
     style:
       "methodical with a dry touch, in full sentences. Compares before and after, mentions columns and times.",
     shots: [
-      "Standing orders off paper should beat the Tidewell whiteboard on legibility alone. When is the baking list final?",
+      "Standing orders off paper should beat the Brackwater whiteboard on legibility alone. When is the baking list final?",
       "One sheet against midnight proofreading at Quill House is not a close comparison. How late can corrections arrive?",
       "Every supplier before noon on Tuesday needs a good running order. Which column do you sort by?",
       "How long after a climbing event do you write up what to change?",
@@ -577,7 +575,7 @@ export const coworkers = {
     invite: "Sam’s calendar is below, and he’s usually on time:",
     check: "I’d put a blank template through it before we touch the real one.",
     example:
-      "Hi Selim, standing orders off paper should beat the Tidewell whiteboard on legibility alone. When is the baking list final? I ask because I work on Viktor now, an AI employee that can draft one from the café orders.",
+      "Hi Rafi, standing orders off paper should beat the Brackwater whiteboard on legibility alone. When is the baking list final? I ask because I work on Viktor now, an AI employee that can draft one from the café orders.",
   },
   Tess: {
     samples: [
@@ -588,7 +586,7 @@ export const coworkers = {
     style:
       "friendly and plain, in full sentences. Follows the steps herself and asks where people get lost.",
     shots: [
-      "Standing orders off paper are easier to follow than the Tidewell whiteboard. Which step makes the baking list?",
+      "Standing orders off paper are easier to follow than the Brackwater whiteboard. Which step makes the baking list?",
       "One sheet of corrections beats deciphering them at midnight in Quill House. Where do people still get lost?",
       "Call every supplier before noon on Tuesday is a rule I could follow. What is the first step?",
       "If I read your write-up of a climbing event, which change would I notice first?",
@@ -596,7 +594,7 @@ export const coworkers = {
     invite: "Sam explains it better in person, and here’s his calendar:",
     check: "Start with an empty template and see if the headings survive.",
     example:
-      "Hi Ebo, one sheet of corrections beats deciphering them at midnight in Quill House. Where do people still get lost? I ask because I work on Viktor now, an AI employee that can group corrections by page.",
+      "Hi Solveig, one sheet of corrections beats deciphering them at midnight in Quill House. Where do people still get lost? I ask because I work on Viktor now, an AI employee that can group corrections by page.",
   },
   Ravi: {
     samples: [
@@ -607,7 +605,7 @@ export const coworkers = {
     style:
       "practical and even, in full sentences. Thinks in hours, owners and what happens when someone is away.",
     shots: [
-      "Standing orders off paper should cost fewer hours than the Tidewell whiteboard did. Who owns the baking list?",
+      "Standing orders off paper should cost fewer hours than the Brackwater whiteboard did. Who owns the baking list?",
       "One sheet would have saved our midnight proofreading at Quill House. Who owns the corrections on your side?",
       "Calling every supplier before noon on Tuesday takes a real morning. Who covers it when you’re away?",
       "How much of the day after a climbing event goes into the write-up?",
@@ -615,7 +613,7 @@ export const coworkers = {
     invite: "Sam can take it from here, and his calendar is open:",
     check: "One person, one blank template, one week. Then decide.",
     example:
-      "Hi Greta, calling every supplier before noon on Tuesday takes a real morning. Who covers it when you’re away? I ask because I work on Viktor now, an AI employee that can draft the call list from open orders.",
+      "Hi Marit, calling every supplier before noon on Tuesday takes a real morning. Who covers it when you’re away? I ask because I work on Viktor now, an AI employee that can draft the call list from open orders.",
   },
   Ingrid: {
     samples: [
@@ -626,13 +624,13 @@ export const coworkers = {
     style:
       "open and unhurried, in full sentences. Asks for a particular moment rather than an opinion.",
     shots: [
-      "Standing orders off paper would have surprised the Tidewell whiteboard. How did the last baking list come together?",
+      "Standing orders off paper would have surprised the Brackwater whiteboard. How did the last baking list come together?",
       "One sheet is a long way from midnight proofreading at Quill House. What made you stop phone corrections?",
       "What was the first Tuesday like when you tried to reach every supplier before noon?",
       "Which climbing event taught you the most about what to write down afterwards?",
     ],
     invite: "If you’d like to see it, Sam’s calendar is here:",
-    check: "Could we try it with invented answers before any real interviews?",
+    check: "I’d try it with invented answers before any real interviews.",
     example:
       "Hi Odile, which climbing event taught you the most about what to write down afterwards? I ask because I work on Viktor now, an AI employee that can draft the write-up from your event notes.",
   },
@@ -645,7 +643,7 @@ export const coworkers = {
     style:
       "all lowercase, calm and brief. Agrees first, then asks one practical thing.",
     shots: [
-      "makes sense, standing orders off paper, safer than the Tidewell whiteboard. who turns them into the baking list?",
+      "makes sense, standing orders off paper, safer than the Brackwater whiteboard. who turns them into the baking list?",
       "one sheet for corrections makes sense, Quill House needed that at midnight. how do you split it up?",
       "calling every supplier before noon on Tuesday makes sense. what do you check before the first one?",
       "after a climbing event, do you write the changes down then or the next day?",
@@ -653,7 +651,7 @@ export const coworkers = {
     invite: "sam’s calendar, take any slot:",
     check: "blank one first, then the real thing.",
     example:
-      "hey Selim! makes sense, standing orders off paper, safer than the Tidewell whiteboard. who turns them into the baking list? asking because i work on Viktor now, an AI employee that can draft one from the café orders.",
+      "hey Rafi! makes sense, standing orders off paper, safer than the Brackwater whiteboard. who turns them into the baking list? asking because i work on Viktor now, an AI employee that can draft one from the café orders.",
   },
   Bella: {
     samples: [
@@ -664,7 +662,7 @@ export const coworkers = {
     style:
       "all lowercase, bubbly and quick. Stretches a word now and then, such as “sooo”.",
     shots: [
-      "standing orders off paper, sooo much better than the Tidewell whiteboard! who does the baking list now?",
+      "standing orders off paper, sooo much better than the Brackwater whiteboard! who does the baking list now?",
       "corrections all on one sheet, sooo different from midnight at Quill House! who gets to tick them off?",
       "wait, every supplier before noon on Tuesday? who do you call first when everyone’s waiting?",
       "do you write up each climbing event alone, or does the whole team help?",
@@ -672,7 +670,7 @@ export const coworkers = {
     invite: "you’ll love sam, pick any time:",
     check: "let’s do a pretend one first, just to be safe!",
     example:
-      "hey Ebo! corrections all on one sheet, sooo different from midnight at Quill House! who gets to tick them off? asking because i work on Viktor now, an AI employee that can group corrections by page.",
+      "hey Solveig! corrections all on one sheet, sooo different from midnight at Quill House! who gets to tick them off? asking because i work on Viktor now, an AI employee that can group corrections by page.",
   },
   Noah: {
     samples: [
@@ -683,7 +681,7 @@ export const coworkers = {
     style:
       "short and cheerful about files. Says “nice”, asks what format something is in.",
     shots: [
-      "Standing orders off paper. Nice. No Tidewell whiteboard either. What’s the baking list built in?",
+      "Standing orders off paper. Nice. No Brackwater whiteboard either. What’s the baking list built in?",
       "Corrections on one sheet. Nice. Beats midnight at Quill House. Spreadsheet or actual paper?",
       "Every supplier before noon on Tuesday. Where does the call list live?",
       "Climbing event’s done. Where does the write-up go?",
@@ -691,6 +689,6 @@ export const coworkers = {
     invite: "Sam can set it up:",
     check: "Empty file first. Then yours.",
     example:
-      "Hey Greta. Every supplier before noon on Tuesday. Where does the call list live? I work on Viktor now. It’s an AI employee that can draft the call list from open orders.",
+      "Hey Marit. Every supplier before noon on Tuesday. Where does the call list live? I work on Viktor now. It’s an AI employee that can draft the call list from open orders.",
   },
 };

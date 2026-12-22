@@ -15,6 +15,7 @@ import { person } from "./schema";
 import { employee } from "./team";
 import { explain, priority, select, tie } from "./targeting";
 import { openings, shared, stage, template } from "./handoff";
+import { replyDelay } from "./personas";
 import {
   decision,
   calendar,
@@ -133,7 +134,7 @@ export const view = query({
         const { suggestions, workspace: _workspace, ...contact } = r;
         contacts.push({
           ...contact,
-          opener: r.drafting && !r.revision ? "" : r.opener,
+          opener: (r.drafting && !r.revision) || undrafted(r) ? "" : r.opener,
           history,
           choices,
           ending:
@@ -197,16 +198,33 @@ export const view = query({
   },
 });
 
-async function schedule(ctx: MutationCtx, s: Session) {
+// Only the next person in line gets a draft, so the rest hold a template nobody has seen.
+// Text the employee was shown stays as it is, because they may have edited it.
+const undrafted = (r: Referral) =>
+  modelEnabled() &&
+  !r.source &&
+  !r.revision &&
+  !r.blocked &&
+  !(needsPreview(r.workspace) && (r.due || r.awaitingPreview));
+
+// Pass redate = false to start the next draft without moving anyone's date.
+async function schedule(ctx: MutationCtx, s: Session, redate = true) {
   if (!s.connected || s.paused) return;
   const queue = (await rows(ctx, s))
     .filter((r) => !r.blocked && !r.revision && r.profile.employee === owner(s))
     .sort((a, b) => priority(b.profile) - priority(a.profile));
   const preview = !s.remote && needsPreview(s.token);
   if (!preview && queue.some((r) => r.drafting)) return;
-  let due = now(s) + veto;
+  let due = now(s) + veto,
+    next = true;
   for (const r of queue) {
     if (await latest(ctx, r)) continue;
+    if (next && !r.drafting && undrafted(r)) {
+      if (redate) await ctx.db.patch("referrals", r._id, { due: undefined });
+      return generate(ctx, r._id, 0);
+    }
+    if (!redate) return;
+    next = false;
     if (await slot(ctx, s, Math.floor(due / day))) due += day;
     // The client acknowledges the actual text before the veto window starts.
     if (preview) {
@@ -231,10 +249,11 @@ async function generate(
   revision: number,
 ) {
   await ctx.db.patch("referrals", ref, { drafting: true, source: undefined });
-  await ctx.scheduler.runAfter(0, internal.drafting.generate, {
-    ref,
-    revision,
-  });
+  await ctx.scheduler.runAfter(
+    0,
+    revision ? internal.replies.suggest : internal.drafting.generate,
+    { ref, revision },
+  );
   // Actions are at-most-once. A lost result must not leave the queue stuck.
   await ctx.scheduler.runAfter(30000, internal.intros.saveDrafts, {
     ref,
@@ -265,12 +284,14 @@ export const saveDrafts = internalMutation({
     });
     if (!revision) {
       const session = (await ctx.db.get("sessions", r.session))!;
-      // A later draft finishing must not restart an earlier Slack preview's veto window.
+      // A later draft finishing must not restart an earlier Slack preview's veto window,
+      // or move a gateway intro that still leaves one.
       if (
-        needsPreview(session.token) &&
-        (await rows(ctx, session)).some(
-          (c) => c.due || (c.awaitingPreview && !c.blocked),
-        )
+        needsPreview(session.token)
+          ? (await rows(ctx, session)).some(
+              (c) => c.due || (c.awaitingPreview && !c.blocked),
+            )
+          : r.due && r.due - now(session) >= veto
       )
         return;
       await schedule(ctx, session);
@@ -325,6 +346,8 @@ export const dispatch = internalMutation({
       !enabled(!!s.remote)
     )
       return;
+    // Its turn came early, for example because the person before opted out.
+    if (undrafted(r)) return schedule(ctx, s);
     await reserve(ctx, s, r, r.opener);
   },
 });
@@ -366,8 +389,13 @@ async function record(
       ref: r._id,
       revision: r.revision + 1,
     });
-  if (!incoming && !r.revision && needsPreview(r.workspace))
-    await schedule(ctx, (await ctx.db.get("sessions", r.session))!);
+  // Only a preview waits for its turn to get a date. Gateway intros have theirs.
+  if (!incoming && !r.revision)
+    await schedule(
+      ctx,
+      (await ctx.db.get("sessions", r.session))!,
+      needsPreview(r.workspace),
+    );
   if (
     !incoming &&
     (!last || last.event.startsWith("sim:")) &&
@@ -375,9 +403,9 @@ async function record(
     !r.booked &&
     !remoteMode()
   ) {
-    const step = prospectStep(r.profile.id, r.revision, body);
-    if (step)
-      await ctx.scheduler.runAfter(step.delay, internal.intros.simulate, {
+    const delay = replyDelay(r.profile.id, r.revision, body);
+    if (delay)
+      await ctx.scheduler.runAfter(delay, internal.replies.prospect, {
         ref: r._id,
         revision: r.revision + 1,
       });
@@ -452,57 +480,16 @@ export const finish = internalMutation({
   },
 });
 
-// Fictional prospects have different priorities. A receipt, never an attempted send,
-// starts their clock. A real inbound event or a disconnect supersedes the script.
-function prospectStep(id: string, turn: number, body: string) {
-  if (
-    /\b(?:goodbye|leave it there|won’t bother|won't bother|never mind)\b/i.test(
-      body,
-    )
-  )
-    return;
-  if (turn === 0) {
-    switch (id) {
-      case "maya":
-        return {
-          delay: 22000,
-          text: "haha yep, still Fridays. we’re down to one page now though. can it use our own template? happy to take a look",
-        };
-      case "rosa":
-        return {
-          delay: 47000,
-          text: "Interesting. Our interview notes are confidential. Could we try a made-up example here first?",
-        };
-      case "jo":
-        return {
-          delay: 86000,
-          text: "Thanks for thinking of me! We just hired someone for this, so I’ll pass.",
-        };
-      // Ben reads the message but doesn't reply.
-      default:
-        return;
-    }
-  }
-  if (id === "maya" || id === "rosa") {
-    if (body.includes(calendar)) return { delay: 38000, text: null };
-    if (
-      turn === 2 &&
-      /\b(template|blank|section|test|example|made-up|dummy|fictional)\b/i.test(
-        body,
-      )
-    )
-      return {
-        delay: 27000,
-        text:
-          id === "maya"
-            ? "the last bit, where we explain what changed. can we book a demo for next week?"
-            : "A fictional study works for me. Can we schedule a call with Sam?",
-      };
-  }
-}
+// Fictional prospects answer through replies.ts. A receipt, never an attempted send,
+// starts their clock. A real inbound event or a disconnect supersedes them.
+// Null text books the call.
 export const simulate = internalMutation({
-  args: { ref: v.id("referrals"), revision: v.number() },
-  handler: async (ctx, { ref, revision }) => {
+  args: {
+    ref: v.id("referrals"),
+    revision: v.number(),
+    text: v.union(v.string(), v.null()),
+  },
+  handler: async (ctx, { ref, revision, text }) => {
     const r = await ctx.db.get("referrals", ref);
     if (!r || r.revision !== revision || r.blocked || r.booked || remoteMode())
       return;
@@ -510,11 +497,9 @@ export const simulate = internalMutation({
     if (!s?.connected || s.remote) return;
     const last = await thread(ctx, r).first();
     if (!last || last.incoming) return;
-    const step = prospectStep(r.profile.id, revision - 1, last.body);
-    if (!step) return;
-    if (step.text === null) {
+    if (text === null) {
       if (r.linkSent) await book(ctx, r);
-    } else await record(ctx, r, `sim:${revision}`, step.text, true);
+    } else await record(ctx, r, `sim:${revision}`, text, true);
   },
 });
 
@@ -572,6 +557,9 @@ async function block(ctx: MutationCtx, r: Referral, reason: string) {
     suggestions: undefined,
   });
 }
+// Being drafted, shown or dated. While someone is, the line moves on by itself.
+const inHand = (r: Referral) =>
+  !r.blocked && !r.revision && !!(r.drafting || r.awaitingPreview || r.due);
 async function excludeCompany(
   ctx: MutationCtx,
   token: string,
@@ -583,6 +571,7 @@ async function excludeCompany(
     company: companyKey(company),
   });
   for (const member of await workspace(ctx, token)) {
+    const moving = (await rows(ctx, member)).some(inHand);
     for (const existing of await rows(ctx, member)) {
       // A skip can be undone, so it must not hide that the company became a customer.
       if (
@@ -592,6 +581,9 @@ async function excludeCompany(
       )
         await block(ctx, existing, "Existing customer");
     }
+    // Only when this ruled out whoever was next: it would restart anyone else's veto window.
+    if (moving && !(await rows(ctx, member)).some(inHand))
+      await schedule(ctx, member);
   }
 }
 export const importNetwork = internalMutation({
@@ -691,7 +683,7 @@ export const importNetwork = internalMutation({
         await ctx.db.delete("referrals", claim._id);
       }
       changed = true;
-      const ref = await ctx.db.insert("referrals", {
+      await ctx.db.insert("referrals", {
         variant,
         workspace: token,
         session: id,
@@ -704,7 +696,6 @@ export const importNetwork = internalMutation({
         rejected: false,
         booked: false,
       });
-      if (!hold && modelEnabled()) await generate(ctx, ref, 0);
     }
     for (const m of members)
       if (affected.has(m._id) && m._id !== id) await schedule(ctx, m);
@@ -850,8 +841,7 @@ export const command = mutation({
             due: undefined,
             awaitingPreview: false,
           });
-      // Skipping while the draft was being written threw that draft away.
-      if (!r.source && modelEnabled()) await generate(ctx, r._id, 0);
+      // Drafts them again if the skip threw their unfinished draft away.
       return schedule(ctx, s);
     }
     if (r.blocked) throw stale();
@@ -930,7 +920,7 @@ export const command = mutation({
       revision === 1 &&
       !r.booked
     ) {
-      await ctx.scheduler.runAfter(0, internal.intros.simulate, {
+      await ctx.scheduler.runAfter(0, internal.replies.prospect, {
         ref: r._id,
         revision,
       });

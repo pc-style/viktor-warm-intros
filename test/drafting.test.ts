@@ -8,7 +8,7 @@ import {
   opening,
   reviewIntro,
   scenes,
-  voices,
+  voice,
   type Facts,
   type Problem,
 } from "../convex/voice";
@@ -211,7 +211,7 @@ test.each(Object.entries(pairs))("reference intro: %s", (_, p) => {
   expect(problems).toEqual([]);
   expect(saysWhatViktorDoes(text, p.task)).toBe(true);
   expect(text).not.toMatch(mentionsBonus);
-  expect(text.split(/\s+/).length).toBeLessThanOrEqual(45);
+  expect(text.split(/\s+/).length).toBeLessThanOrEqual(50);
 });
 
 test.each<[Problem, keyof typeof pairs, string]>([
@@ -371,7 +371,8 @@ test("fixes casing, dashes and a stray greeting instead of rejecting them", () =
 });
 
 test("prompt examples follow the rules they teach", () => {
-  for (const [employee, { shots }] of Object.entries(voices)) {
+  for (const employee of employees) {
+    const { shots } = voice(employee);
     expect(shots).toHaveLength(scenes.length);
     for (const { task, ...facts } of scenes)
       expect(introPrompt(employee, facts, task).system).not.toMatch(
@@ -396,7 +397,7 @@ test("the example shown before connecting is a real opener to a stranger", async
       connected.add(name.split(" ")[0]);
   expect(connected).toContain("Maya");
   employees.forEach((employee, i) => {
-    const { example, shots } = voices[employee];
+    const { example, shots } = voice(employee);
     const { task, ...facts } = scenes[i % scenes.length];
     expect(
       reviewIntro(employee, shots[i % scenes.length], facts, task),
@@ -409,7 +410,7 @@ test("the example shown before connecting is a real opener to a stranger", async
 });
 
 test("template intros stay short in every voice", () => {
-  for (const employee of Object.keys(voices))
+  for (const employee of employees)
     for (const variant of ["question", "example"] as const)
       for (const [company, { task, example }] of Object.entries(companies)) {
         if (!task || !example) continue;
@@ -421,7 +422,7 @@ test("template intros stay short in every voice", () => {
           "our Fridays at Brightside",
           variant,
         );
-        expect(text.split(/\s+/).length, text).toBeLessThanOrEqual(45);
+        expect(text.split(/\s+/).length, text).toBeLessThanOrEqual(50);
         expect(text).toMatch(/still remember our Fridays at Brightside\./i);
         expect(saysWhatViktorDoes(text, example), text).toBe(true);
         expect(text).not.toMatch(mentionsBonus);

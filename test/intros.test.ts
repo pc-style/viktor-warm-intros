@@ -433,9 +433,8 @@ test("model uses only this prospect and sender, preserves the preview and drops 
   expect(maya.opener).toContain(
     "hey Maya! nine slides to one page, our Fridays at Brightside could never. how’d you pick what stayed?",
   );
-  const openers = (await view()).filter((c) => !c.blocked).length;
-  expect(inputs).toHaveLength(openers);
-  const input = inputs.find((i) => i.prospect.name === "Maya Chen");
+  expect(inputs).toHaveLength(1);
+  const [input] = inputs;
   expect(input.style).toContain("lowercase");
   expect(input.prospect.about).toContain("Friday");
   expect(input.memory).toBe("our Fridays at Brightside");
@@ -465,7 +464,7 @@ test("model uses only this prospect and sender, preserves the preview and drops 
   ]);
   await cmd("inbound", { event: "c", text: "stop" });
   await advance(50);
-  expect(inputs).toHaveLength(openers + 1);
+  expect(inputs).toHaveLength(3);
   expect(JSON.stringify(inputs)).not.toContain(token);
   expect(await view(true)).toMatchObject([
     { status: "Opted out", choices: [] },
@@ -473,6 +472,165 @@ test("model uses only this prospect and sender, preserves the preview and drops 
   await expect(
     cmd("approve", { revision: 4, text: "One more thing" }),
   ).rejects.toThrow();
+});
+
+// The model writes for whoever the prompt names, and keeps a list of them.
+function writer() {
+  vi.stubEnv("ANTHROPIC_API_KEY", "test-only");
+  const lines: Record<string, string> = {
+    "Maya Chen":
+      "nine slides to one page, our Fridays at Brightside could never. how’d you pick what stayed?",
+    "Jo Morris":
+      "a whole afternoon digging for past briefs? hope the sponsor pitch was worth it. did you find them all?",
+  };
+  const drafted: string[] = [];
+  vi.stubGlobal("fetch", async (_url: string, options: RequestInit) => {
+    const { messages } = JSON.parse(String(options.body));
+    const { name } = JSON.parse(messages[0].content[0].text).prospect;
+    drafted.push(name);
+    return claude({ drafts: [lines[name]] });
+  });
+  return drafted;
+}
+const named = (rows: any[], id: string) =>
+  rows.find((c) => c.profile.id === id);
+
+test("connecting drafts only the next person, and a sent intro starts the one after", async () => {
+  const drafted = writer();
+  const { cmd, view, advance } = await setup("web:");
+  await advance(50);
+  expect(drafted).toEqual(["Maya Chen"]);
+  // The template Jo would fall back to isn't shown as if it were the draft.
+  expect(named(await view(), "jo")).toMatchObject({
+    status: "Queued",
+    opener: "",
+  });
+  // Keeping a thread from Sales doesn't take Maya out of line: her intro still goes out.
+  await cmd("private");
+  await cmd("previewed", { text: named(await view(), "maya").opener });
+  await advance(899000);
+  expect(drafted).toEqual(["Maya Chen"]);
+  await advance(1100);
+  expect(named(await view(), "maya").status).toBe("Sent");
+  await advance(50);
+  expect(drafted).toEqual(["Maya Chen", "Jo Morris"]);
+  expect(named(await view(), "jo")).toMatchObject({
+    status: "Preview ready",
+    source: "model",
+    opener: expect.stringContaining("past briefs"),
+  });
+});
+test("skipping someone mid-draft starts the next draft, but not while paused", async () => {
+  const drafted = writer();
+  const { cmd, view, advance } = await setup("web:");
+  await cmd("pause");
+  await cmd("skip");
+  await advance(31000);
+  expect(drafted).toEqual([]);
+  await cmd("resume");
+  await advance(50);
+  expect(drafted).toEqual(["Jo Morris"]);
+  expect(named(await view(), "jo").status).toBe("Preview ready");
+});
+test("turning the model on later never rewrites an intro the employee edited", async () => {
+  const { cmd, view, advance } = await setup("web:");
+  const { opener } = named(await view(), "maya");
+  await cmd("previewed", { text: opener });
+  await cmd("edit", {
+    revision: 0,
+    original: opener,
+    text: "Hey Maya, lunch?",
+  });
+  const drafted = writer();
+  await cmd("pause");
+  await cmd("resume");
+  await advance(50);
+  expect(drafted).toEqual([]);
+  expect(named(await view(), "maya").opener).toBe("Hey Maya, lunch?");
+});
+test.each(["maya", "jo"])(
+  "a coworker's new customer at %s's company never stalls the queue or restarts a preview",
+  async (id) => {
+    const drafted = writer();
+    const { t, token, cmd, view, advance } = await setup("web:");
+    await advance(50);
+    const { opener } = named(await view(), "maya");
+    await cmd("previewed", { text: opener });
+    const { due } = named(await view(), "maya");
+    await advance(60000);
+    const { profile } = named(await view(), id);
+    await t.mutation(internal.intros.importNetwork, {
+      token,
+      employee: "Leo",
+      account: "other",
+      remote: false,
+      profiles: [{ ...profile, id: "colleague", employee: "Leo" }],
+    });
+    await cmd("customer", { employee: "Leo", person: "colleague" });
+    await advance(50);
+    const rows = await view();
+    expect(named(rows, id).status).toBe("Existing customer");
+    if (id === "maya")
+      expect(named(rows, "jo")).toMatchObject({
+        status: "Preview ready",
+        source: "model",
+      });
+    else
+      expect(named(rows, "maya")).toMatchObject({ status: "Scheduled", due });
+    expect(drafted.includes("Jo Morris")).toBe(id === "maya");
+  },
+);
+test("without previews, the next draft keeps its date after a send", async () => {
+  const drafted = writer();
+  const { view, advance, ledger } = await setup();
+  await advance(50);
+  const { due } = named(await view(), "jo");
+  await advance(900000);
+  expect(await ledger()).toHaveLength(1);
+  await advance(50);
+  expect(drafted).toEqual(["Maya Chen", "Jo Morris"]);
+  expect(named(await view(), "jo")).toMatchObject({ source: "model", due });
+  await advance(86400000);
+  expect((await ledger())[1].body).toContain("past briefs");
+});
+test("without previews, a skip moves the next person up to today", async () => {
+  writer();
+  const { cmd, view, advance } = await setup();
+  await advance(50);
+  expect(named(await view(), "jo").due - Date.now()).toBeGreaterThan(86400000);
+  await cmd("skip");
+  await advance(50);
+  const jo = named(await view(), "jo");
+  expect(jo.source).toBe("model");
+  expect(jo.due - Date.now()).toBeLessThanOrEqual(900000);
+});
+test("without previews, someone who is due before they have a draft gets one and a full veto window", async () => {
+  const drafted = writer();
+  const { t, token, cmd, view, advance, ledger } = await setup();
+  await advance(50);
+  const { maya, jo } = {
+    maya: named(await view(), "maya"),
+    jo: named(await view(), "jo"),
+  };
+  // A coworker's customer takes Maya out of line, so nothing Nina does moves it on.
+  await t.mutation(internal.intros.importNetwork, {
+    token,
+    employee: "Leo",
+    account: "other",
+    remote: false,
+    profiles: [{ ...maya.profile, id: "colleague", employee: "Leo" }],
+  });
+  await cmd("customer", { employee: "Leo", person: "colleague" });
+  expect(named(await view(), "maya").blocked).toBe("Existing customer");
+  await advance(jo.due - Date.now() + 50);
+  await advance(50);
+  expect(drafted).toContain("Jo Morris");
+  expect(await ledger()).toHaveLength(0);
+  const ready = named(await view(), "jo");
+  expect(ready.opener).toContain("past briefs");
+  expect(ready.due - Date.now()).toBeGreaterThan(890000);
+  await advance(900000);
+  expect((await ledger())[0].body).toBe(ready.opener);
 });
 
 test("unsafe model links fall back to the preview and cannot replace it later", async () => {

@@ -27,7 +27,7 @@
   import { predict, type Intent } from "../lib/optimistic";
   import Message, { avatar, text } from "../lib/Message.svelte";
   import Composer from "../lib/Composer.svelte";
-  import { time as now } from "../lib/workspace";
+  import { callTime, time as now } from "../lib/workspace";
   import type { FunctionReturnType } from "convex/server";
   import type { api } from "../../convex/_generated/api";
   import "./app.css";
@@ -136,9 +136,10 @@
     current?.due ? "Make it shorter" : "Who did you rule out?",
   );
   const needed = "Sam needs this thread for the call. Hide it anyway?";
-  const skipped = $derived(contacts.filter((c) => c.blocked && !c.revision));
   const ruledOut = $derived(
-    skipped.filter((c) => c.blocked !== "Skipped").length,
+    contacts.filter(
+      (c) => c.blocked && c.blocked !== "Skipped" && !c.revision,
+    ),
   );
   let clock = $state(Date.now()),
     input = $state<HTMLTextAreaElement>();
@@ -152,7 +153,7 @@
     if (c.won)
       return `${c.profile.company} signed up. That’s $100 in demo credit for you.`;
     if (c.booked)
-      return `${name} booked a call with Sam. He’ll take it from here.`;
+      return `${name} booked a call with Sam${c.callAt ? ` for ${callTime(c.callAt)}` : ""}. He’ll take it from here.`;
     if (c.rejected)
       return `Okay, I won’t send ${name} any of those replies.`;
     switch (c.status) {
@@ -1267,7 +1268,7 @@
                     {data?.paused
                       ? "New intros are paused."
                       : current.drafting
-                        ? `I checked ${contacts.length} connections and ruled out ${ruledOut}. Writing to ${current.profile.name} now.`
+                        ? `I checked ${contacts.length} connections and ruled out ${ruledOut.length}. Writing to ${current.profile.name} now.`
                         : `${current.profile.name} is next. You’ll see the draft here before it goes out.`}
                   </p>
                   {#if current.drafting && !data?.paused}{@render writing()}{/if}
@@ -1280,7 +1281,7 @@
                     class="r dim account"
                   >
                     <Check />I checked {contacts.length} connections and ruled out
-                    {ruledOut}.
+                    {ruledOut.length}.
                     {@render whyButton()}
                   </div>
                   <p>
@@ -1444,8 +1445,8 @@
                     Checking your LinkedIn connections.
                   </div>
                   <div class="bubble">
-                    I checked {contacts.length} connections. {#if skipped.length}{skipped[0].why
-                        .excluded}, so I left {skipped[0].profile.name.split(
+                    I checked {contacts.length} connections. {#if ruledOut.length}{ruledOut[0].why
+                        .excluded}, so I left {ruledOut[0].profile.name.split(
                         " ",
                       )[0]} out.{/if}
                     {#if data?.paused}I’ve paused new intros.{:else if current?.choices.length}

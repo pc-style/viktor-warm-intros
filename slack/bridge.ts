@@ -138,9 +138,9 @@ function card(c: Contact) {
 
 // Slack caps a modal at 100 blocks and a section at 3,000 characters.
 function whyBlocks(contacts: Contact[]) {
-  const ruledOut = contacts.filter((c) => c.blocked && !c.revision);
+  const leftOut = contacts.filter((c) => c.blocked && !c.revision);
   const picked = contacts
-    .filter((c) => !ruledOut.includes(c))
+    .filter((c) => !leftOut.includes(c))
     .sort((a, b) => b.why.score - a.why.score);
   const more = (n: number) => (n > 0 ? [section(`And ${n} more.`)] : []);
   return [
@@ -159,13 +159,13 @@ function whyBlocks(contacts: Contact[]) {
         ),
       ),
     ...more(picked.length - 20),
-    ...(ruledOut.length ? [section("Ruled out")] : []),
-    ...ruledOut
+    ...(leftOut.length ? [section("Left out")] : []),
+    ...leftOut
       .slice(0, 50)
       .map((c) =>
         section(`${c.profile.name}: ${c.why.excluded}.`.slice(0, 3000)),
       ),
-    ...more(ruledOut.length - 50),
+    ...more(leftOut.length - 50),
   ];
 }
 

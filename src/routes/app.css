@@ -1314,6 +1314,9 @@ body {
     padding: 2px 4px 2px 12px;
     gap: 4px;
   }
+  #v .frame:not(.sl) header h1 {
+    margin-right: auto;
+  }
   #v .frame:not(.sl) header button {
     padding-inline: 10px;
     font-size: 14px;

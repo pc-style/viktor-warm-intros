@@ -554,6 +554,9 @@ async function block(ctx: MutationCtx, r: Referral, reason: string) {
     suggestions: undefined,
   });
 }
+// Being drafted, shown or dated. While someone is, the line moves on by itself.
+const inHand = (r: Referral) =>
+  !r.blocked && !r.revision && !!(r.drafting || r.awaitingPreview || r.due);
 async function excludeCompany(
   ctx: MutationCtx,
   token: string,
@@ -565,6 +568,7 @@ async function excludeCompany(
     company: companyKey(company),
   });
   for (const member of await workspace(ctx, token)) {
+    const moving = (await rows(ctx, member)).some(inHand);
     for (const existing of await rows(ctx, member)) {
       // A skip can be undone, so it must not hide that the company became a customer.
       if (
@@ -574,6 +578,9 @@ async function excludeCompany(
       )
         await block(ctx, existing, "Existing customer");
     }
+    // Only when this ruled out whoever was next: it would restart anyone else's veto window.
+    if (moving && !(await rows(ctx, member)).some(inHand))
+      await schedule(ctx, member);
   }
 }
 export const importNetwork = internalMutation({

@@ -548,6 +548,38 @@ test("turning the model on later never rewrites an intro the employee edited", a
   expect(drafted).toEqual([]);
   expect(named(await view(), "maya").opener).toBe("Hey Maya, lunch?");
 });
+test.each(["maya", "jo"])(
+  "a coworker's new customer at %s's company never stalls the queue or restarts a preview",
+  async (id) => {
+    const drafted = writer();
+    const { t, token, cmd, view, advance } = await setup("web:");
+    await advance(50);
+    const { opener } = named(await view(), "maya");
+    await cmd("previewed", { text: opener });
+    const { due } = named(await view(), "maya");
+    await advance(60000);
+    const { profile } = named(await view(), id);
+    await t.mutation(internal.intros.importNetwork, {
+      token,
+      employee: "Leo",
+      account: "other",
+      remote: false,
+      profiles: [{ ...profile, id: "colleague", employee: "Leo" }],
+    });
+    await cmd("customer", { employee: "Leo", person: "colleague" });
+    await advance(50);
+    const rows = await view();
+    expect(named(rows, id).status).toBe("Existing customer");
+    if (id === "maya")
+      expect(named(rows, "jo")).toMatchObject({
+        status: "Preview ready",
+        source: "model",
+      });
+    else
+      expect(named(rows, "maya")).toMatchObject({ status: "Scheduled", due });
+    expect(drafted.includes("Jo Morris")).toBe(id === "maya");
+  },
+);
 test("without previews, the next draft keeps its date after a send", async () => {
   const drafted = writer();
   const { view, advance, ledger } = await setup();

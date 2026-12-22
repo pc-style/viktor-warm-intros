@@ -29,7 +29,12 @@
     title,
     type Post,
     type Member,
+    type ViktorPost as Proactive,
   } from "./workspace";
+  import ViktorPost from "./ViktorPost.svelte";
+  import DayDivider from "./DayDivider.svelte";
+  import { demo } from "./time.svelte";
+  import { clockTime, storyStart } from "../../convex/time";
   import type { Employee } from "../../convex/team";
   let {
     employee,
@@ -42,6 +47,8 @@
     composerSlot,
     activity,
     paused,
+    feed,
+    unread,
   }: {
     employee: Employee;
     page: string;
@@ -53,6 +60,8 @@
     composerSlot: Snippet;
     activity: { name: string; id: string; status: string; reason: string }[];
     paused: boolean;
+    feed: Proactive[];
+    unread: Record<string, number>;
   } = $props();
   let store = $state<{
     sent: Post[];
@@ -81,7 +90,19 @@
   ]);
   const all = $derived([...posts, ...store.sent]);
   const thread = posts.filter((p) => p.room === "general");
-  const roomPosts = $derived(all.filter((m) => m.room === room));
+  // The scripted posts are from the morning the story starts. Everything else has a demo time.
+  const recent = $derived(
+    [
+      ...store.sent.map((m) => ({ ...m, at: m.at ?? storyStart })),
+      ...(page === "dm" ? [] : feed),
+    ]
+      .filter((m) => m.room === room)
+      .sort((a, b) => a.at - b.at),
+  );
+  $effect(() => {
+    if (page === "dm" || !recent.length) return;
+    tick().then(() => log?.scrollTo({ top: log.scrollHeight }));
+  });
   const nav = [
     { label: "Home", icon: House },
     { label: "DMs", icon: MessagesSquare },
@@ -121,11 +142,14 @@
   }
   async function send() {
     if (!draft.trim()) return;
-    const time = new Date().toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
+    const at = demo.now;
+    store.sent.push({
+      room,
+      from: employee,
+      text: draft.trim(),
+      time: clockTime(at),
+      at,
     });
-    store.sent.push({ room, from: employee, text: draft.trim(), time });
     write("");
     await tick();
     if (log) log.scrollTop = log.scrollHeight;
@@ -161,7 +185,7 @@
 {/snippet}
 {#snippet entry(r: string)}
   <button
-    class={["r entry", { active: page === r && !panel }]}
+    class={["r entry", { active: page === r && !panel, unread: unread[r] }]}
     onclick={() => show(r)}
   >
     {#if channels.includes(r)}<Hash />{title(r).slice(1)}{:else}{@render avatar(
@@ -171,6 +195,9 @@
         size={13}
         fill="currentColor"
       />{/if}
+    {#if unread[r]}<span class={["end badge", { quiet: r !== "dm" }]}>
+        {unread[r]}<span class="sr"> unread</span>
+      </span>{/if}
   </button>
 {/snippet}
 {#snippet docs(list: typeof documents)}
@@ -354,7 +381,7 @@
         </section>
       {:else}
         {#key page}<div class="log" bind:this={log}>
-            <div class="day"><b>Today</b></div>
+            {#if page !== "dm"}<DayDivider at={storyStart} />{/if}
             {#if page === "general" || page === "dm"}{@render children()}{/if}
             {#if page === employee}<p class="notes">
                 Your notes · Only visible to you
@@ -381,8 +408,17 @@
                 {#each thread as post}{@render message(post)}{/each}
               </details>
             {/if}
-            {#each page === "general" ? store.sent.filter((m) => m.room === room) : roomPosts as post}
+            {#each page === "general" ? [] : posts.filter((p) => p.room === room) as post}
               {@render message(post)}
+            {/each}
+            {#each recent as post, i}
+              <DayDivider
+                at={post.at}
+                after={recent[i - 1]?.at ?? storyStart}
+              />
+              {#if "from" in post}{@render message(post)}{:else}<ViktorPost
+                  {post}
+                />{/if}
             {/each}
           </div>{/key}
         {#if page === "dm"}
@@ -483,6 +519,33 @@
   :global(#v) .entry.active:hover {
     background: #803486;
     color: white;
+  }
+  :global(#v .sl) aside button.entry.unread,
+  :global(#v) .browse .unread {
+    font-weight: 750;
+    color: #1d1c1d;
+  }
+  :global(#v .sl) aside button.entry.unread.active {
+    color: white;
+  }
+  .badge {
+    min-width: 20px;
+    padding: 0 6px;
+    border-radius: 10px;
+    background: #c01343;
+    color: white;
+    font-size: 12px;
+    line-height: 18px;
+    text-align: center;
+  }
+  /* Like Slack, a channel post turns the name bold. Only a direct message gets a count. */
+  .badge.quiet,
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   :global(#v) .tabs button {
     border-radius: 0;

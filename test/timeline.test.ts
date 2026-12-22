@@ -1,0 +1,372 @@
+import { convexTest } from "convex-test";
+import { afterEach, expect, test, vi } from "vitest";
+import schema from "../convex/schema";
+import { api } from "../convex/_generated/api";
+import { clockTime, demoTime, weekday } from "../convex/time";
+
+const modules = import.meta.glob("../convex/**/*.ts");
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+type Name = "Nina" | "Leo" | "Alex";
+const minute = 60000;
+
+// Tests run at an arbitrary real time. Only demo time may show up in the results.
+async function office(real = Date.UTC(2031, 4, 4, 23, 59, 30)) {
+  vi.useFakeTimers();
+  vi.setSystemTime(real);
+  const t = convexTest(schema, modules),
+    token = "web:" + crypto.randomUUID();
+  const connect = (employee: Name = "Nina") =>
+    t.action(api.provider.connect, { token, employee, demoClock: true });
+  const cmd = (op: string, extra: Record<string, unknown> = {}) =>
+    t.mutation(api.intros.command, {
+      token,
+      op,
+      employee: "Nina",
+      person: "maya",
+      ...extra,
+    });
+  const view = async (employee: Name = "Nina", sales = false) =>
+    (await t.query(api.intros.view, { token, employee, sales }))!;
+  // Real milliseconds. Follow-up jobs that a job schedules right away get to run too.
+  const wait = async (ms: number) => {
+    await vi.advanceTimersByTimeAsync(ms);
+    for (let i = 0; i < 4; i++) {
+      await t.finishInProgressScheduledFunctions();
+      await vi.advanceTimersByTimeAsync(1);
+    }
+    await t.finishInProgressScheduledFunctions();
+  };
+  const at = async () => {
+    const now = demoTime((await view()).timeline!.clock, Date.now());
+    return `${weekday(now, "short")} ${clockTime(now)}`;
+  };
+  const contact = async (id: string, employee: Name = "Nina") =>
+    (await view(employee)).contacts.find((c) => c.profile.id === id)!;
+  const open = async (id = "maya", employee: Name = "Nina") =>
+    cmd("previewed", {
+      employee,
+      person: id,
+      text: (await contact(id, employee)).opener,
+    });
+  const skip = async (employee: Name = "Nina") => {
+    const next = (await view(employee)).timeline!.next!;
+    await cmd("until", { employee, text: String(next.at) });
+    await wait(5);
+    return next.kind;
+  };
+  const answer = async (pick = 0) => {
+    const c = await contact("maya");
+    await cmd("approve", { revision: c.revision, text: c.choices[pick] });
+    await wait(5);
+  };
+  const posts = async (room: string, employee: Name = "Nina") =>
+    (await view(employee))
+      .timeline!.posts.filter((p) => p.room === room)
+      .map((p) => `${weekday(p.at, "short")} ${clockTime(p.at)} ${p.body}`);
+  const stamps = async (id: string, employee: Name = "Nina") =>
+    (await contact(id, employee)).history.map(
+      (m) => `${weekday(m.at!, "short")} ${clockTime(m.at!)}`,
+    );
+  await connect();
+  return {
+    ...{ t, connect, cmd, view, wait, at, contact, open, skip, answer },
+    ...{ posts, stamps },
+  };
+}
+
+test("changing speed keeps the time already served, and 60× stops when a reply needs the employee", async () => {
+  const { cmd, open, wait, at, contact, view, stamps } = await office();
+  expect(await at()).toBe("Thu 10:20 AM");
+  await open();
+  await wait(5 * minute);
+  expect(await at()).toBe("Thu 10:25 AM");
+  // Ten of fifteen minutes are left: ten seconds at 60×.
+  await cmd("speed", { text: "60" });
+  await wait(9800);
+  expect((await contact("maya")).revision).toBe(0);
+  await wait(300);
+  expect((await contact("maya")).revision).toBe(1);
+  expect((await view()).timeline!.clock.speed).toBe(60);
+  await wait(22000);
+  expect(await stamps("maya")).toEqual(["Thu 10:35 AM", "Thu 10:57 AM"]);
+  expect((await view()).timeline!.clock.speed).toBe(1);
+  await wait(10 * minute);
+  expect(await at()).toBe("Thu 11:07 AM");
+  await expect(cmd("speed", { text: "600" })).rejects.toThrow();
+});
+
+test("slowing down mid-window pushes a send back instead of letting the fast timer fire", async () => {
+  const { cmd, open, wait, contact } = await office();
+  await open();
+  await cmd("speed", { text: "60" });
+  await wait(10000);
+  await cmd("speed", { text: "1" });
+  await wait(4 * minute);
+  expect((await contact("maya")).revision).toBe(0);
+  await wait(minute);
+  expect((await contact("maya")).revision).toBe(1);
+});
+
+test("skip plays one visible event at a time, from the first intro to the weekly recap", async () => {
+  const { cmd, open, skip, answer, wait, at, posts, stamps, view, contact } =
+    await office();
+  await open();
+  const sent = (await view()).timeline!.next!;
+  expect(await skip()).toBe("send");
+  // Neither a second click on the same button nor a made-up time moves the clock.
+  await cmd("until", { text: String(sent.at) });
+  await cmd("until", { text: String(sent.at + 7 * 24 * 60 * minute) });
+  expect(await at()).toBe("Thu 10:35 AM");
+  expect((await contact("jo")).awaitingPreview).toBeFalsy();
+
+  expect(await skip()).toBe("reply");
+  expect(await at()).toBe("Thu 10:57 AM");
+  expect(await skip()).toBe("nudge");
+  expect(await posts("dm")).toEqual([
+    "Thu 2:57 PM Maya has been waiting on you since 10:57 AM. I’d send Sam’s calendar while it’s still fresh.",
+  ]);
+  await answer();
+  expect(await skip()).toBe("booking");
+  expect(await posts("#wins")).toEqual([
+    "Thu 3:35 PM Maya Chen from Northline just booked a call with Sam. Nina made the intro.",
+  ]);
+  expect((await stamps("maya")).at(-1)).toBe("Thu 2:57 PM");
+
+  expect(await skip()).toBe("digest");
+  expect((await posts("dm")).at(-1)).toBe(
+    "Fri 9:00 AM Morning, Nina. I’d introduce Jo Morris at Sparrow today. After Jo, your queue is empty.",
+  );
+  await open("jo");
+  expect(await skip()).toBe("send");
+  expect(await skip()).toBe("reply");
+  // Maya's intro went out at 10:35 AM on Thursday, so Jo's waits a full day.
+  expect(await stamps("jo")).toEqual(["Fri 10:35 AM", "Fri 12:01 PM"]);
+
+  await cmd("convert");
+  const signed = await contact("maya");
+  expect([signed.bookedAt!, signed.wonAt!].map(clockTime)).toEqual([
+    "3:35 PM",
+    "12:01 PM",
+  ]);
+  expect(await skip()).toBe("recap");
+  const recap = (await view("Nina")).timeline!.posts.at(-1)!;
+  expect(`${weekday(recap.at)} ${clockTime(recap.at)}`).toBe("Friday 4:00 PM");
+  expect(recap.board).toEqual([
+    { employee: "Nina", sent: 2, booked: 1, won: 1 },
+  ]);
+  expect(recap.body).toContain("Leo and Alex, connect LinkedIn");
+  // Nobody is left to introduce and the numbers haven't moved, so Viktor stays quiet.
+  expect((await view()).timeline!.next).toBeNull();
+  const quiet = (await view()).timeline!.posts.length;
+  await cmd("speed", { text: "60" });
+  await wait((14 * 24 * 60 * minute) / 60);
+  expect((await view()).timeline!.posts).toHaveLength(quiet);
+});
+
+test("the jump, advance and book commands move the demo clock too", async () => {
+  const { cmd, open, wait, answer, stamps, at, contact } = await office();
+  const command = async (op: string, extra = {}) => {
+    await cmd(op, extra);
+    await wait(5);
+  };
+  await open();
+  await cmd("speed", { text: "60" });
+  await command("jump");
+  await command("advance", { revision: 1 });
+  await answer();
+  await command("book");
+  expect(await stamps("maya")).toEqual([
+    "Thu 10:35 AM",
+    "Thu 10:57 AM",
+    "Thu 10:57 AM",
+  ]);
+  expect(clockTime((await contact("maya")).bookedAt!)).toBe("11:35 AM");
+  expect(await at()).toBe("Thu 11:35 AM");
+});
+
+test.each([
+  // [minutes until Nina opens Maya's draft, Maya's send, Jo's send]
+  [384, "Thu 4:59 PM", "Fri 4:59 PM"],
+  [385, "Fri 9:00 AM", "Mon 9:15 AM"],
+])(
+  "a draft opened %i minutes in sends in office hours, a day before the next one",
+  async (minutes, first, second) => {
+    const { cmd, open, wait, skip, stamps, contact, posts } = await office();
+    await cmd("speed", { text: "60" });
+    await wait((minutes * minute) / 60);
+    await cmd("speed", { text: "1" });
+    await open();
+    expect(await skip()).toBe(first.startsWith("Fri") ? "digest" : "send");
+    expect((await stamps("maya"))[0]).toBe(first);
+    expect((await contact("jo")).awaitingPreview).toBeFalsy();
+    // Nina ignores Maya's reply. The next morning's digest brings Jo either way.
+    while (!(await contact("jo")).awaitingPreview) await skip();
+    await open("jo");
+    while (!(await contact("jo")).revision) await skip();
+    expect((await stamps("jo"))[0]).toBe(second);
+    expect((await posts("dm")).filter((p) => p.includes("Jo"))).toHaveLength(1);
+  },
+);
+
+test("a draft opened on a Saturday waits for Monday", async () => {
+  const { cmd, open, wait, skip, at, stamps } = await office();
+  expect(await skip()).toBe("digest");
+  await cmd("speed", { text: "60" });
+  await wait(26 * minute);
+  expect(await at()).toBe("Sat 11:00 AM");
+  await cmd("speed", { text: "1" });
+  await open();
+  expect(await skip()).toBe("digest");
+  expect(await stamps("maya")).toEqual(["Mon 9:00 AM"]);
+});
+
+test("skipping today's intro before it goes out brings the next person right away", async () => {
+  const { cmd, open, contact } = await office();
+  await open();
+  await cmd("skip");
+  expect((await contact("jo")).awaitingPreview).toBe(true);
+});
+
+test("weekends pass without a digest and an unopened draft waits for Monday", async () => {
+  const { open, skip, answer, posts, contact } = await office();
+  await open();
+  for (const step of ["send", "reply"]) expect(await skip()).toBe(step);
+  await answer();
+  expect(await skip()).toBe("booking");
+  expect(await skip()).toBe("digest");
+  expect(await skip()).toBe("recap");
+  expect(await skip()).toBe("digest");
+  expect((await posts("dm")).map((p) => p.slice(0, 11))).toEqual([
+    "Fri 9:00 AM",
+    "Mon 9:00 AM",
+  ]);
+  expect((await contact("jo")).revision).toBe(0);
+});
+
+test("skipping past a teammate's events runs them at their own time and day", async () => {
+  const { connect, cmd, open, skip, wait, stamps, posts, view } =
+    await office();
+  await cmd("skip");
+  await cmd("skip", { person: "jo" });
+  await connect("Leo");
+  await wait(2 * minute);
+  await open("rosa", "Leo");
+  // Nina has nothing left, so her next event is Friday's recap. Rosa answers on the way.
+  await cmd("speed", { text: "60" });
+  await wait(15100);
+  const recap = (await view("Nina")).timeline!.next!;
+  expect(recap.kind).toBe("recap");
+  await skip("Nina");
+  expect(await stamps("rosa", "Leo")).toEqual(["Thu 10:37 AM", "Thu 11:24 AM"]);
+  expect((await posts("dm", "Leo")).map((p) => p.slice(0, 11))).toEqual([
+    "Thu 3:24 PM",
+    "Fri 9:00 AM",
+  ]);
+  expect(await posts("dm", "Nina")).toEqual([]);
+  const at = async (e: Name) =>
+    demoTime((await view(e)).timeline!.clock, Date.now());
+  expect(await at("Leo")).toBe(await at("Nina"));
+});
+
+test("coworkers only see shared threads in #wins and the recap, even ones hidden afterwards", async () => {
+  const { connect, cmd, open, skip, answer, wait, view } = await office();
+  // Leo reads the channels. He joined after Nina and has sent nothing.
+  await connect("Leo");
+  await wait(5);
+  await cmd("skip", { employee: "Leo", person: "rosa" });
+  const seen = async () => {
+    const feed = (await view("Leo")).timeline!.posts;
+    return {
+      wins: feed.filter((p) => p.room === "#wins").length,
+      nina: feed
+        .filter((p) => p.board)
+        .map((p) => p.board!.find((b) => b.employee === "Nina")),
+    };
+  };
+  await cmd("skip", { person: "jo" });
+  await open();
+  await skip();
+  await skip();
+  await answer();
+  await skip();
+  while ((await view()).timeline!.next) await skip();
+  const counted = { employee: "Nina", sent: 1, booked: 1, won: 0 };
+  expect(await seen()).toEqual({ wins: 1, nina: [counted] });
+
+  await cmd("private");
+  const hidden = { employee: "Nina", sent: 0, booked: 0, won: 0 };
+  expect(await seen()).toEqual({ wins: 0, nina: [hidden] });
+  // Hiding a thread isn't news, so it doesn't bring another recap.
+  expect((await view()).timeline!.next).toBeNull();
+  await cmd("share");
+  expect(await seen()).toEqual({ wins: 1, nina: [counted] });
+
+  await cmd("disconnect");
+  expect(await seen()).toEqual({ wins: 0, nina: [undefined] });
+});
+
+test("a referral booked while private is never announced, even when shared later", async () => {
+  const { cmd, open, skip, answer, posts, view } = await office();
+  await open();
+  await cmd("private");
+  await skip();
+  await skip();
+  await answer();
+  await skip();
+  await cmd("skip", { person: "jo" });
+  // Nothing is shared, so there is no recap to wait for either.
+  expect((await view()).timeline!.next).toBeNull();
+  await cmd("share");
+  expect(await posts("#wins")).toEqual([]);
+  expect((await view("Nina", true)).timeline!.posts).toEqual([]);
+});
+
+test("someone who hasn't connected shares the clock but can't skip a teammate's events", async () => {
+  const { cmd, open, view } = await office();
+  await open();
+  expect((await view()).timeline!.next!.kind).toBe("send");
+  const leo = (await view("Leo", true)).timeline!;
+  expect(leo.clock).toEqual((await view()).timeline!.clock);
+  expect(leo.next).toBeNull();
+  await cmd("disconnect");
+  expect((await view("Nina", true)).timeline!.next).toBeNull();
+});
+
+test("lost receipts and pauses keep the shared clock straight", async () => {
+  const { cmd, open, wait, at, contact, view } = await office();
+  await open();
+  await cmd("timeout");
+  await wait(5);
+  expect(await at()).toBe("Thu 10:35 AM");
+  expect((await contact("maya")).pending).toBe("uncertain");
+  await wait(5 * minute);
+  // The receipt turned up later, but Maya got the message at 10:35.
+  const c = await contact("maya");
+  expect(clockTime(c.history[0].at!)).toBe("10:35 AM");
+  expect((await view()).timeline!.next).toMatchObject({ kind: "reply" });
+
+  const paused = await office();
+  await paused.open();
+  await paused.cmd("pause");
+  expect((await paused.view()).timeline!.next).toBeNull();
+  await paused.cmd("resume");
+  await paused.open();
+  expect((await paused.view()).timeline!.next!.kind).toBe("send");
+});
+
+test("a disconnected workspace stops posting and a reconnected one starts again", async () => {
+  const { t, connect, cmd, wait } = await office();
+  const timers = () => t.run((ctx) => ctx.db.query("timers").take(20));
+  await cmd("disconnect");
+  await wait(8 * 24 * 60 * minute);
+  expect(await timers()).toEqual([]);
+  await connect();
+  expect((await timers()).map((r) => r.job).sort()).toEqual([
+    "digest",
+    "recap",
+  ]);
+});

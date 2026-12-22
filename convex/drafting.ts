@@ -6,6 +6,7 @@ import { suggest } from "./assistant";
 import { voice, opening } from "./voice";
 import { calendar, decision, replies } from "./conversation";
 import { generateJSON } from "./model";
+import { demoTime } from "./time";
 
 const turn = { ref: v.id("referrals"), revision: v.number() };
 export const ask = action({
@@ -38,7 +39,10 @@ export const ask = action({
       employee,
       state.contacts,
       state.paused,
-      state.offset,
+      // At 60× the offset keeps moving, so read it at the moment of the question.
+      state.timeline
+        ? demoTime(state.timeline.clock, Date.now()) - Date.now()
+        : state.offset,
       person?.profile.name ?? "",
       recent,
       message,

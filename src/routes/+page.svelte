@@ -30,7 +30,13 @@
   import { team, employees, type Employee } from "../../convex/team";
   import { voices } from "../../convex/voice";
   import { validCalendar } from "../../convex/conversation";
+  import { clockTime, demoTime, storyStart, weekday } from "../../convex/time";
   import LinkedIn from "../lib/LinkedIn.svelte";
+  import DemoClock from "../lib/DemoClock.svelte";
+  import DayDivider from "../lib/DayDivider.svelte";
+  import ViktorPost from "../lib/ViktorPost.svelte";
+  import type { ViktorPost as Proactive } from "../lib/workspace";
+  import { countdown, demo, stamp } from "../lib/time.svelte";
   const sandbox = import.meta.env.VITE_SANDBOX === "true";
   async function request(path: string, init?: RequestInit) {
     if (sandbox) return (await import("../lib/sandbox")).request(path, init);
@@ -63,6 +69,7 @@
       !sales && page !== "job" && page !== "activity" && page !== "chat",
     ),
     connected = $derived(!!data?.connected);
+  const lastAt = (c: ContactRow) => c.history.at(-1)?.at ?? 0;
   const contacts = $derived(data?.contacts ?? []),
     profile = $derived(contacts.find((c) => c._id === profileId)?.profile),
     next = $derived(contacts.find((c) => c.due)),
@@ -72,8 +79,12 @@
           (c) => c.pending || c.choices.length || (c.drafting && c.revision),
         ) ??
         next ??
-        contacts.find((c) => !c.revision && !c.blocked) ??
-        contacts.find((c) => c.revision),
+        contacts.find((c) => !c.blocked && (c.awaitingPreview || c.drafting)) ??
+        // Nothing to decide: stay on the thread that moved last.
+        contacts
+          .filter((c) => c.revision)
+          .sort((a, b) => lastAt(b) - lastAt(a))[0] ??
+        contacts.find((c) => !c.blocked),
     );
   const key = $derived(`${current?._id}:${current?.revision}`);
   type Answer = FunctionReturnType<typeof api.drafting.ask>;
@@ -103,8 +114,47 @@
   );
   const active = $derived(contacts.filter((c) => !c.blocked && !c.revision));
   const skipped = $derived(contacts.filter((c) => c.blocked && !c.revision));
-  let clock = $state(Date.now()),
-    input = $state<HTMLTextAreaElement>();
+  let input = $state<HTMLTextAreaElement>();
+  const timeline = $derived(data?.timeline ?? null),
+    coming = $derived(timeline?.next?.kind),
+    feed = $derived(timeline?.posts ?? []),
+    started = $derived(timeline?.started ?? storyStart);
+  $effect.pre(() => {
+    if (timeline) demo.sync(timeline);
+  });
+  // Viktor's live card sits in the DM at the time of its latest event, among his other posts.
+  // Someone who is only next in line got there when the last thread moved.
+  const cardAt = $derived(
+      current?.history.at(-1)?.at ??
+        current?.offered ??
+        Math.max(started, ...contacts.map(lastAt)),
+    ),
+    direct = $derived(feed.filter((p) => p.room === "dm")),
+    earlier = $derived(direct.filter((p) => p.at <= cardAt)),
+    newer = $derived(direct.filter((p) => p.at > cardAt));
+  // A prospect's reply arrives in the DM too. Anything from before this visit counts as read.
+  let read = $state<Record<string, number>>({});
+  const arrivals = $derived([
+    ...feed.map(({ room, at }) => ({ room: room as string, at })),
+    ...contacts
+      .filter((c) => c.choices.length)
+      .map((c) => ({ room: "dm", at: lastAt(c) })),
+  ]);
+  const unread = $derived(
+    Object.fromEntries(
+      ["general", "#wins", "dm"].map((room) => {
+        const since = read[employee + room] ?? read[employee] ?? Infinity;
+        return [
+          room,
+          arrivals.filter((a) => a.room === room && a.at > since).length,
+        ];
+      }),
+    ),
+  );
+  $effect(() => {
+    const seen = arrivals.filter((a) => a.room === page).map((a) => a.at);
+    if (seen.length && visible) read[employee + page] = Math.max(...seen);
+  });
   function insert(text: string) {
     question = (question + text).slice(0, 1200);
     input?.focus();
@@ -209,9 +259,11 @@
         `/demo?employee=${employee}` + (sales ? "&sales" : ""),
       );
       if (!response.ok) throw Error();
-      const state = await response.json();
+      const state: View = await response.json();
       if (seq === id) {
         data = state;
+        if (state?.timeline)
+          read[employee] ??= demoTime(state.timeline.clock, Date.now());
         problem = "";
       }
     } catch {
@@ -221,15 +273,16 @@
     }
   }
   let visible = $state(false);
-  const dmState = $derived(`${key}:${current?.status}`);
+  const dmState = $derived(`${key}:${current?.status}:${direct.length}`);
   $effect(() => {
     if (page !== "dm") return;
     const state = dmState;
     tick().then(() => {
       if (page === "dm" && state === dmState && !editing)
-        (
-          document.querySelector(".approval") ??
-          document.querySelector(".thread-start")
+        (newer.length
+          ? [...document.querySelectorAll(".proactive")].at(-1)
+          : (document.querySelector(".approval") ??
+            document.querySelector(".thread-start"))
         )?.scrollIntoView({ block: "nearest" });
     });
   });
@@ -271,7 +324,6 @@
     }
     refresh();
     const timer = setInterval(() => {
-      clock = Date.now();
       if (!busy && visible) refresh();
     }, 1200);
     return () => {
@@ -355,7 +407,8 @@
           "share",
           "pause",
           "resume",
-          "remind",
+          "speed",
+          "until",
           "previewed",
         ].includes(op)
       ) {
@@ -364,8 +417,11 @@
       }
       if (["reset", "disconnect"].includes(op)) {
         question = "";
-        if (op === "reset") chats = {};
-        else delete chats[employee];
+        if (op === "reset") {
+          chats = {};
+          read = {};
+          demo.sync(null);
+        } else delete chats[employee];
         trail = ["general"];
         position = 0;
         if (op === "reset") {
@@ -385,14 +441,12 @@
         selected = "";
       } else if (
         [
-          "jump",
           "timeout",
           "inbound",
           "approve",
           "check",
           "book",
           "convert",
-          "remind",
         ].includes(op)
       ) {
         page = "dm";
@@ -405,20 +459,14 @@
       busy = false;
     }
   }
-  function format(ms: number) {
-    const minutes = Math.ceil(
-      (ms - Math.max(Date.now(), clock) - (data?.offset ?? 0)) / 60000,
-    );
-    const local = new Date(ms).toLocaleString("en-US", {
-      weekday: "short",
-      hour: "numeric",
-      minute: "2-digit",
-    });
-    return minutes <= 0
-      ? "shortly"
-      : minutes <= 60
-        ? `in ${minutes} min (${local})`
-        : `on ${local}`;
+  // Land where it happened, unless you're watching from the Sales inbox or the job.
+  async function skip() {
+    const next = timeline?.next,
+      follow = slack;
+    if (!next) return;
+    await run("until", current, String(next.at));
+    if (follow && !problem)
+      await show(next.kind === "recap" ? "general" : "dm", next.person);
   }
   const activity = $derived(
     contacts
@@ -495,6 +543,25 @@
       </button>
     </div>
   </form>
+{/snippet}
+{#snippet when(at: number)}
+  {const left = $derived(at - demo.now)}
+  {#if left <= 0}now{:else if left < 3600000}at {clockTime(at)}, in
+    <b class="countdown" role="timer" aria-live="off">{countdown(left)}</b
+    >{:else}{weekday(at)} at {clockTime(at)}{/if}
+{/snippet}
+{#snippet proactive(post: Proactive, after?: number)}
+  {const c = $derived(contacts.find((c) => c.profile.id === post.person))}
+  <DayDivider at={post.at} {after} />
+  <ViktorPost {post}>
+    {#if c && c !== current && (c.choices.length || (!c.revision && !c.blocked))}<div
+        class="r actions"
+      >
+        <button class="outline" onclick={() => show("dm", c.profile.id)}>
+          Review {c.choices.length ? "reply" : "draft"}
+        </button>
+      </div>{/if}
+  </ViktorPost>
 {/snippet}
 {#snippet discussion()}
   {#each discussionRows as { turn, a, target }, i}
@@ -629,6 +696,7 @@
   </div>
   {#each c.history as m}<div class="quoted">
       <b>{m.incoming ? c.profile.name : c.profile.employee}</b>
+      {#if m.at}<time>{stamp(m.at)}</time>{/if}
       <div>{m.body}</div>
     </div>{/each}
   {#if c.pending}<b>Checking delivery</b> · The message may already have
@@ -763,25 +831,12 @@
     >
       <SlidersHorizontal />Demo controls
     </button>
-    {#if connected && !editing && page === "dm" && current && !current.blocked && !current.pending}
-      {#if current.due && current === next && !data?.paused}<button
-          class="on"
-          onclick={() => run("jump", next)}
-        >
-          Jump to send <ArrowRight />
-        </button>
-      {:else if current.revision === 1 && current.profile.id !== "ben"}<button
-          class="on"
-          onclick={() => run("advance")}
-        >
-          Jump to reply <ArrowRight />
-        </button>
-      {:else if current.linkSent && !current.booked && !current.history.at(-1)?.incoming}<button
-          class="on"
-          onclick={() => run("book")}
-        >
-          Jump to booking <ArrowRight />
-        </button>{/if}{/if}
+    <DemoClock
+      {timeline}
+      disabled={busy || editing}
+      setSpeed={(speed) => run("speed", current, String(speed))}
+      {skip}
+    />
   </div>
   {#if guide}
     <div class="r guide">
@@ -794,11 +849,11 @@
         {:else if page !== "dm"}
           Open <b>Viktor DM</b> to pick up your referrals.
         {:else if data?.paused}Resume intros when you’re ready. You’ll get a fresh 15 minutes.
-        {:else if current?.booked}Booked. Open <b>Sales inbox</b> to see what Sam gets.
-        {:else if current?.linkSent}Use <b>Jump to booking</b> to see the handoff to Sam.
+        {:else if current?.booked}Booked. Open <b>Sales inbox</b> to see what Sam gets{coming ? ", or skip ahead to Viktor’s next update" : ""}.
         {:else if current?.choices.length}Pick or edit a reply. Only you can send it.
-        {:else if current?.revision === 1}Use <b>Jump to reply</b> or try your own response in Demo controls.
-        {:else if current?.due}Check the profile or edit the intro. <b>Jump to send</b> skips the 15-minute wait.
+        {:else if coming === "booking"}<b>Skip to booking</b> to see the handoff to Sam.
+        {:else if coming === "reply"}<b>Skip to reply</b>, or write one yourself in Demo controls.
+        {:else if current?.due}Check the profile or edit the intro. <b>Skip to send</b> plays the 15-minute wait at once, <b>60×</b> in 15 seconds.
         {:else if current?.blocked || !current}Try another employee or reset in Demo controls.
         {:else}Follow the conversation below. You can switch employees in Demo controls.{/if}
       </div>
@@ -832,11 +887,7 @@
             onclick={() => (sim = !sim)}
           >
             Simulate reply
-          </button>{#if current.ending && !current.reminder}<button
-              onclick={() => run("remind")}
-            >
-              Preview 4h reminder
-            </button>{/if}{#if current.linkSent}<button
+          </button>{#if current.linkSent}<button
               onclick={() => run("book")}
             >
               Simulate booking
@@ -891,7 +942,15 @@
           {activity}
           {composerSlot}
           paused={!!data?.paused}
+          {feed}
+          {unread}
         >
+          {#if page === "dm"}
+            {#each earlier as post, i}
+              {@render proactive(post, earlier[i - 1]?.at)}
+            {/each}
+            <DayDivider at={cardAt} after={earlier.at(-1)?.at} />
+          {/if}
           <div class="post thread-start">
             {#if page === "general"}<div class="portrait">S</div>{:else}<img
                 src="/bot.webp"
@@ -945,6 +1004,7 @@
                     </div>
                   </div>{/if}
               {:else}<strong>Viktor</strong> <span class="tag">APP</span>
+                <time>{clockTime(cardAt)}</time>
                 {#if !connected}<p>
                     I’ll send up to one intro a day from your LinkedIn. You’ll
                     have <b>15 minutes to skip or pause</b> before I send it automatically.
@@ -967,7 +1027,7 @@
                       ? "New introductions are paused."
                       : current.drafting
                         ? `On it. I checked ${contacts.length} connections and ruled out ${skipped.length}. I’m drafting a note to ${current.profile.name}.`
-                        : `${current.profile.name} is next in line. I’ll show you the draft before it goes out.`}
+                        : `${current.profile.name} is next in line. I’ll bring you the draft at 9:00 AM next workday.`}
                   </p>
                   {@render profileButton(current)}
                   {@render controls(current)}
@@ -978,11 +1038,11 @@
                     {skipped.length} ruled out
                   </div>
                   <p>
-                    {data?.paused
-                      ? "New introductions are paused."
-                      : current.due
-                        ? `I’ll send this ${format(current.due)} unless you skip or pause.`
-                        : "You’ll have at least 15 minutes to make changes."}
+                    {#if data?.paused}New introductions are paused.
+                    {:else if current.due}I’ll send this {@render when(
+                        current.due,
+                      )}, unless you skip or pause.
+                    {:else}You’ll have at least 15 minutes to make changes.{/if}
                   </p>
                   <div class="r person">
                     {@render identity(current)}
@@ -1028,7 +1088,11 @@
                   </button>{/if}{/if}
             </div>
           </div>
-          {#if page === "dm" && connected}{@render discussion()}{/if}
+          {#if page === "dm" && connected}
+            {#each newer as post, i}
+              {@render proactive(post, newer[i - 1]?.at ?? cardAt)}
+            {/each}
+            {@render discussion()}{/if}
         </Slack>{/key}
     {:else}
       <nav class="rail">
@@ -1151,7 +1215,9 @@
               {#each current.history as m}<div
                   class={m.incoming ? "bubble" : "mine"}
                 >
-                  {m.body}
+                  {m.body}{#if m.at}<time class="sent-at">
+                      {stamp(m.at)}
+                    </time>{/if}
                 </div>{/each}{#if current.choices.length}<div class="answers">
                   <b>Suggested replies</b> · Awaiting {current.profile
                     .employee}’s approval{#each current.choices as t}<div
@@ -1176,10 +1242,7 @@
           {:else if page === "chat"}
             <div class="joblog">
               <div class="date">
-                {new Date(contacts[0]?._creationTime ?? clock).toLocaleString(
-                  "en-US",
-                  { weekday: "long", hour: "numeric", minute: "2-digit" },
-                )}
+                {weekday(started)}, {clockTime(started)}
               </div>
               <div class="post">
                 <img src="/bot.webp" alt="" />
@@ -1211,7 +1274,7 @@
                       <b>Draft for {current.profile.name.split(" ")[0]}</b>
                       <div class="quote">{current.opener}</div>
                       {#if !data?.paused}<small class="dim">
-                          Sending {format(current.due)}
+                          Sending {@render when(current.due)}
                         </small>{/if}
                     </div>{/if}
                   <div class="r actions">
@@ -1344,6 +1407,13 @@
   }
   #v .copy .decision {
     margin-top: 8px;
+  }
+  #v .countdown {
+    font-variant-numeric: tabular-nums;
+  }
+  #v .sent-at {
+    display: block;
+    margin-top: 2px;
   }
   #v .r.actions {
     flex-wrap: wrap;

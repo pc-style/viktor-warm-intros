@@ -1,8 +1,21 @@
+import type { FunctionReturnType } from "convex/server";
+import type { api } from "../../convex/_generated/api";
 import { team, type Employee } from "../../convex/team";
 
 export const people = { ...team, Sam: "Sam Lee" };
 export type Member = keyof typeof people;
-export type Post = { from: Member; text: string; time: string; room: string };
+// Messages typed during the demo also carry the demo time they were sent at.
+export type Post = {
+  from: Member;
+  text: string;
+  time: string;
+  room: string;
+  at?: number;
+};
+export type Timeline = NonNullable<
+  NonNullable<FunctionReturnType<typeof api.intros.view>>["timeline"]
+>;
+export type ViktorPost = Timeline["posts"][number];
 export const channels = ["general", "#sales", "#product", "#wins", "#random"];
 export const rooms = [...channels, ...Object.keys(people), "dm"];
 export const title = (room: string) =>

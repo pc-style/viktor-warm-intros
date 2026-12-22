@@ -80,6 +80,7 @@ export const POST: RequestHandler = async ({ cookies, request, url }) => {
       await client.action(api.provider.connect, {
         token,
         employee: data.data.employee,
+        demoClock: true,
       });
     } else
       await client.mutation(api.intros.command, {

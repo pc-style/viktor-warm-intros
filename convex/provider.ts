@@ -224,8 +224,8 @@ const gateway: Network = {
 };
 export const network = () => (remoteMode() ? gateway : mock);
 export const connect = action({
-  args: { token: v.string(), employee },
-  handler: async (ctx, { token, employee }): Promise<void> => {
+  args: { token: v.string(), employee, demoClock: v.optional(v.boolean()) },
+  handler: async (ctx, { token, employee, demoClock }): Promise<void> => {
     const scope = await authorize(ctx, token, employee);
     const provider = network();
     const account = await provider.connect(scope.identity, employee);
@@ -236,6 +236,7 @@ export const connect = action({
       account,
       profiles,
       remote: remoteMode(),
+      demoClock,
     });
   },
 });

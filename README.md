@@ -10,7 +10,7 @@ Use Node 22.13+ and run `npm ci`, then `npm run backend` and `npm run dev` in se
 
 Connect as Nina from the [#general post](LAUNCH.md). Open Maya’s profile. With AI enabled, ask **Viktor Job** “Why Maya over Jo?” then “Shorter, mention Brightside and keep the offer.” Review and save the rewrite in the DM. Asking alone doesn’t change a scheduled message.
 
-Use **Jump to send**, **Jump to reply**, approve a reply with Sam’s calendar, then **Jump to booking**. Check the Sales inbox. Without shortcuts, Maya replies after 22 seconds and books 38 seconds after the link. Demo controls let you switch employees, simulate objections or start over.
+The demo starts on a Thursday at 10:20 AM, and the clock in the top bar runs in real time. **Skip** moves it to the next thing that happens: the send, Maya’s reply, her booking, Friday’s digest, then the weekly recap. **60×** plays the same wait instead, 15 minutes in 15 seconds, and drops back to 1× when Viktor needs you. Approve a reply with Sam’s calendar before skipping to the booking, then check **#wins** and the Sales inbox. Demo controls let you switch employees, simulate objections or start over.
 
 ## Who owns each step
 
@@ -18,9 +18,17 @@ SvelteKit gives each browser a workspace cookie. Slack chat and edits live in th
 
 Each account imports its own connections and company facts. Convex claims each provider person ID once per workspace. Nina can take over Leo’s unsent intro to Maya because they worked together, but never after a veto, privacy choice or delivery reservation. Opt-outs and prior contact follow the person. Customer exclusions follow the company. Missing facts, irrelevant roles and competitors stay out. The 15-minute veto starts when Slack accepts the preview or the browser shows it in the DM. Saving edits or resuming starts a fresh window.
 
+## What Viktor posts on his own
+
+On weekdays at 9:00 AM he DMs each employee who he’d introduce that day, with the draft, and who is still waiting on them. If a reply waits four hours, he nudges. A booking goes to **#wins**. Fridays at 4:00 PM **#general** gets the leaderboard and payouts. He stays quiet when there is nothing new. These posts are templates and never call the model.
+
+Coworkers only see shared threads. Keeping a thread private, or disconnecting, also takes it out of #wins and out of recaps that were already posted. Sharing it again brings them back, but a referral that was private when it booked is never announced.
+
+Each workspace has one demo clock. Every wait is a Convex scheduled function that a speed change reschedules, so messages keep the time they were due even when you skip past them. Slack and gateway workspaces have no demo clock and none of these posts.
+
 ## What can go wrong
 
-Convex reserves one opener per LinkedIn account per UTC day and one send per turn. Try **Scenarios → Send and lose receipt**: the simulator accepts the message, then Viktor checks the receipt instead of sending again. Duplicate events have no effect. New messages invalidate old drafts. Clear refusals stop outreach. A meeting request gets Sam’s calendar with employee approval. Asking for an example in chat doesn’t.
+Convex keeps openers from one LinkedIn account at least 24 hours apart and reserves one send per turn. In the browser demo they also go out only from 9 AM to 5 PM on weekdays, office time. Slack and gateway workspaces don’t store a time zone yet, so add one before live sends. Try **Scenarios → Send and lose receipt**: the simulator accepts the message, then Viktor checks the receipt instead of sending again. Duplicate events have no effect. New messages invalidate old drafts. Clear refusals stop outreach. A meeting request gets Sam’s calendar with employee approval. Asking for an example in chat doesn’t.
 
 LinkedIn can restrict or ban accounts for unauthorized automation, even at low volume. Use an approved integration and stop on provider warnings. Set `OUTREACH_ENABLED=false` in Convex to block new sends across accounts. Already submitted messages cannot be recalled. Stale titles, company aliases and incorrect CRM data can cause bad matches. Recheck exclusions before live sends.
 

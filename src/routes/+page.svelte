@@ -1760,6 +1760,10 @@
     }
   }
   @media (max-width: 700px) {
+    /* On its own line here, so it starts where the text does. */
+    #v .sl .account .why {
+      margin-left: 0;
+    }
     #v .composer {
       padding: 4px 8px;
     }

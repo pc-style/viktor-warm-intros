@@ -1651,6 +1651,15 @@
       border: 0;
     }
   }
+  /* Touch-sized tabs fill the row, so the underline sits on its edge. */
+  @media (max-width: 900px), (pointer: coarse) {
+    :global(#v .sl) .tabs button {
+      margin-bottom: 0;
+    }
+    :global(#v .sl) .tabs .chosen::after {
+      bottom: -1px;
+    }
+  }
   @media (max-width: 700px) {
     :global(#v .sl) .mobile {
       display: flex;

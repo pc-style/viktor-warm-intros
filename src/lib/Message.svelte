@@ -1,6 +1,6 @@
 <script module lang="ts">
   import { createContext } from "svelte";
-  import { people, title, type Member, type Post } from "./workspace";
+  import { color, people, title, type Member, type Post } from "./workspace";
   type Author = Member | "dm";
   type Reactions = Record<string, Member[]>;
   /** What a message needs from the conversation that shows it. */
@@ -13,11 +13,6 @@
     unread: (id: string) => void;
   };
   export const [conversation, setConversation] = createContext<Conversation>();
-  const color: Record<string, string> = {
-    Leo: "#1f7a99",
-    Alex: "#7356bf",
-    Sam: "#d9534f",
-  };
   // Slack’s markup, one level deep: `code`, *bold*, _italic_, ~strike~, links and mentions.
   const names = [...Object.values(people), "Viktor"].join("|");
   const markup = new RegExp(

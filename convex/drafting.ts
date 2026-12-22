@@ -5,16 +5,8 @@ import { api, internal } from "./_generated/api";
 import { suggest, type Suggestion } from "./assistant";
 import { introPrompt, reviewIntro, voice, type Facts } from "./voice";
 import { calendar, decision, replies } from "./conversation";
-import { generateJSON, modelEnabled, type ModelError } from "./model";
-import { recordUsage } from "./usage";
-
-// A call our own budget refused never reached Anthropic. With the model switched off
-// there was no call to refuse, so nothing is logged.
-const refused = () => ({
-  usage: { inputTokens: 0, outputTokens: 0 },
-  error: modelEnabled() ? ("limited" as const) : ("disabled" as const),
-  latencyMs: 0,
-});
+import { generateJSON, type ModelError } from "./model";
+import { recordUsage, refused } from "./usage";
 
 const turn = { ref: v.id("referrals"), revision: v.number() };
 export const ask = action({

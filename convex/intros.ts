@@ -14,6 +14,7 @@ import { costly, throttle } from "./limits";
 import { person } from "./schema";
 import { employee } from "./team";
 import { explain, priority, select, tie } from "./targeting";
+import { openings, shared, stage, template } from "./handoff";
 import {
   decision,
   calendar,
@@ -70,14 +71,12 @@ export const view = query({
     token = (await authorize(ctx, secret, token, employee, sales)).token;
     const members = await workspace(ctx, token);
     const s = members.find((m) => owner(m) === employee);
-    if (!s && !sales) return null;
     const contacts = [];
-    const visible = sales ? members : [s!];
+    const visible = sales ? members : s ? [s] : [];
     for (const member of visible)
       for (const r of await rows(ctx, member)) {
         if (r.profile.employee !== owner(member)) continue;
-        if (!member.connected || (sales && (r.private || !r.revision)))
-          continue;
+        if (!member.connected || (sales && !shared(r, member))) continue;
         const history = (await thread(ctx, r).take(100)).reverse();
         const last = history.at(-1),
           attempt = await latest(ctx, r);
@@ -145,16 +144,51 @@ export const view = query({
           status,
           pending,
           why: explain(r.profile, r.blocked),
+          stage: stage(r, history),
+          brief: sales ? (r.brief ?? template(r, history)) : undefined,
+          briefed: !!r.brief,
+          lastActivity: Math.max(
+            last?._creationTime ?? 0,
+            r.bookedAt ?? 0,
+            r.wonAt ?? 0,
+          ),
         });
       }
+    // Everyone in the workspace reads #sales, so a post carries no thread content.
+    const booked = await ctx.db
+      .query("referrals")
+      .withIndex("booked", (q) => q.eq("workspace", token).gt("bookedAt", 0))
+      .order("desc")
+      .take(50);
     return {
+      bookings: booked
+        .filter((r) =>
+          shared(
+            r,
+            members.find((m) => m._id === r.session),
+          ),
+        )
+        .reverse()
+        .map(({ bookedAt, callAt, profile: p }) => ({
+          at: bookedAt!,
+          callAt,
+          person: p.id,
+          name: p.name,
+          role: p.role,
+          company: p.company,
+          employee: p.employee,
+          workedTogether: p.workedTogether,
+        })),
       connected: s?.connected ?? false,
       paused: s?.paused ?? false,
       offset: s?.offset ?? 0,
-      contacts: contacts.sort(
-        (a, b) =>
-          (a.due ?? Infinity) - (b.due ?? Infinity) ||
-          priority(b.profile) - priority(a.profile),
+      contacts: contacts.sort((a, b) =>
+        sales
+          ? // Sam has a call to prepare for these.
+            Number(b.stage === "Booked") - Number(a.stage === "Booked") ||
+            b.lastActivity - a.lastActivity
+          : (a.due ?? Infinity) - (b.due ?? Infinity) ||
+            priority(b.profile) - priority(a.profile),
       ),
     };
   },
@@ -476,11 +510,48 @@ export const simulate = internalMutation({
     const step = prospectStep(r.profile.id, revision - 1, last.body);
     if (!step) return;
     if (step.text === null) {
-      if (r.linkSent)
-        await ctx.db.patch("referrals", ref, { booked: true, reminder: false });
+      if (r.linkSent) await book(ctx, r);
     } else await record(ctx, r, `sim:${revision}`, step.text, true);
   },
 });
+
+// A booking hands the thread to Sales, so Viktor writes the rep's summary then.
+// A private thread waits until the employee shares it.
+async function handOff(ctx: MutationCtx, r: Referral) {
+  if (r.private || r.brief) return;
+  await ctx.db.patch("referrals", r._id, { briefing: true });
+  await ctx.scheduler.runAfter(0, internal.sales.write, { ref: r._id });
+  // Actions are at-most-once. Fall back to the template if the result is lost.
+  await ctx.scheduler.runAfter(30000, internal.sales.save, { ref: r._id });
+}
+async function book(ctx: MutationCtx, r: Referral) {
+  if (r.booked) return;
+  const bookedAt = Date.now();
+  let callAt;
+  // Reading each slot in this transaction stops two bookings from sharing it.
+  for (const at of openings(bookedAt, await thread(ctx, r).take(20))) {
+    const taken = await ctx.db
+      .query("referrals")
+      .withIndex("call", (q) => q.eq("workspace", r.workspace).eq("callAt", at))
+      .first();
+    if (taken) continue;
+    callAt = at;
+    break;
+  }
+  await ctx.db.patch("referrals", r._id, {
+    booked: true,
+    bookedAt,
+    callAt,
+    reminder: false,
+    drafting: false,
+  });
+  await handOff(ctx, r);
+}
+export async function win(ctx: MutationCtx, token: string, r: Referral) {
+  if (r.won) return;
+  await ctx.db.patch("referrals", r._id, { won: true, wonAt: Date.now() });
+  await excludeCompany(ctx, token, r.profile.company);
+}
 
 const companyKey = (company: string) => company.trim().toLowerCase();
 const customer = (ctx: QueryCtx, token: string, company: string) =>
@@ -751,7 +822,11 @@ export const command = mutation({
     );
     if (!r) throw stale();
     if (op === "private" || op === "share") {
+      if (op === "private" && r.booked && !r.private)
+        throw new ConvexError("Sam needs this thread for the call");
       await ctx.db.patch("referrals", r._id, { private: op === "private" });
+      if (op === "share" && r.booked)
+        await handOff(ctx, { ...r, private: false });
       return;
     }
     const a = await latest(ctx, r);
@@ -776,10 +851,7 @@ export const command = mutation({
       return schedule(ctx, s);
     }
     if (r.blocked) throw stale();
-    if (op === "convert" && r.booked) {
-      await ctx.db.patch("referrals", r._id, { won: true });
-      return excludeCompany(ctx, token, r.profile.company);
-    }
+    if (op === "convert" && r.booked) return win(ctx, token, r);
     if (op === "remind" && r.interested && r.revision === revision) {
       await ctx.scheduler.runAfter(0, internal.intros.remind, {
         ref: r._id,
@@ -872,14 +944,7 @@ export const command = mutation({
     const linkSent =
       r.linkSent ||
       messages.some((m) => !m.incoming && m.body.includes(calendar));
-    if (op === "book" && linkSent) {
-      await ctx.db.patch("referrals", r._id, {
-        booked: true,
-        reminder: false,
-        drafting: false,
-      });
-      return;
-    }
+    if (op === "book" && linkSent) return book(ctx, r);
     const last = messages[0];
     if (r.drafting || r.booked || r.revision !== revision || !last?.incoming)
       throw stale();

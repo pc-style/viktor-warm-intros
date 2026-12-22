@@ -194,10 +194,29 @@ test("Slack delivery gates automatic sends, binds approvals to the employee, and
   expect(messages("sales").at(-1)?.text).toContain("No shared");
   await bot.handle("U1", "send1", value);
   await advance(100);
+  const privacy = async () => {
+    await bot.handle("U1", "message", "[]", undefined, "show Maya");
+    return (messages("U1").at(-1)!.blocks!.at(-1) as ActionsBlock)
+      .elements?.[0] as Button | undefined;
+  };
+  const share = await privacy();
+  expect(share).toMatchObject({ action_id: "intro_share" });
+  expect(share).not.toHaveProperty("confirm");
+  await bot.handle("U1", "share", share!.value);
+  // Sam's link is out, so Slack asks before hiding the thread.
+  const hide = await privacy();
+  expect(hide?.confirm?.text.text).toBe(
+    "Sam needs this thread for the call. Hide it anyway?",
+  );
   await advance(39000);
   await bot.sync();
   expect((await ledger())[1].body).toBe(options[1].text!.text);
   expect(messages("U1").at(-1)?.text).toContain("booked");
+  expect(await privacy()).toBeUndefined();
+  await bot.handle("U1", "private", hide!.value);
+  expect(messages("U1").at(-1)?.text).toContain("can’t hide");
+  await bot.handle("sales", "message", "[]", undefined, "inbox");
+  expect(messages("sales").at(-1)?.text).toContain("Maya Chen");
   const count = chat.postMessage.mock.calls.length;
   await bridge(db, "T1", t, { chat, views }).sync();
   expect(chat.postMessage).toHaveBeenCalledTimes(count);

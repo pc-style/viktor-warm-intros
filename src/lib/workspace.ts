@@ -2,9 +2,14 @@ import { team, type Employee } from "../../convex/team";
 
 export const people = { ...team, Sam: "Sam Lee" };
 export type Member = keyof typeof people;
+export const color: Record<string, string> = {
+  Leo: "#1f7a99",
+  Alex: "#7356bf",
+  Sam: "#d9534f",
+};
 export type Post = {
   id: string;
-  from: Member;
+  from: Member | "dm";
   text: string;
   time: string;
   room: string;
@@ -13,6 +18,10 @@ export type Post = {
   parent?: string;
   /** A thread reply that was also sent to the channel. */
   also?: boolean;
+  /** When it was posted, for messages added during the demo. */
+  at?: number;
+  /** The booked prospect this post is about. */
+  lead?: string;
 };
 /** What each person writes back the first time you message them. */
 export const answers: Record<Member, string> = {
@@ -31,11 +40,21 @@ export const title = (room: string) =>
       : (people[room as Member] ?? room);
 export const roomKey = (room: string, employee: Employee) =>
   channels.includes(room) ? room : [employee, room].sort().join(":");
-export const now = () =>
-  new Date().toLocaleTimeString("en-US", {
+export const time = (ms = Date.now()) =>
+  new Date(ms).toLocaleTimeString("en-US", {
     hour: "numeric",
     minute: "2-digit",
   });
+// Sam's calendar is in London, so everyone reads the same time wherever they are.
+export const callTime = (ms: number) =>
+  new Date(ms).toLocaleString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "Europe/London",
+  }) + " London time";
 export const documents = [
   {
     room: "general",

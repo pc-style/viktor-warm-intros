@@ -72,12 +72,12 @@ function visitor(ip = `ip-${++count}`, employee: Employee = "Nina") {
       t.action(api.drafting.ask, { ...from, focus: "maya", recent, message }),
     command: (op: string, extra = {}) =>
       t.mutation(api.intros.command, { ...from, op, person: "maya", ...extra }),
-    contacts: async () =>
+    contacts: async (sales = false) =>
       (await t.query(api.intros.view, {
         secret,
         token,
         employee,
-        sales: false,
+        sales,
       }))!.contacts,
   };
 }
@@ -108,6 +108,13 @@ const publicCalls = {
     t.query(api.intros.view, { ...base, secret, sales: false }),
   "provider.connect": (secret?: string) =>
     t.action(api.provider.connect, { ...base, secret }),
+  "sales.update": (secret?: string) =>
+    t.mutation(api.sales.update, {
+      ...base,
+      secret,
+      person: "maya",
+      op: "won",
+    }),
   "usage.today": (secret?: string) =>
     t.mutation(api.usage.today, {
       secret,
@@ -286,6 +293,49 @@ test.each([
   await settle();
   expect(model).not.toHaveBeenCalled();
 });
+
+test.each([
+  ["3", 1],
+  ["2", 0],
+])(
+  "with a daily budget of %s calls, booking a demo makes %i for the handoff",
+  async (budget, calls) => {
+    vi.stubEnv("INTRO_DAILY_AI_CALLS", budget);
+    const guest = visitor();
+    await guest.connect();
+    await settle();
+    // The intros for Maya and Jo.
+    expect(model).toHaveBeenCalledTimes(2);
+    const usage = { inputTokens: 700, outputTokens: 90 };
+    const brief = {
+      who: "Runs a paid media agency in London.",
+      connection: "Worked with Nina at Brightside.",
+      cares: "Keeping their own template.",
+      opener: "Hi Maya, what has to stay in your template?",
+    };
+    model.mockReset().mockResolvedValue({ data: brief, usage, error: null });
+    // Go straight to Maya having Sam's link, so no reply drafts use the budget.
+    await t.run(async (ctx) => {
+      const maya = (await ctx.db.query("referrals").take(10)).find(
+        (r) => r.profile.id === "maya",
+      )!;
+      await ctx.db.patch("referrals", maya._id, {
+        revision: 1,
+        linkSent: true,
+      });
+    });
+    await guest.command("book");
+    await settle();
+    expect(model).toHaveBeenCalledTimes(calls);
+    const [maya] = await guest.contacts(true);
+    expect(maya).toMatchObject({
+      stage: "Booked",
+      briefing: false,
+      briefed: !!calls,
+      brief: calls ? brief : { who: expect.stringContaining("18 employees") },
+    });
+  },
+);
 
 test("a model call that fails still counts", async () => {
   vi.stubEnv("INTRO_DAILY_AI_CALLS", "3");

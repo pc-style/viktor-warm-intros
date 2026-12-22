@@ -142,6 +142,30 @@ test("resume and share undo pause and private", async () => {
   expect((await contact("maya")).private).toBe(false);
 });
 
+test("chat offers to hide a thread only until a call is booked", async () => {
+  const { ask, run, contact, send } = await setup();
+  const offer = { intent: "private", person: "Maya Chen", text: "" };
+  await send();
+  await run("inbound", "maya", { text: "Can we book a demo?", event: "e" });
+  const { choices, revision } = await contact("maya");
+  await run("approve", "maya", { text: choices[0], revision });
+  await vi.advanceTimersByTimeAsync(10);
+  expect((await contact("maya")).linkSent).toBe(true);
+  expect(await ask("keep Maya private")).toEqual(offer);
+  await run("book");
+  const refused = {
+    intent: "answer",
+    person: "Maya Chen",
+    text: "Maya has a call booked with Sam, so I can’t hide the thread from him.",
+  };
+  expect(await ask("keep Maya private")).toEqual(refused);
+  reply("private", "Maya Chen");
+  expect(await ask("I’d rather Sam didn’t read this")).toEqual(refused);
+  await expect(run("private")).rejects.toThrow();
+  // Someone without a call can still be hidden.
+  expect(await ask("keep Jo private")).toMatchObject({ intent: "private" });
+});
+
 test("a skip can be undone from chat, with or without the model", async () => {
   const { ask, run, contact } = await setup();
   await run("skip");
@@ -229,7 +253,7 @@ test.each<[string, RegExp]>([
   ["what's the 15 minute thing?", /15 minutes to skip, edit or pause/],
   ["when does this go out?", /Maya’s intro goes out in 15 minutes/],
   ["do I get the $100 for a call?", /becomes a customer.*call doesn’t count/],
-  ["can Sales see this?", /private/],
+  ["can Sales see this?", /private before a call is booked/],
   ["what's the weather in Warsaw?", /outside what I can help with/],
   ["make it warmer", /edit Maya’s yourself.*still goes out in 15 minutes/],
 ])("without the model, “%s” still gets a grounded answer", async (q, text) => {

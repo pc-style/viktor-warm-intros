@@ -7,7 +7,7 @@ import {
 } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { limiter } from "./limits";
-import type { ModelError, Usage } from "./model";
+import { modelEnabled, type ModelError, type Usage } from "./model";
 import { requireServer } from "./provider";
 import schema from "./schema";
 
@@ -85,6 +85,16 @@ export async function recordUsage(
     console.warn("Model usage was not recorded");
   }
 }
+
+/**
+ * What to record when our own budget refused a call, which never reached Anthropic.
+ * With the model switched off there was no call to refuse, so nothing is logged.
+ */
+export const refused = () => ({
+  usage: { inputTokens: 0, outputTokens: 0 },
+  error: modelEnabled() ? ("limited" as const) : ("disabled" as const),
+  latencyMs: 0,
+});
 
 const totals = (ctx: QueryCtx, day: string) =>
   ctx.db

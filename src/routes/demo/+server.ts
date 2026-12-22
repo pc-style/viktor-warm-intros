@@ -124,6 +124,17 @@ export const POST: RequestHandler = async ({
       });
       return json(null);
     }
+    const { op, person = "", employee } = data.data;
+    if (op === "won" || op === "paid") {
+      await client.mutation(api.sales.update, {
+        secret: from.secret,
+        token,
+        employee,
+        person,
+        op,
+      });
+      return await result(token, true, employee);
+    }
     if (data.data.op === "connect") {
       await client.action(api.provider.connect, {
         ...from,

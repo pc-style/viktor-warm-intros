@@ -1,6 +1,7 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { employee } from "./team";
+import { brief } from "./handoff";
 export const person = v.object({
   id: v.string(),
   name: v.string(),
@@ -90,9 +91,17 @@ export default defineSchema({
     interested: v.optional(v.boolean()),
     ranked: v.optional(v.boolean()),
     linkSent: v.optional(v.boolean()),
+    bookedAt: v.optional(v.number()),
+    callAt: v.optional(v.number()),
+    wonAt: v.optional(v.number()),
+    paidAt: v.optional(v.number()),
+    briefing: v.optional(v.boolean()),
+    brief: v.optional(brief),
   })
     .index("owner", ["session", "profile.id"])
-    .index("prospect", ["workspace", "profile.id"]),
+    .index("prospect", ["workspace", "profile.id"])
+    .index("booked", ["workspace", "bookedAt"])
+    .index("call", ["workspace", "callAt"]),
   attempts: defineTable({
     ref: v.id("referrals"),
     session: v.id("sessions"),

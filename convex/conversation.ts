@@ -527,7 +527,7 @@ function explain(message: string, queue: Queue, focus: string): Suggestion {
     );
   if (asks(/\b(?:private|privacy|sales)\b|\bwho (?:can|will) see\b/))
     return say(
-      "Sales can see a thread once its intro goes out. Mark someone private and that thread stays between us.",
+      "Sales can see a thread once its intro goes out. Mark someone private before a call is booked and that thread stays between us.",
     );
   if (
     (asks(/\bundo\b/) && contacts.some(skipped)) ||
@@ -695,7 +695,13 @@ export function settle(
   const no = (reason: string) => say(reason, c.profile.name);
   const yes = { intent, person: c.profile.name, text: "" };
   if (intent === "private")
-    return c.private ? no(`${name} is already private.`) : yes;
+    return c.private
+      ? no(`${name} is already private.`)
+      : c.booked
+        ? no(
+            `${name} has a call booked with Sam, so I can’t hide the thread from him.`,
+          )
+        : yes;
   if (intent === "share")
     return c.private
       ? yes

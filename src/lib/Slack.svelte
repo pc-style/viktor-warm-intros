@@ -34,17 +34,21 @@
   import {
     people,
     channels,
+    color,
     documents,
     posts,
     rooms,
     roomKey,
     title,
-    now,
+    time as clock,
     answers,
+    callTime,
     type Post,
     type Member,
   } from "./workspace";
   import type { Employee } from "../../convex/team";
+  import type { FunctionReturnType } from "convex/server";
+  import type { api } from "../../convex/_generated/api";
   let {
     employee,
     page,
@@ -55,6 +59,7 @@
     children,
     composerSlot,
     activity,
+    bookings,
     paused,
   }: {
     employee: Employee;
@@ -66,6 +71,7 @@
     children: Snippet;
     composerSlot: Snippet;
     activity: { name: string; id: string; status: string; reason: string }[];
+    bookings: FunctionReturnType<typeof api.intros.view>["bookings"];
     paused: boolean;
   } = $props();
   let store = $state<{
@@ -118,7 +124,25 @@
     (Object.keys(people) as Member[]).filter((p) => p !== employee),
   );
   const directory = $derived<string[]>([employee, ...teammates]);
-  const all = $derived([...posts, ...store.sent]);
+  // Built from what Sales can see now, so making a thread private removes its post.
+  const booked = $derived(
+    bookings.map((b): Post => {
+      const first = b.name.split(" ")[0];
+      return {
+        id: "booked-" + b.person,
+        room: "#sales",
+        from: "dm",
+        at: b.at,
+        time: clock(b.at),
+        lead: b.person,
+        text: `${b.name}, ${b.role} at ${b.company}, booked a demo with Sam${b.callAt ? ` for ${callTime(b.callAt)}` : ""}. ${b.employee} ${b.workedTogether ? `used to work with ${first} and ` : ""}made the intro.`,
+      };
+    }),
+  );
+  const all = $derived([
+    ...posts,
+    ...[...booked, ...store.sent].sort((a, b) => (a.at ?? 0) - (b.at ?? 0)),
+  ]);
   const inRoom = (r: string) =>
     all.filter((m) => m.room === roomKey(r, employee) && (!m.parent || m.also));
   const repliesTo = (id: string) => all.filter((m) => m.parent === id);
@@ -301,7 +325,8 @@
           room: roomKey(from, employee),
           from,
           text: answers[from],
-          time: now(),
+          time: clock(),
+          at: Date.now(),
         });
         if (page === from) markRead(from);
         save();
@@ -318,7 +343,8 @@
       room,
       from: employee,
       text: body,
-      time: now(),
+      time: clock(),
+      at: Date.now(),
       parent,
       also: !!parent && also,
     });
@@ -419,6 +445,11 @@
         replied to a thread: <span>{subject(post.parent!)}</span>
       </button>{/if}
     {@render text(post.text)}
+    {#if post.lead}<div class="r actions">
+        <button class="outline" onclick={() => show("sales", post.lead)}>
+          Open in Sales inbox
+        </button>
+      </div>{/if}
   </Message>
 {/snippet}
 {#snippet threadPane(heading: "h1" | "h2")}
@@ -713,7 +744,7 @@
               <Files />Files
             </button>{/if}
           {#if page === "#sales"}<button onclick={() => show("sales")}>
-              <Inbox />Shared inbox
+              <Inbox />Sales inbox
             </button>{/if}
           {#if page === "dm" && connected}<button onclick={() => show("job")}>
               <UserRoundPlus />My referrals

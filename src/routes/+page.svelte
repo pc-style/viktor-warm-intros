@@ -31,6 +31,7 @@
   import { validCalendar } from "../../convex/conversation";
   import LinkedIn from "../lib/LinkedIn.svelte";
   import Guide from "../lib/Guide.svelte";
+  import Consent from "../lib/Consent.svelte";
   const sandbox = import.meta.env.VITE_SANDBOX === "true";
   async function request(path: string, init?: RequestInit) {
     if (sandbox) return (await import("../lib/sandbox")).request(path, init);
@@ -42,7 +43,8 @@
     position = $state(0);
   type View = FunctionReturnType<typeof api.intros.view>;
   type ContactRow = NonNullable<View>["contacts"][number];
-  let profileId = $state("");
+  let profileId = $state(""),
+    consenting = $state(false);
   let data = $state<View>(null),
     page = $state("general"),
     selected = $state(""),
@@ -236,6 +238,7 @@
     const c = current;
     if (
       page !== "dm" ||
+      consenting ||
       !visible ||
       busy ||
       data?.paused ||
@@ -377,7 +380,7 @@
         example = false;
         selected = "";
         reply = "";
-      } else if (op === "connect" || op === "skip" || op === "customer") {
+      } else if (op === "skip" || op === "customer") {
         if (trail[position] !== "dm")
           trail.splice(++position, trail.length, "dm");
         page = "dm";
@@ -733,6 +736,17 @@
   <LinkedIn {profile} close={() => (profileId = "")} />
 {/if}
 <div id="v">
+  {#if consenting}
+    <Consent
+      {connected}
+      {contacts}
+      connect={() => run("connect")}
+      close={() => {
+        consenting = false;
+        if (connected) show("dm");
+      }}
+    />
+  {/if}
   <div class="r top">
     <small>Demo · No real sends</small>
     <button
@@ -766,7 +780,7 @@
       {connected}
       paused={!!data?.paused}
       {busy}
-      hold={editing}
+      hold={editing || consenting}
       contact={current}
       {run}
       {show}
@@ -917,7 +931,8 @@
                     class="primary"
                     data-tour="connect"
                     disabled={busy}
-                    onclick={() => (connected ? show("dm") : run("connect"))}
+                    onclick={() =>
+                      connected ? show("dm") : (consenting = true)}
                   >
                     {connected ? "My referrals" : "Connect & start intros"}
                   </button><button
@@ -946,7 +961,7 @@
                     class="primary"
                     data-tour="connect"
                     disabled={busy}
-                    onclick={() => run("connect")}
+                    onclick={() => (consenting = true)}
                   >
                     Connect & start intros
                   </button>

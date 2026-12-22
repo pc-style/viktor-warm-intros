@@ -27,7 +27,7 @@ function network(address: string) {
 // Each server instance keeps its own totals. The firewall rule in the README covers them all.
 const traffic = [
   { kind: "token bucket", rate: 240, period: MINUTE },
-  { kind: "fixed window", rate: 10000, period: DAY, start: 0 },
+  { kind: "fixed window", rate: 3000, period: DAY, start: 0 },
 ] as const;
 const used = traffic.map(
   () => new Map<string, { value: number; ts: number }>(),

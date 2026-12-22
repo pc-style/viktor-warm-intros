@@ -84,7 +84,7 @@
     if (connected && !sandbox) sessionStorage.setItem("hosted", "1");
   });
   const contacts = $derived(data?.contacts ?? []),
-    profile = $derived(contacts.find((c) => c._id === profileId)?.profile),
+    viewing = $derived(contacts.find((c) => c._id === profileId)),
     next = $derived(contacts.find((c) => c.due)),
     current = $derived(
       contacts.find((c) => c.profile.id === selected) ??
@@ -797,8 +797,14 @@
       {c.private ? "Share with Sales" : "Keep private"}
     </button>{/if}
 {/snippet}
-{#if profile}
-  <LinkedIn {profile} close={() => (profileId = "")} />
+{#if viewing}
+  <LinkedIn
+    contact={viewing}
+    {contacts}
+    viewer={sales ? "Sam Lee" : team[employee]}
+    open={(id) => (profileId = id)}
+    close={() => (profileId = "")}
+  />
 {/if}
 {#if why}<Why {contacts} close={() => (why = false)} />{/if}
 <div id="v">

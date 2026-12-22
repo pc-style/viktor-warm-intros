@@ -158,13 +158,33 @@ export const questions = (text: string) =>
         ) && !decision(s).offer,
     );
 
+// A made-up sample is shown once. After that, "show me on a call" is about the call.
+export const unshown = (sample: string | undefined, sent: string[]) =>
+  sample && sent.some((body) => body.includes(sample)) ? null : sample;
+// Nobody sends the same line twice in one thread, so those go last.
+export function fresh(options: string[], sent: string[], employee: string) {
+  const ending = handoff(employee);
+  const said = (line: string) =>
+    sent.some((body) => body.includes(line.replace(ending, "")));
+  return options.toSorted((a, b) => Number(said(a)) - Number(said(b)));
+}
+export const topicOf = (
+  { topic, offer }: Pick<ReturnType<typeof decision>, "topic" | "offer">,
+  sample?: string | null,
+) =>
+  topic === "sample" && sample === null
+    ? offer
+      ? "meeting"
+      : "question"
+    : topic;
+
 // Every line answers first. A question back may only follow the answer.
 export function replies(
   text: string,
   sent: boolean,
   employee: string,
   previous = "",
-  example?: string,
+  example?: string | null,
   aboutBonus = false,
 ) {
   const { resending, price, secure, closed, ...intent } = decision(
@@ -173,7 +193,7 @@ export function replies(
     previous,
   );
   if (closed) return [];
-  const topic = aboutBonus ? "bonus" : intent.topic;
+  const topic = aboutBonus ? "bonus" : topicOf(intent, example);
   const offer = topic === "bonus" ? intent.call : intent.offer;
   const style = voice(employee);
   const tone = register(employee);

@@ -4,6 +4,7 @@ import { json, error, type RequestHandler } from "@sveltejs/kit";
 import { z } from "zod";
 import { api } from "../../../convex/_generated/api";
 import { employees, type Employee } from "../../../convex/team";
+import { live } from "../../lib/live.server";
 import { isRateLimitError } from "@convex-dev/rate-limiter";
 import {
   caller,
@@ -42,6 +43,7 @@ const result = (
     );
 export const GET: RequestHandler = async ({
   cookies,
+  request,
   url,
   getClientAddress,
 }) => {
@@ -60,6 +62,13 @@ export const GET: RequestHandler = async ({
   const employee = z
     .enum(employees)
     .safeParse(url.searchParams.get("employee") ?? "Nina");
+  if (employee.success && request.headers.get("accept") === "text/event-stream")
+    return live(client.url, {
+      secret: caller().secret,
+      token,
+      sales: url.searchParams.has("sales"),
+      employee: employee.data,
+    });
   if (!employee.success) error(400);
   return result(token, url.searchParams.has("sales"), employee.data, reader);
 };

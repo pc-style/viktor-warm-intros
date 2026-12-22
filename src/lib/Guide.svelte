@@ -22,6 +22,7 @@
     if (!c || c.blocked) return "over";
     if (c.pending || c.drafting) return;
     if (c.booked) return "handoff";
+    if (c.typing) return;
     if (!c.revision) {
       if (paused) return "paused";
       if (c.due) return seen === c._id ? "veto" : "preview";
@@ -263,9 +264,11 @@
     const main = shown.filter((el) => el.closest("main"));
     return main.length ? main : shown;
   }
-  // A stop can change on its own. If focus was on the card, take it along.
+  // A stop can change on its own, with a gap while someone types. If focus was on the
+  // card, take it along.
   $effect.pre(() => {
-    if (stop && document.activeElement?.closest(".card")) moved = true;
+    void stop;
+    if (document.activeElement?.closest(".card")) moved = true;
   });
   $effect(() => {
     if (!stop) {
@@ -347,6 +350,7 @@
   function arrive(node: HTMLElement) {
     if (!moved) return;
     moved = false;
+    if (document.activeElement?.matches("textarea, input")) return;
     const target = node.querySelector<HTMLElement>(".go") ?? anchors(at)[0];
     if (target.tabIndex < 0) {
       target.tabIndex = -1;

@@ -77,7 +77,12 @@ export default defineSchema({
     reason: v.string(),
     opener: v.string(),
     drafting: v.optional(v.boolean()),
-    source: v.optional(v.union(v.literal("model"), v.literal("template"))),
+    draftRun: v.optional(v.number()),
+    // The prospect is writing. Any new message clears it.
+    typing: v.optional(v.boolean()),
+    source: v.optional(
+      v.union(v.literal("model"), v.literal("template"), v.literal("employee")),
+    ),
     notice: v.optional(v.string()),
     suggestions: v.optional(v.array(v.string())),
     blocked: v.union(v.string(), v.null()),

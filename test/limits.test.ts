@@ -14,6 +14,7 @@ let t: ReturnType<typeof backend>;
 const sent = vi.fn();
 vi.mock("convex/browser", () => ({
   ConvexHttpClient: class {
+    url = "http://convex.test";
     query = (fn: any, args: any) => {
       sent(args);
       return t.query(fn, args);
@@ -23,6 +24,15 @@ vi.mock("convex/browser", () => ({
       sent(args);
       return t.action(fn, args);
     };
+  },
+  ConvexClient: class {
+    onUpdate = (fn: any, args: any, update: any, failed: any) => {
+      sent(args);
+      t.query(fn, args).then(update, failed);
+      return () => {};
+    };
+    subscribeToConnectionState = () => () => {};
+    close = () => {};
   },
 }));
 // These tests connect up to 60 visitors each. The full networks would take seconds to import.
@@ -371,13 +381,18 @@ async function post(
   };
   return POST(event as unknown as Parameters<typeof POST>[0]);
 }
-async function poll(address: string, cookie?: string) {
+async function get(address: string, cookie?: string, accept = "*/*") {
   const set = vi.fn();
   const response = await GET({
     cookies: { get: () => cookie, set },
+    request: { headers: new Headers({ accept }) },
     url: new URL("https://demo.test/demo"),
     getClientAddress: () => address,
   } as unknown as Parameters<typeof GET>[0]);
+  return { response, set };
+}
+async function poll(address: string, cookie?: string) {
+  const { response, set } = await get(address, cookie);
   return { status: response.status, body: await response.json(), set };
 }
 test("a new or forged session is replaced before it reaches Convex", async () => {
@@ -435,6 +450,26 @@ test("a script polling /demo is refused before it reaches Convex", async () => {
   expect(body.message).toContain("Try again in 1 second");
   expect(sent).toHaveBeenCalledTimes(240);
   expect((await poll("192.0.2.3", cookie)).status).toBe(200);
+});
+test("live updates reach a hosted Convex, stay on the server and share the request limit", async () => {
+  const token = "web:" + crypto.randomUUID();
+  await post({ op: "connect" }, { session: token });
+  sent.mockClear();
+  const stream = () => get("192.0.2.7", token, "text/event-stream");
+  const reader = (await stream()).response.body!.getReader();
+  const text = new TextDecoder().decode((await reader.read()).value);
+  await reader.cancel();
+  expect(text).toMatch(/^event: view\n/);
+  expect(text).toContain("Maya Chen");
+  expect(text).not.toContain(token);
+  expect(text).not.toContain(secret);
+  expect(sent).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ token, secret }),
+  );
+  for (let i = 1; i < 240; i++) await poll("192.0.2.7", token);
+  const { response } = await stream();
+  expect(response.status).toBe(429);
+  expect(sent).toHaveBeenCalledTimes(240);
 });
 test(
   "a slow script runs out of requests for the day",

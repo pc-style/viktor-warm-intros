@@ -152,7 +152,9 @@ test("the guide follows an intro from preview to the sales inbox", async () => {
   expect(await stop()).toBe("wait");
   expect(await stop("sales")).toBe("early");
   await cmd("advance", { revision: 1 });
-  await advance(10);
+  // Nothing to point at while Maya types.
+  expect(await stop()).toBeUndefined();
+  await advance(1510);
   expect(await stop()).toBe("approve");
   const maya = (await view()).find((c) => c.profile.id === "maya")!;
   await cmd("approve", { revision: 2, text: maya.choices[0] });

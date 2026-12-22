@@ -80,9 +80,9 @@ Don’t use `vercel redeploy` for the first hosted release. It rebuilds the sour
 
 ## Watch the daily call limit
 
-Convex warns at 15,000 function calls a day and **shuts the deployment off at 30,000** until midnight UTC. While it is off, new visitors get offline mode, and reloading the page tries Convex again. A tab that already connected shows “Couldn’t refresh. Retrying…” until Convex returns, so its referrals aren’t lost.
+Convex warns at 15,000 function calls a day and **shuts the deployment off at 30,000** until midnight UTC. While it is off, new visitors get offline mode, and reloading the page tries Convex again. A tab that already connected shows “Connection lost. Reconnecting…” until Convex returns, so its referrals aren’t lost.
 
-Each visible tab polls every 1.2 seconds, which is about 3,000 calls an hour, even before the visitor connects. Ten hours of open tabs in one day reach the shutoff. To recover the same day, raise the limit in the Convex dashboard or go back to offline.
+Before a visitor connects, a tab reads Convex once. After that it holds a stream from `/demo`, and Convex pushes changes through it. The stream renews every 25 seconds because Vercel ends responses at 30, so an idle connected tab makes about 150 calls an hour. A hidden tab makes none. A full referral, from connecting to booking, uses about 90. The daily limit covers roughly 200 idle tab-hours or 330 referrals. To recover the same day, raise the limit in the Convex dashboard or go back to offline.
 
 ## Go back to offline
 

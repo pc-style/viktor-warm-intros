@@ -42,7 +42,7 @@
   import { team, employees, type Employee } from "../../convex/team";
   import { voices } from "../../convex/voice";
   import { validCalendar } from "../../convex/conversation";
-  import LinkedIn from "../lib/LinkedIn.svelte";
+  import { request as sandboxRequest } from "../lib/lazy-sandbox";
   import Guide from "../lib/Guide.svelte";
   import Consent from "../lib/Consent.svelte";
   import SalesInbox from "../lib/SalesInbox.svelte";
@@ -58,7 +58,7 @@
       loaded ||= response.ok;
       if (!sandbox) return response;
     }
-    return (await import("../lib/sandbox")).request(path, init);
+    return sandboxRequest(path, init);
   }
   // Bot checks, rate limits and outages answer with a message written for the visitor.
   async function refusal(response: Response): Promise<string> {
@@ -73,6 +73,18 @@
   let profileId = $state(""),
     consenting = $state(false),
     why = $state(false);
+  const loadLinkedIn = () => import("../lib/LinkedIn.svelte");
+  let LinkedIn =
+    $state.raw<Awaited<ReturnType<typeof loadLinkedIn>>["default"]>();
+  async function openProfile(id: string) {
+    refused = "";
+    try {
+      LinkedIn ??= (await loadLinkedIn()).default;
+      profileId = id;
+    } catch {
+      refused = "Couldn’t open the profile. Try again.";
+    }
+  }
   // What the server last said, and the click it hasn't confirmed yet.
   let server = $state.raw<View>(null),
     intent = $state.raw<Intent | null>(null),
@@ -963,7 +975,8 @@
   <button
     class="outline profile-button"
     aria-haspopup="dialog"
-    onclick={() => (profileId = c._id)}
+    onpointerenter={() => loadLinkedIn().catch(() => {})}
+    onclick={() => openProfile(c._id)}
   >
     Show LinkedIn profile
   </button>
@@ -1193,7 +1206,7 @@
   {:else if hiding === c._id && !c.private && !c.booked}{@render hide(c)}
   {:else}{@render controls(c)}{/if}
 {/snippet}
-{#if viewing}
+{#if viewing && LinkedIn}
   <LinkedIn
     contact={viewing}
     {contacts}
@@ -1481,7 +1494,7 @@
           loading={busy && !data}
           {busy}
           {run}
-          openProfile={(c) => (profileId = c._id)}
+          openProfile={(c) => openProfile(c._id)}
         />{:else}<aside aria-label="Jobs">
         {#if connected}<button class="ask-viktor" onclick={() => show("chat")}>
             <img src="/bot.webp" alt="" />Ask Viktor

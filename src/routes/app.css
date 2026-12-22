@@ -25,6 +25,42 @@
   font-weight: 900;
   src: url(/lato-900.woff2);
 }
+/* Same metrics and characters as the fonts above, so text doesn't move when they load. */
+@font-face {
+  font-family: Instrument Fallback;
+  src: local("Arial"), local("Roboto"), local("Roboto-Regular");
+  size-adjust: 102.3%;
+  ascent-override: 94.8%;
+  descent-override: 24.4%;
+  line-gap-override: 0%;
+  unicode-range:
+    U+20-7E, U+A0-FF, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026,
+    U+20AC, U+2122;
+}
+@font-face {
+  font-family: Lato Fallback;
+  src: local("Arial"), local("Roboto"), local("Roboto-Regular");
+  size-adjust: 97.3%;
+  ascent-override: 101.4%;
+  descent-override: 21.9%;
+  line-gap-override: 0%;
+  unicode-range:
+    U+20-7E, U+A0-FF, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026,
+    U+20AC, U+2122;
+}
+/* Between what Arial Bold and Roboto Bold need. */
+@font-face {
+  font-family: Lato Fallback;
+  font-weight: 700 900;
+  src: local("Arial Bold"), local("Roboto Bold"), local("Roboto-Bold");
+  size-adjust: 95%;
+  ascent-override: 103.8%;
+  descent-override: 22.4%;
+  line-gap-override: 0%;
+  unicode-range:
+    U+20-7E, U+A0-FF, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026,
+    U+20AC, U+2122;
+}
 body {
   margin: 0;
 }
@@ -43,6 +79,7 @@ body {
     14px/20px -apple-system,
     BlinkMacSystemFont,
     Instrument,
+    Instrument Fallback,
     system-ui,
     sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -197,7 +234,9 @@ body {
   color: #1d1c1d;
   font:
     15px/22px Lato,
+    Lato Fallback,
     Instrument,
+    Instrument Fallback,
     sans-serif;
   border: 0;
 }
@@ -473,6 +512,7 @@ body {
 #v kbd {
   font:
     12px Instrument,
+    Instrument Fallback,
     sans-serif;
   border: 1px solid #38383f;
   border-radius: 4px;
@@ -792,7 +832,9 @@ body {
   color: var(--ink);
   font:
     15px/22px Lato,
+    Lato Fallback,
     Instrument,
+    Instrument Fallback,
     "Apple Color Emoji",
     "Segoe UI Emoji",
     "Noto Color Emoji",

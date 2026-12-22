@@ -123,6 +123,7 @@
       14px/20px -apple-system,
       BlinkMacSystemFont,
       Instrument,
+      Instrument Fallback,
       system-ui,
       sans-serif;
     font-variant-numeric: tabular-nums;

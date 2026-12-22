@@ -256,7 +256,19 @@
     <div>
       <article class="intro">
         <div class="cover">
-          {#if details?.city}<img src="/{details.city}.webp" alt="" />{/if}
+          {#if details?.city}<picture>
+              <source
+                type="image/avif"
+                srcset="/{details.city}-1200.avif 1200w, /{details.city}.avif 1600w"
+                sizes="(max-width: 760px) 100vw, 790px"
+              />
+              <img
+                src="/{details.city}.webp"
+                width="1600"
+                height="400"
+                alt=""
+              />
+            </picture>{/if}
         </div>
         <div class="bio">
           <div class="portrait">

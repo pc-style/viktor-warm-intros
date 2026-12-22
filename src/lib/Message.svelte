@@ -290,6 +290,7 @@
     color: #616061;
     font:
       700 10px/12px Lato,
+      Lato Fallback,
       sans-serif;
     vertical-align: 1px;
   }

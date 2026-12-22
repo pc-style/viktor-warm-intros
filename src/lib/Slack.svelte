@@ -1710,6 +1710,7 @@
       color: #fff;
       font:
         700 13px/18px Lato,
+        Lato Fallback,
         sans-serif;
       pointer-events: none;
       animation: tip 0.1s 0.25s both;

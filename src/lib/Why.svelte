@@ -82,7 +82,9 @@
     color-scheme: light;
     font:
       15px/22px Lato,
+      Lato Fallback,
       Instrument,
+      Instrument Fallback,
       sans-serif;
     box-shadow: 0 18px 48px #0005;
     overscroll-behavior: contain;

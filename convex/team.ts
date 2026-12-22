@@ -1,7 +1,8 @@
 import { v } from "convex/values";
 import { staff } from "./world/staff.ts";
 
-export const employee = v.string();
+// Pure, so pages that only need the names don’t bundle Convex validators.
+export const employee = /* @__PURE__ */ v.string();
 export type Employee = keyof typeof staff;
 export const employees = Object.keys(staff) as Employee[];
 export const team = Object.fromEntries(

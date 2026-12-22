@@ -88,6 +88,18 @@ test("a rewrite can be saved as the scheduled draft", async () => {
   reply("rewrite", "Maya Chen", text);
   const proposal = await ask("shorter, mention Brightside");
   expect(proposal).toEqual({ intent: "rewrite", person: "Maya Chen", text });
+  // Viktor may comment on a draft, but not claim it was saved.
+  for (const [note, kept] of [
+    ["Shorter, but she won’t know why you’re asking.", true],
+    ["I’ve updated the draft.", false],
+  ] as const) {
+    model.mockResolvedValueOnce({
+      data: { intent: "rewrite", person: "Maya Chen", text, note },
+      usage,
+      error: null,
+    });
+    expect((await ask("shorter")).note).toBe(kept ? note : undefined);
+  }
   const { opener } = await contact("maya");
   expect(opener).not.toBe(text);
   await run("edit", "maya", {

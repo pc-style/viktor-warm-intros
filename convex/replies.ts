@@ -103,9 +103,13 @@ export const prospect = internalAction({
     const last = input?.history.at(-1);
     const who = input && persona(input.id);
     // Always report back, even to send nothing, or they look like they're still typing.
-    const deliver = ({ move, text }: { move: Move; text: string }) =>
+    const deliver = (
+      { move, text }: { move: Move; text: string },
+      notice?: string,
+    ) =>
       ctx.runMutation(internal.intros.simulate, {
         ...args,
+        notice,
         text: move === "ignore" ? undefined : move === "book" ? null : text,
       });
     if (!who || last?.from !== "sender") {
@@ -121,11 +125,12 @@ export const prospect = internalAction({
       await deliver(script);
       return;
     }
-    if (
-      await ctx.runMutation(internal.limits.reserveDraft, { ref: args.ref })
-    ) {
+    const notice = await ctx.runMutation(internal.limits.reserveDraft, {
+      ref: args.ref,
+    });
+    if (notice) {
       await recordUsage(ctx, { feature: "prospect", session, ...refused() });
-      await deliver(script);
+      await deliver(script, notice);
       return;
     }
     // The brief is a lead within two or three messages, so nobody chats forever.
@@ -276,7 +281,8 @@ ${style}`,
           curious: z.string(),
           brief: z.string(),
         }),
-        maxTokens: 400,
+        maxTokens: 4000,
+        effort: "medium",
       });
       spent = usage;
       if (error) failure = error;

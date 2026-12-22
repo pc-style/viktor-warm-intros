@@ -36,7 +36,7 @@ export const ask = action({
       !state?.connected ||
       state.contacts.length > 100 ||
       message.length > 1200 ||
-      recent.length > 4 ||
+      recent.length > 12 ||
       recent.some((t) => t.length > 800)
     )
       throw Error("Invalid conversation");
@@ -102,7 +102,8 @@ export async function writeIntro(
   const { data, usage, error } = await generateJSON({
     ...introPrompt(employee, facts, capability, variant),
     schema: z.object({ drafts: z.array(z.string()).min(1) }),
-    maxTokens: 400,
+    maxTokens: 4000,
+    effort: "medium",
   });
   const reviewed = (data?.drafts ?? []).map((draft) =>
     reviewIntro(employee, draft, facts, capability, variant),

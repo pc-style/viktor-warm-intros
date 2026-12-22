@@ -205,7 +205,7 @@ export function bridge(
   ) =>
     db
       .prepare("INSERT OR REPLACE INTO context VALUES (?,?,?,?,?)")
-      .run(team, user, thread, focus, JSON.stringify(recent.slice(-4)));
+      .run(team, user, thread, focus, JSON.stringify(recent.slice(-12)));
   const post = (
     user: string,
     blocks: ReturnType<typeof card>,
@@ -557,13 +557,13 @@ export function bridge(
           remember(user, thread, name, [
             ...recent,
             text.slice(0, 400),
-            result.text,
+            `[draft you proposed for ${name}] ${result.text}`.slice(0, 800),
           ]);
           return post(
             user,
             [
               section(
-                `For ${name}, I’d try:\n\n${result.text}\n\n${target.due ? "The original is still scheduled until you save this version." : "Nothing goes out until you approve."}`,
+                `${result.note || `For ${name}, I’d try:`}\n\n${result.text}\n\n${target.due ? "The original is still scheduled until you save this version." : "Nothing goes out until you approve."}`,
               ),
               actions(
                 button("Review draft", "edit", target, result.text),

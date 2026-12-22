@@ -79,7 +79,10 @@ test("Slack rewrites stay in their thread, require review and expire after a man
     );
   });
   expect(inputs[0].focus).toBe("Maya Chen");
-  expect(inputs[1].recent).toEqual(["take out the pitch", draft]);
+  expect(inputs[1].recent).toEqual([
+    "take out the pitch",
+    `[draft you proposed for Maya Chen] ${draft}`,
+  ]);
   expect(inputs[2].recent).toEqual([]);
   expect(JSON.stringify(inputs)).not.toMatch(/employee1|slack:|123\.456/);
   await bot.handle("employee1", "edit", value, "trigger");

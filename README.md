@@ -38,14 +38,14 @@ Before onboarding 100 employees, replace workspace scans with indexed queues per
 
 A hosted Convex deployment refuses every call until it has a secret that only the web server and the Slack worker know. Create one with `openssl rand -hex 32`. Set it as `INTRO_SERVER_SECRET` with `npx convex env set INTRO_SERVER_SECRET` and as a server-only variable in Vercel. Never give it a `PUBLIC_` or `VITE_` prefix. A backend on your machine works without it, and then has no limits.
 
-| Limit                                            | Allows                                            | Then                                   |
-| ------------------------------------------------ | ------------------------------------------------- | -------------------------------------- |
-| Network, any `/demo` request or `/admin` sign-in | 240 per minute and 10,000 per UTC day             | Refused before Convex                  |
-| Session, per minute                              | 12 actions that can start work, bursts of 20      | Asks the visitor to wait               |
-| Network, per minute                              | 40 of those actions, bursts of 60                 | Asks the visitor to wait               |
-| Network, per UTC day                             | 300 of those actions                              | Asks the visitor to come back tomorrow |
-| Session, per UTC day                             | 40 model calls                                    | Templates and a notice                 |
-| Everyone, per UTC day                            | 2,000 model calls, or `INTRO_DAILY_AI_CALLS`      | Templates and a notice                 |
+| Limit                                            | Allows                                       | Then                                   |
+| ------------------------------------------------ | -------------------------------------------- | -------------------------------------- |
+| Network, any `/demo` request or `/admin` sign-in | 240 per minute and 3,000 per UTC day         | Refused before Convex                  |
+| Session, per minute                              | 12 actions that can start work, bursts of 20 | Asks the visitor to wait               |
+| Network, per minute                              | 40 of those actions, bursts of 60            | Asks the visitor to wait               |
+| Network, per UTC day                             | 300 of those actions                         | Asks the visitor to come back tomorrow |
+| Session, per UTC day                             | 40 model calls                               | Templates and a notice                 |
+| Everyone, per UTC day                            | 2,000 model calls, or `INTRO_DAILY_AI_CALLS` | Templates and a notice                 |
 
 Convex enforces every row but the first in [limits.ts](convex/limits.ts), before each model call. Failed calls count, because Anthropic may bill them. New code that calls the model must reserve the call there first. Set `MODEL_ENABLED=false` in Convex to stop every model call at once. Any value except `true` does the same.
 

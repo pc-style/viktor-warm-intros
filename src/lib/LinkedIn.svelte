@@ -56,12 +56,21 @@
     <div>
       <article class="intro">
         <div class="cover">
-          {#if info}<img src="/{info.city}.webp" alt="" />{/if}
+          {#if info}<picture>
+              <source
+                type="image/avif"
+                srcset="/{info.city}-1200.avif 1200w, /{info.city}.avif 1600w"
+                sizes="(max-width: 760px) 100vw, 790px"
+              />
+              <img src="/{info.city}.webp" width="1600" height="400" alt="" />
+            </picture>{/if}
         </div>
         <div class="bio">
           {#if info}<img
               class="portrait"
               src="/{profile.id}.webp"
+              width="160"
+              height="160"
               alt=""
             />{/if}
           <div class="identity">
@@ -105,7 +114,13 @@
         <article id="Activity">
           <h2>Activity</h2>
           <div class="row">
-            <img class="mini" src="/{profile.id}.webp" alt="" />
+            <img
+              class="mini"
+              src="/{profile.id}.webp"
+              width="44"
+              height="44"
+              alt=""
+            />
             <div>
               <strong>{profile.name}</strong>
               <div class="muted">

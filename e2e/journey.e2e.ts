@@ -39,28 +39,22 @@ test("an intro goes from LinkedIn to a booked call in the Sales inbox", async ({
   });
 
   await test.step("Sales gets the whole thread, but no unsent intros", async () => {
-    await viktor.openSales();
-    await expect(main).toContainText("Maya Chen");
+    await viktor.openSales("Maya Chen", "Jo Morris");
     await expect(main).toContainText("Booked");
     await expect(main).toContainText(edited);
     await expect(main).toContainText(calendar);
-    await expect(main).not.toContainText("Jo Morris");
   });
 
   await test.step("keeping a thread private hides only that thread", async () => {
     await viktor.openDM();
     await viktor.expectScheduled("Jo");
     await viktor.send();
-    await viktor.openSales();
-    await expect(main).toContainText("Jo Morris");
+    await viktor.openSales("Jo Morris");
 
     await viktor.openDM();
     await viktor.openThread("Jo Morris");
     await viktor.keepPrivate();
-    await viktor.openSales();
-    // An inbox that is still loading looks empty, so wait for the shared thread first.
-    await expect(main).toContainText("Maya Chen");
-    await expect(main).not.toContainText("Jo Morris");
+    await viktor.openSales("Maya Chen", "Jo Morris");
   });
 });
 
@@ -70,10 +64,7 @@ test("a skipped person is never contacted and the next one takes the slot", asyn
   await viktor.connect("Maya");
   await viktor.skip("Maya", "Jo");
   await viktor.send();
-
-  await viktor.openSales();
-  await expect(viktor.main()).toContainText("Jo Morris");
-  await expect(viktor.main()).not.toContainText("Maya Chen");
+  await viktor.openSales("Jo Morris", "Maya Chen");
 });
 
 test("employees have separate queues and a reset clears them all", async ({

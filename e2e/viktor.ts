@@ -38,7 +38,7 @@ export class Viktor {
     await this.expectScheduled(name);
   }
   async checkProfile(name: string, company: string) {
-    const profile = this.page.getByRole("dialog", { name: "LinkedIn profile" });
+    const profile = this.page.getByRole("dialog", { name: /LinkedIn/ });
     await this.button(/LinkedIn profile/).click();
     await expect(profile.getByRole("heading", { name })).toBeVisible();
     await expect(profile).toContainText(company);
@@ -69,7 +69,19 @@ export class Viktor {
 
   openDM = () => this.button("Viktor DM").click();
   openThread = (name: string) => this.button(new RegExp(`^${name} · `)).click();
-  openSales = () => this.button("Sales inbox").click();
+  // Opens the thread of someone Sales can see. The list may sit outside the main panel, so look
+  // for anyone who should be hidden on the whole page.
+  async openSales(shared: string, hidden?: string) {
+    await this.button("Sales inbox").click();
+    // The DM lists the same people, so make sure it is gone.
+    await expect(
+      this.page.getByRole("textbox", { name: "Message Viktor" }),
+    ).toBeHidden();
+    // An inbox that is still loading looks empty, so this has to come before the hidden check.
+    await this.button(shared).first().click();
+    if (hidden)
+      await expect(this.page.locator("body")).not.toContainText(hidden);
+  }
   async keepPrivate() {
     await this.button("Keep private").click();
     await expect(this.button("Share with Sales")).toBeVisible();

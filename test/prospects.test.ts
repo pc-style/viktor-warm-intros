@@ -289,7 +289,7 @@ test.each([
       "yes, I’d try it on a blank example first",
       "it works with one-page templates, let’s try one first",
     ],
-    safe: "let’s see if it works with a blank one, I’d try that first",
+    safe: "let’s see if it works with a blank one, i’d try that first",
   },
   {
     name: "a late yes to an earlier product question",

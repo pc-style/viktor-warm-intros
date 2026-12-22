@@ -311,7 +311,9 @@ export function replies(
   }
   return lines.map((line) => {
     const body =
-      tone === "casual" ? line[0].toLowerCase() + line.slice(1) : line;
+      tone === "casual"
+        ? line[0].toLowerCase() + line.slice(1).replace(/\bI\b/g, "i")
+        : line;
     return (
       body +
       ((secure || topic === "bonus") && price

@@ -313,8 +313,9 @@ ${style}`,
         )
         .map(
           (text) =>
-            (lowercase ? text[0].toLowerCase() : text[0].toUpperCase()) +
-            text.slice(1) +
+            (lowercase
+              ? text[0].toLowerCase() + text.slice(1).replace(/\bI\b/g, "i")
+              : text[0].toUpperCase() + text.slice(1)) +
             (offer ? handoff(employee) : ""),
         );
       if (data?.asksAboutBonus)

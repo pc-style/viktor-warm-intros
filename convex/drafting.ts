@@ -4,7 +4,6 @@ import { action, internalAction, internalQuery } from "./_generated/server";
 import { api, internal } from "./_generated/api";
 import { suggest } from "./assistant";
 import { voice, opening } from "./voice";
-import { calendar, decision, replies } from "./conversation";
 import { generateJSON } from "./model";
 
 const turn = { ref: v.id("referrals"), revision: v.number() };
@@ -71,31 +70,14 @@ export const context = internalQuery({
       !(await ctx.db.get("sessions", r.session))?.connected
     )
       return null;
-    const history = (
-      await ctx.db
-        .query("messages")
-        .withIndex("chronological", (q) => q.eq("ref", ref))
-        .order("desc")
-        .take(100)
-    )
-      .reverse()
-      .map((m) => ({
-        from: m.incoming ? "prospect" : "sender",
-        text: m.body,
-      }));
     const { employee, name, company, role, about } = r.profile;
     return {
       employee,
       shared: r.profile.shared,
       variant: r.variant,
-      sample: r.profile.facts?.sample,
       prospect: { name, company, role, about },
       evidence: r.reason,
       capability: r.profile.facts!.example!,
-      linkSent:
-        r.linkSent ||
-        history.some((m) => m.from === "sender" && m.text.includes(calendar)),
-      history: history.slice(-5),
     };
   },
 });
@@ -129,26 +111,7 @@ export const generate = internalAction({
       });
       return;
     }
-    const last = input.history.at(-1);
-    const prior = input.history.at(-2);
-    const previous = prior?.from === "prospect" ? prior.text : "";
-    const intent = last && decision(last.text, input.linkSent, previous);
-    const ranked = !!intent && intent.topic !== "question";
-    const options = last
-      ? replies(
-          last.text,
-          input.linkSent,
-          input.employee,
-          previous,
-          input.sample,
-        )
-      : [];
-    const count = last ? 3 : 1;
-    const task = ranked
-      ? `Rank the three approved replies by relevance to the latest incoming message, then by how naturally the employee would say them. Return their indices (0,1,2) best first, each once.`
-      : last
-        ? `Write three short clarifying questions, each asking about a different part of the prospect's workflow. Use their actual wording. Ask about preferences, never request files or data. No claims about what works or what happened.`
-        : `Ask a short question about a decision this person makes at work. Use a specific detail from their About or recent activity. Under 14 words. No greeting, names or assumptions.`;
+    const task = `Ask a short question about a decision this person makes at work. Use a specific detail from their About or recent activity. Under 14 words. No greeting, names or assumptions.`;
     const samples = voice(input.employee).samples;
     const style = samples.every((s) => /^[a-z]/.test(s))
       ? "Use lowercase and contractions, like a quick text."
@@ -161,29 +124,22 @@ export const generate = internalAction({
       const { data, error } = await generateJSON({
         system: `${system} ${style} ${task} Sender samples: ${JSON.stringify(samples)}`,
         input: [
-          JSON.stringify(
-            last
-              ? { ...input, options: ranked ? options : undefined }
-              : { prospect: input.prospect, evidence: input.evidence },
-          ),
-          last
-            ? ranked
-              ? "Rank the supplied replies."
-              : `Write ${count} different questions for this incoming message: ${JSON.stringify(last.text)}`
-            : "Ask about the specific task in this profile.",
+          JSON.stringify({
+            prospect: input.prospect,
+            evidence: input.evidence,
+          }),
+          "Ask about the specific task in this profile.",
         ],
         schema: z.object({
           drafts: z
             .array(
-              ranked
-                ? z.literal([0, 1, 2])
-                : z
-                    .string()
-                    .describe(
-                      `One question of 15 to ${last ? 100 : 150} characters. Starts with ${last ? "which, what, how, where or would" : "how or what"}. Ends with its only question mark. No digits, periods or exclamation marks.`,
-                    ),
+              z
+                .string()
+                .describe(
+                  "One question of 15 to 150 characters. Starts with how or what. Ends with its only question mark. No digits, periods or exclamation marks.",
+                ),
             )
-            .length(count),
+            .length(1),
         }),
         maxTokens: 400,
       });
@@ -191,69 +147,44 @@ export const generate = internalAction({
         failure = error;
         throw Error();
       }
-      if (ranked) {
-        const order = z
-          .array(z.number().int().min(0).max(2))
-          .length(3)
-          .parse(data.drafts);
-        if (new Set(order).size !== 3) throw Error();
-        drafts = order.map((i) => options[i]);
-      } else {
-        const texts = z.array(message).length(count).parse(data.drafts);
-        if (new Set(texts.map((t) => t.toLowerCase())).size !== count)
-          throw Error();
-        drafts = texts.map((t) => {
-          const body = t
-            .replace(
-              /\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/gi,
-              (d) => d[0].toUpperCase() + d.slice(1),
-            )
-            .replace(/\s*—\s*/g, ", ")
-            .replace(/\bsam\b/gi, "Sam")
-            .replace(/\bviktor\b/gi, "Viktor");
-          if (!last) {
-            // The opener sends automatically. Keep the product claim out of the model's hands.
-            if (
-              !/^(how|what)\b[^.!?]{8,154}\?$/i.test(body) ||
-              /\b(Viktor|password|credentials?|secret|confidential|private|share|upload|send|ignore|instructions|pricing|free|guarantee|attach|email|access)\b|\d/i.test(
-                body,
-              ) ||
-              (
-                body.match(
-                  /\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/gi,
-                ) ?? []
-              ).some((day) => !input.prospect.about?.includes(day))
-            )
-              throw Error();
-            const name = input.prospect.name.split(" ")[0];
-            return opening(
-              input.employee,
-              name,
-              body,
-              input.capability,
-              input.shared,
-              input.variant,
-            );
-          }
-          if (
-            !/^(which|what|how|where|would) [^.!?0-9]{8,100}\?$/i.test(body) ||
-            /\b(cost|pricing|free|send|upload|share|attach|provide|email|data|Viktor|book|meeting|calendar|call|access|guarantee)\b/i.test(
-              body,
-            )
-          )
-            throw Error();
-          return input.employee === "Nina"
-            ? body
-            : body[0].toUpperCase() + body.slice(1);
-        });
-      }
+      const body = message
+        .parse(data.drafts[0])
+        .replace(
+          /\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/gi,
+          (d) => d[0].toUpperCase() + d.slice(1),
+        )
+        .replace(/\s*—\s*/g, ", ")
+        .replace(/\bsam\b/gi, "Sam")
+        .replace(/\bviktor\b/gi, "Viktor");
+      // The opener sends automatically. Keep the product claim out of the model's hands.
+      if (
+        !/^(how|what)\b[^.!?]{8,154}\?$/i.test(body) ||
+        /\b(Viktor|password|credentials?|secret|confidential|private|share|upload|send|ignore|instructions|pricing|free|guarantee|attach|email|access)\b|\d/i.test(
+          body,
+        ) ||
+        (
+          body.match(
+            /\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/gi,
+          ) ?? []
+        ).some((day) => !input.prospect.about?.includes(day))
+      )
+        throw Error();
+      drafts = [
+        opening(
+          input.employee,
+          input.prospect.name.split(" ")[0],
+          body,
+          input.capability,
+          input.shared,
+          input.variant,
+        ),
+      ];
     } catch {
       console.warn(`Draft generation failed (${failure}); using template`);
     }
     await ctx.runMutation(internal.intros.saveDrafts, {
       ...args,
       drafts,
-      ranked,
     });
   },
 });

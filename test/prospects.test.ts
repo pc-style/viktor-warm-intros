@@ -1,0 +1,286 @@
+import { convexTest } from "convex-test";
+import { afterEach, expect, test, vi } from "vitest";
+import schema from "../convex/schema";
+import { api } from "../convex/_generated/api";
+import { calendar, decision } from "../convex/conversation";
+import { persona } from "../convex/personas";
+
+const modules = import.meta.glob("../convex/**/*.ts");
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+type Call = {
+  system: string;
+  input: { history: { from: string; text: string }[] };
+};
+type Answer = (call: Call) => unknown;
+// Stands in for Haiku. Each kind of request is told apart by the fields it asks for.
+function model(answers: { prospect?: Answer; replies?: Answer }) {
+  vi.stubEnv("ANTHROPIC_API_KEY", "test-only");
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const calls = { prospect: [] as Call[], replies: [] as Call[] };
+  vi.stubGlobal("fetch", async (_url: string, options: RequestInit) => {
+    const body = JSON.parse(String(options.body));
+    const fields = body.output_config.format.schema.properties;
+    const kind = fields.move ? "prospect" : fields.direct ? "replies" : null;
+    const call = {
+      system: body.system,
+      input: JSON.parse(body.messages[0].content[0].text),
+    };
+    if (kind) calls[kind].push(call);
+    const value = kind && (await answers[kind]?.(call));
+    if (!value) return new Response(null, { status: 400 });
+    return Response.json({
+      stop_reason: "end_turn",
+      content: [{ type: "text", text: JSON.stringify(value) }],
+      usage: { input_tokens: 700, output_tokens: 40 },
+    });
+  });
+  return calls;
+}
+
+// Sends the opener to one person and stops just after the receipt.
+async function sent(id: string, employee: string, opener?: string) {
+  vi.useFakeTimers();
+  vi.setSystemTime(Date.UTC(2026, 11, 21, 10, 15));
+  const t = convexTest(schema, modules);
+  const token = "web:" + crypto.randomUUID();
+  const contacts = async () =>
+    (await t.query(api.intros.view, { token, employee, sales: false }))!
+      .contacts;
+  const view = async () => (await contacts()).find((c) => c.profile.id === id)!;
+  const cmd = (op: string, extra: { [key: string]: unknown } = {}) =>
+    t.mutation(api.intros.command, {
+      token,
+      employee,
+      op,
+      person: id,
+      ...extra,
+    });
+  const advance = async (ms: number) => {
+    await vi.advanceTimersByTimeAsync(ms);
+    for (let i = 0; i < 3; i++) {
+      await t.finishInProgressScheduledFunctions();
+      await vi.advanceTimersByTimeAsync(1);
+    }
+  };
+  await t.action(api.provider.connect, { token, employee });
+  await advance(10);
+  for (const c of await contacts())
+    if (c.profile.id !== id && !c.blocked)
+      await cmd("skip", { person: c.profile.id });
+  await cmd("previewed", { text: (await view()).opener });
+  if (opener) {
+    await cmd("edit", {
+      revision: 0,
+      original: (await view()).opener,
+      text: opener,
+    });
+    await cmd("previewed", { text: opener });
+  }
+  await cmd("jump");
+  await advance(10);
+  expect((await view()).history).toHaveLength(1);
+  const approve = async (text: string) => {
+    await cmd("approve", { text, revision: (await view()).revision });
+    await advance(10);
+  };
+  return { view, cmd, advance, approve };
+}
+
+test("a prospect answers the message that was sent, asks for a call and books it", async () => {
+  const opener = "hey Maya! who picks the headline number on Fridays?";
+  const lines = [
+    { move: "reply", text: "me, usually — five minutes before it goes out" },
+    // Viktor wouldn't read this as asking for a call.
+    { move: "meet", text: "ok that would save my Friday" },
+    { move: "book", text: "" },
+  ];
+  const calls = model({
+    prospect: () => lines[calls.prospect.length - 1],
+    replies: () => ({
+      direct: "five minutes is tight",
+      curious: "what do you check first?",
+      brief: "ha, same here",
+    }),
+  });
+  const { view, advance, approve } = await sent("maya", "Nina", opener);
+  await advance(21000);
+  expect((await view()).history).toHaveLength(1);
+  await advance(1000);
+  expect(calls.prospect[0].input.history).toEqual([
+    { from: "sender", text: opener },
+  ]);
+  let maya = await view();
+  expect(maya.history.at(-1)).toMatchObject({
+    incoming: true,
+    body: "me, usually, five minutes before it goes out",
+  });
+  expect(calls.replies[0].input.history.at(-1)!.text).toBe(
+    maya.history.at(-1)!.body,
+  );
+  expect(maya).toMatchObject({
+    source: "model",
+    ending: "",
+    choices: [
+      "five minutes is tight",
+      "what do you check first?",
+      "ha, same here",
+    ],
+  });
+
+  await approve(maya.choices[1]);
+  await advance(27000);
+  maya = await view();
+  expect(maya.history.at(-1)!.body).toBe(
+    "ok that would save my Friday. can we set up a call?",
+  );
+  expect(maya.choices).toHaveLength(3);
+  for (const choice of maya.choices)
+    expect(choice.split(calendar)).toHaveLength(2);
+  expect(maya.choices[0]).toMatch(/^five minutes is tight /);
+
+  await approve(maya.choices[0]);
+  expect((await view()).booked).toBe(false);
+  await advance(38000);
+  expect(await view()).toMatchObject({ booked: true, status: "Booked" });
+});
+
+test("each prospect gets their own persona, and Ben never answers", async () => {
+  const calls = model({ prospect: () => ({ move: "ignore", text: "" }) });
+  for (const [id, employee] of [
+    ["maya", "Nina"],
+    ["jo", "Nina"],
+    ["rosa", "Leo"],
+    ["ben", "Alex"],
+  ]) {
+    const { view, advance } = await sent(id, employee);
+    await advance(120000);
+    expect((await view()).history).toHaveLength(1);
+  }
+  expect(calls.prospect).toHaveLength(3);
+  expect(calls.prospect[0].system).toContain("lowercase");
+  expect(calls.prospect[1].system).toContain("Just hired someone");
+  expect(calls.prospect[2].system).toContain("confidential");
+});
+
+test("a turned-down intro closes even when the wording is soft", async () => {
+  model({
+    prospect: () => ({ move: "pass", text: "Bit much for a Monday, Nina" }),
+  });
+  const { view, advance } = await sent("jo", "Nina", "buy Viktor today, Jo!!");
+  await advance(86000);
+  expect(await view()).toMatchObject({ status: "Not interested", choices: [] });
+});
+
+test.each([
+  ["a link", { move: "reply", text: "see jo-morris.example/brief" }],
+  ["an accidental refusal", { move: "reply", text: "not for me to decide" }],
+  ["a booking without a link", { move: "book", text: "" }],
+  ["an empty reply", { move: "reply", text: " " }],
+  ["a provider error", undefined],
+])("falls back to the script after %s", async (_name, answer) => {
+  model({ prospect: () => answer });
+  const { view, advance } = await sent("jo", "Nina");
+  await advance(86000);
+  const jo = await view();
+  expect(jo.history.at(-1)!.body).toBe(persona("jo")!.script.first);
+  expect(jo).toMatchObject({ blocked: null, booked: false });
+  expect(jo.choices).toHaveLength(3);
+});
+
+test("a reply written for an older message is dropped", async () => {
+  let release = () => {};
+  model({
+    prospect: async () => {
+      await new Promise<void>((resolve) => (release = resolve));
+      return { move: "reply", text: "late answer" };
+    },
+  });
+  const { view, cmd, advance } = await sent("maya", "Nina");
+  await vi.advanceTimersByTimeAsync(22000);
+  await cmd("inbound", { event: "real", text: "what does it cost?" });
+  await vi.advanceTimersByTimeAsync(10);
+  const { revision } = await view();
+  await cmd("approve", { revision, text: "let me ask Sam" });
+  await vi.advanceTimersByTimeAsync(10);
+  release();
+  await advance(10);
+  expect((await view()).history.map((m) => m.body)).toEqual([
+    expect.any(String),
+    "what does it cost?",
+    "let me ask Sam",
+  ]);
+});
+
+test.each([
+  {
+    name: "claims about the product",
+    message: "does it work with our CRM?",
+    unsafe: ["yes, it works with your CRM", "yep, it connects to that"],
+    safe: "not sure, let me check with Sam",
+  },
+  {
+    name: "a call nobody asked for",
+    message: "no call please, just tell me here",
+    unsafe: ["Sam can do a quick call", `sure, ${calendar}`],
+    safe: "happy to keep it here",
+  },
+  {
+    name: "invented numbers",
+    message: "is anyone else in my field using this?",
+    unsafe: ["yep, 40 agencies do", "about 12 so far"],
+    safe: "let me check with Sam who else uses it",
+  },
+])("suggestions never include $name", async ({ message, unsafe, safe }) => {
+  model({
+    replies: () => ({ direct: unsafe[0], curious: unsafe[1], brief: safe }),
+  });
+  const { view, cmd, advance } = await sent("maya", "Nina");
+  await cmd("inbound", { event: "ask", text: message });
+  await advance(10);
+  const { choices } = await view();
+  expect(choices).toHaveLength(3);
+  expect(choices[0]).toBe(safe);
+  for (const text of unsafe) expect(choices).not.toContain(text);
+  expect(choices.join(" ")).not.toContain(calendar);
+});
+
+test("a question about the sender's habits is not a product question", async () => {
+  model({
+    replies: () => ({
+      direct: "mostly from last week’s notes",
+      curious: "same way every time, how about you?",
+      brief: "by hand, sadly",
+    }),
+  });
+  const { view, cmd, advance } = await sent("maya", "Nina");
+  await cmd("inbound", {
+    event: "ask",
+    text: "how does your team handle theirs?",
+  });
+  await advance(10);
+  expect((await view()).choices[0]).toBe("mostly from last week’s notes");
+});
+
+// The scripts only work if Viktor reads them the way they are meant.
+test.each([
+  ["maya", true],
+  ["rosa", false],
+  ["jo", false],
+  ["c", true],
+  ["a", false],
+  ["b", false],
+])("without a model %s follows a script Viktor understands", (id, keen) => {
+  const { first, second } = persona(id)!.script;
+  expect(decision(first)).toMatchObject({ offer: keen, closed: null });
+  // The lukewarm ones never ask for a call.
+  expect(decision(second)).toMatchObject({
+    offer: !["jo", "b"].includes(id),
+    closed: null,
+  });
+});

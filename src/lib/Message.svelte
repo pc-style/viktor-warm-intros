@@ -18,6 +18,8 @@
     replies: (id: string) => Post[];
     thread: (id: string) => void;
     unread: (id: string) => void;
+    /** Undefined unless the reader wrote the message in this demo. */
+    remove: (id: string) => (() => void) | undefined;
   };
   export const [conversation, setConversation] = createContext<Conversation>();
   // Slack’s markup, one level deep: `code`, *bold*, _italic_, ~strike~, links and mentions.
@@ -79,6 +81,7 @@
   let body = $state<HTMLDivElement>();
   const reactions = $derived(room.reactions(id) ?? initial),
     replies = $derived(room.replies(id)),
+    remove = $derived(room.remove(id)),
     faces = $derived([...new Set(replies.map((r) => r.from))].slice(0, 5));
   function react(symbol: string) {
     const current = reactions[symbol] ?? [];
@@ -224,6 +227,15 @@
           >
             Copy message
           </button>
+          {#if remove}<button
+              class="danger"
+              onclick={() => {
+                close();
+                remove();
+              }}
+            >
+              Delete message
+            </button>{/if}
         </div>{/snippet}
     </Popover>
   </div>
@@ -314,6 +326,9 @@
     border-radius: 3px;
     background: #1d9bd11a;
     color: #1264a3;
+  }
+  :global(#v .sl) .menu > .danger {
+    color: #e01e5a;
   }
   :global(#v .sl) .reactions {
     display: flex;

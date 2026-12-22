@@ -251,6 +251,117 @@ test("pause, customer conversion, fresh window, then disconnect", async () => {
   await advance(86400000);
   expect(await ledger()).toHaveLength(1);
 });
+test("undoing a skip puts the person back in front with a fresh window, still one intro a day", async () => {
+  const { cmd, view, advance, ledger } = await setup("web:");
+  const preview = async (person: string) => {
+    const r = (await view()).find((c) => c.profile.id === person)!;
+    await cmd("previewed", { person, text: r.opener });
+  };
+  await preview("maya");
+  await advance(600000);
+  await cmd("skip");
+  await preview("jo");
+  await advance(600000);
+  await cmd("unskip");
+  expect(
+    (await view()).slice(0, 2).map((c) => [c.profile.id, c.status]),
+  ).toEqual([
+    ["maya", "Preview ready"],
+    ["jo", "Queued"],
+  ]);
+  await preview("maya");
+  // Both earlier timers run out in here.
+  await advance(899990);
+  expect(await ledger()).toHaveLength(0);
+  await advance(50);
+  expect((await ledger()).map((a) => a.body)).toEqual([
+    expect.stringContaining("Maya"),
+  ]);
+  await preview("jo");
+  await advance(3600000);
+  expect(await ledger()).toHaveLength(1);
+});
+test("undo works while paused and nothing sends until resume", async () => {
+  const { cmd, view, advance, ledger } = await setup();
+  await cmd("skip");
+  await cmd("pause");
+  await cmd("unskip");
+  await advance(3600000);
+  expect(await ledger()).toHaveLength(0);
+  await cmd("resume");
+  expect((await view())[0].profile.id).toBe("maya");
+  await advance(899990);
+  expect(await ledger()).toHaveLength(0);
+  await advance(20);
+  expect((await ledger())[0].body).toContain("Maya");
+});
+test("only the employee's own skip can be undone", async () => {
+  const { t, token, cmd, view, advance } = await setup();
+  const blocked = async (id: string, employee?: "Leo") =>
+    (await view(false, employee)).find((c) => c.profile.id === id)?.blocked;
+  await cmd("connect", { employee: "Leo" });
+  await expect(
+    cmd("unskip", { employee: "Leo", person: "eli" }),
+  ).rejects.toThrow();
+  expect(await blocked("eli", "Leo")).toBe("Opted out");
+  for (const person of ["oliver", "priya", "jo"])
+    await expect(cmd("unskip", { person })).rejects.toThrow();
+
+  // A later opt-out replaces a skip.
+  const { profile } = (await view()).find((c) => c.profile.id === "jo")!;
+  const reimport = (p: object) =>
+    t.mutation(internal.intros.importNetwork, {
+      token,
+      employee: "Alex",
+      account: "other",
+      remote: false,
+      profiles: [{ ...profile, employee: "Alex", ...p }],
+    });
+  await cmd("skip", { person: "jo" });
+  await cmd("skip");
+  await reimport({ suppression: "Opted out" });
+  await expect(cmd("unskip", { person: "jo" })).rejects.toThrow();
+  expect(await blocked("jo")).toBe("Opted out");
+  await cmd("unskip");
+  expect(await blocked("maya")).toBeNull();
+
+  // She opts out after her intro went out.
+  await advance(900010);
+  await cmd("inbound", { event: "stop", text: "Please stop." });
+  await expect(cmd("unskip")).rejects.toThrow();
+  expect(await blocked("maya")).toBe("Opted out");
+});
+test("a company that became a customer stays out after a skip", async () => {
+  const { t, token, cmd, view } = await setup();
+  const { profile } = (await view())[0];
+  await t.mutation(internal.intros.importNetwork, {
+    token,
+    employee: "Leo",
+    account: "other",
+    remote: false,
+    profiles: [{ ...profile, id: "colleague", employee: "Leo" }],
+  });
+  await cmd("skip");
+  await cmd("customer", { employee: "Leo", person: "colleague" });
+  await expect(cmd("unskip")).rejects.toThrow();
+  expect((await view()).find((c) => c.profile.id === "maya")?.blocked).toBe(
+    "Existing customer",
+  );
+});
+test("undoing a skip made while the draft was being written gets a new draft", async () => {
+  vi.stubEnv("ANTHROPIC_API_KEY", "test-only");
+  vi.stubGlobal("fetch", async () =>
+    claude({ drafts: ["how do you pick what makes the Friday page?"] }),
+  );
+  const { cmd, view, advance } = await setup("web:");
+  await cmd("skip");
+  await advance(50);
+  await cmd("unskip");
+  await advance(50);
+  const [maya] = await view();
+  expect(maya).toMatchObject({ source: "model", awaitingPreview: true });
+  expect(maya.opener).toContain("makes the Friday page?");
+});
 test("private thread, duplicate events, stale approval and a confirmed link", async () => {
   const { cmd, advance, view, ledger } = await setup();
   await cmd("private");

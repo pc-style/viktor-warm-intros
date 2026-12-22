@@ -106,6 +106,7 @@ test.each([
   ["leave Jo out, she just changed jobs", "skip", "Jo Morris"],
   ["skip her", "skip", "Maya Chen"],
   ["keep Jo private", "private", "Jo Morris"],
+  ["Pause intros", "pause", ""],
 ])(
   "“%s” offers a command that works, even if the model is down",
   async (message, intent, person) => {
@@ -129,7 +130,8 @@ test("resume and share undo pause and private", async () => {
   const { ask, run, view, contact } = await setup();
   await run("pause");
   await run("private");
-  expect((await ask("resume")).intent).toBe("resume");
+  for (const label of ["resume", "Resume intros"])
+    expect((await ask(label)).intent).toBe("resume");
   expect(await ask("share Maya with Sales")).toMatchObject({
     intent: "share",
     person: "Maya Chen",
@@ -138,6 +140,29 @@ test("resume and share undo pause and private", async () => {
   await run("share");
   expect((await view()).paused).toBe(false);
   expect((await contact("maya")).private).toBe(false);
+});
+
+test("a skip can be undone from chat, with or without the model", async () => {
+  const { ask, run, contact } = await setup();
+  await run("skip");
+  const back = { intent: "unskip", person: "Maya Chen", text: "" };
+  // The DM has moved on to Jo, so none of these can lean on who is in focus.
+  for (const message of ["undo", "bring her back", "can you put Maya back?"])
+    expect(await ask(message, [], "jo")).toEqual(back);
+  expect(model).not.toHaveBeenCalled();
+  reply("unskip");
+  expect(await ask("hm, that was a misclick", [], "jo")).toEqual(back);
+  expect((await ask("who did you rule out?", [], "jo")).text).toMatch(
+    /^I left out Dana[^.]*Priya[^.]*\. You skipped Maya\.$/,
+  );
+  await run("skip", "jo");
+  expect(await ask("undo", [], "")).toMatchObject({
+    intent: "answer",
+    text: "Who should I bring back, Maya or Jo?",
+  });
+  await run("unskip");
+  expect((await contact("maya")).blocked).toBeNull();
+  expect((await contact("jo")).blocked).toBe("Skipped");
 });
 
 test.each([
@@ -149,6 +174,7 @@ test.each([
   "pause Jo",
   "skip Jo and Maya",
   "stop mentioning Brightside",
+  "put that line back",
 ])("“%s” is not a skip or pause", async (message) => {
   const { ask } = await setup();
   expect((await ask(message)).intent).not.toMatch(/skip|pause/);
@@ -164,6 +190,10 @@ test.each<[string, string, string, RegExp, string[]?]>([
   ["resume", "", "", /already running/],
   ["share", "Maya Chen", "", /isn’t private/],
   ["pause", "", "", /already paused/, ["pause"]],
+  ["rewrite", "Maya Chen", "hey Maya!", /paused.*Resume intros/, ["pause"]],
+  ["unskip", "Jo Morris", "", /haven’t skipped Jo/],
+  ["unskip", "Oliver Grant", "", /only undo your own.*already a customer/],
+  ["unskip", "", "", /haven’t skipped anyone/],
   ["private", "Maya Chen", "", /already private/, ["private"]],
   ["skip", "Maya Chen", "", /already went out/, ["send"]],
   ["rewrite", "Maya Chen", "hey again!", /No reply yet/, ["send"]],
@@ -195,6 +225,7 @@ test.each<[string, RegExp]>([
   ["Why Maya over Jo?", /worked with Maya.*19 days.*Jo.*70 days/],
   ["Why her over Jo?", /worked with Maya.*19 days.*Jo.*70 days/],
   ["Who did you rule out and why?", /Dana.*Oliver.*customer.*Priya/],
+  ["Who did you rule out?", /Dana.*Oliver.*customer.*Priya/],
   ["what's the 15 minute thing?", /15 minutes to skip, edit or pause/],
   ["when does this go out?", /Maya’s intro goes out in 15 minutes/],
   ["do I get the $100 for a call?", /becomes a customer.*call doesn’t count/],
@@ -214,7 +245,8 @@ test.each<[string, RegExp]>([
 test("without the model, “shorter” only cuts sentences the employee has seen", async () => {
   const { ask, contact } = await setup();
   const { opener } = await contact("maya");
-  const short = await ask("Make it shorter and less salesy");
+  const short = await ask("Make it shorter");
+  expect(await ask("Make it shorter and less salesy")).toEqual(short);
   expect(short).toMatchObject({ intent: "rewrite", person: "Maya Chen" });
   expect(short.text).toMatch(/^hey Maya!.*Northline\?$/);
   expect(opener.startsWith(short.text)).toBe(true);

@@ -501,8 +501,9 @@ async function excludeCompany(
   });
   for (const member of await workspace(ctx, token)) {
     for (const existing of await rows(ctx, member)) {
+      // A skip can be undone, so it must not hide that the company became a customer.
       if (
-        !existing.blocked &&
+        (!existing.blocked || existing.blocked === "Skipped") &&
         !existing.won &&
         companyKey(existing.profile.company) === companyKey(company)
       )
@@ -735,6 +736,19 @@ export const command = mutation({
         manual: true,
       });
       return;
+    }
+    if (op === "unskip" && r.blocked === "Skipped") {
+      await ctx.db.patch("referrals", r._id, { blocked: null });
+      // Whoever moved up waits again, or both would hold a send window.
+      for (const c of await rows(ctx, s))
+        if (c.due || c.awaitingPreview)
+          await ctx.db.patch("referrals", c._id, {
+            due: undefined,
+            awaitingPreview: false,
+          });
+      // Skipping while the draft was being written threw that draft away.
+      if (!r.source && modelEnabled()) await generate(ctx, r._id, 0);
+      return schedule(ctx, s);
     }
     if (r.blocked) throw stale();
     if (op === "convert" && r.booked) {

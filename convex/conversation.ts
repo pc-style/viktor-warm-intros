@@ -263,6 +263,11 @@ export type Contact = Pick<
 export type Queue = { contacts: Contact[]; paused: boolean; offset: number };
 
 const first = (c: Contact) => c.profile.name.split(" ")[0];
+const skipped = (c: Contact) => c.blocked === "Skipped";
+const list = (items: string[], word = "and") =>
+  [items.slice(0, -1).join(", "), ...items.slice(-1)]
+    .filter(Boolean)
+    .join(` ${word} `);
 const words = (s: string) =>
   normalize(s)
     .replace(/'s\b/g, "")
@@ -297,7 +302,22 @@ const pauseAll = RegExp(
 const resumeAll = RegExp(
   `${please}(?:resume|unpause|restart|start sending|start (?:the |my )?intros)${queueWords}${end}`,
 );
+const undoSkip = RegExp(
+  `${please}(?:undo|unskip)(?: (?:that|this|it|the|my|last|skip))*${end}`,
+);
 const people: [Suggestion["intent"], RegExp][] = [
+  [
+    "unskip",
+    RegExp(
+      `${please}(?:unskip|restore|undo skipping|undo (?:the |my )?skip (?:on|for|of)|undo) (.+?)${end}`,
+    ),
+  ],
+  [
+    "unskip",
+    RegExp(
+      `${please}(?:bring|put|add) (.+?) back(?: (?:in|into|to|on))?(?: (?:the|my) (?:queue|list))?${end}`,
+    ),
+  ],
   [
     "private",
     RegExp(
@@ -322,12 +342,18 @@ const people: [Suggestion["intent"], RegExp][] = [
 // Only a message that is plainly a command counts. "Should I skip Jo?" is a question.
 export function command(
   message: string,
-  { contacts }: Queue,
+  { contacts, paused }: Queue,
   focus: string,
 ): Suggestion | null {
   const text = normalize(message);
   if (pauseAll.test(text)) return { intent: "pause", person: "", text: "" };
   if (resumeAll.test(text)) return { intent: "resume", person: "", text: "" };
+  // A bare "undo" right after a pause is more likely about the pause.
+  if (
+    undoSkip.test(text) &&
+    (text.includes("skip") || (!paused && contacts.some(skipped)))
+  )
+    return { intent: "unskip", person: "", text: "" };
   for (const [intent, pattern] of people) {
     const match = pattern.exec(text);
     if (!match) continue;
@@ -343,11 +369,12 @@ export function command(
     // means whoever the DM is showing.
     if (
       !who &&
-      intent === "skip" &&
+      intent.endsWith("skip") &&
       !/\b(?:her|him|them|one|person)\b/.test(target) &&
-      !/\bskip\b/.test(match[0])
+      !/skip/.test(match[0])
     )
       continue;
+    if (!who && intent === "unskip") return { intent, person: "", text: "" };
     const matches = contacts.filter((c) =>
       who ? called(c, who) : c.profile.name === focus,
     );
@@ -366,15 +393,16 @@ const exclusions: Record<string, (c: Contact) => string> = {
   "Already contacted by a teammate": () => "a teammate already reached out",
   "Opted out": () => "they asked us not to get in touch",
   "Not interested": () => "they said no thanks",
-  Skipped: () => "you skipped them",
   "Outreach stopped": () => "you stopped the outreach",
 };
 const exclusion = (c: Contact) =>
   exclusions[c.blocked!]?.(c) ?? c.blocked!.toLowerCase();
 const ruledOut = (c: Contact) =>
-  c.revision
-    ? `I’ve stopped with ${first(c)}: ${exclusion(c)}.`
-    : `I left ${first(c)} out: ${exclusion(c)}.`;
+  skipped(c)
+    ? `You skipped ${first(c)}. Say “bring ${first(c)} back” to undo it.`
+    : c.revision
+      ? `I’ve stopped with ${first(c)}: ${exclusion(c)}.`
+      : `I left ${first(c)} out: ${exclusion(c)}.`;
 export const minutes = (c: Contact, { offset }: Queue) =>
   Math.max(0, Math.ceil((c.due! - offset - Date.now()) / 60000));
 function when(c: Contact, queue: Queue) {
@@ -449,19 +477,14 @@ function trim(text: string, c: Contact, queue: Queue): Suggestion {
   ) {
     const lines = draft.split(/(?<=[.!?])\s+/);
     const question = lines.findIndex((line) => line.endsWith("?"));
-    return {
-      intent: "rewrite",
-      person: c.profile.name,
-      text: lines
-        .filter(
-          (line, i) =>
-            i === 0 ||
-            i === question ||
-            line.includes(calendar) ||
-            keep.some((word) => has(line, word)),
-        )
-        .join(" "),
-    };
+    const short = lines.filter(
+      (line, i) =>
+        i === 0 ||
+        i === question ||
+        line.includes(calendar) ||
+        keep.some((word) => has(line, word)),
+    );
+    return { intent: "rewrite", person: c.profile.name, text: short.join(" ") };
   }
   if (kept && keep.length)
     return say(`${first(c)}’s draft already covers that.`, c.profile.name);
@@ -506,6 +529,17 @@ function explain(message: string, queue: Queue, focus: string): Suggestion {
     return say(
       "Sales can see a thread once its intro goes out. Mark someone private and that thread stays between us.",
     );
+  if (
+    (asks(/\bundo\b/) && contacts.some(skipped)) ||
+    (asks(/\bskip/) && asks(/\b(?:undo|reverse|back)\b/))
+  )
+    return say(
+      `You can undo any skip, but someone who opted out stays out.${contacts
+        .filter(skipped)
+        .slice(0, 1)
+        .map((r) => ` Say “bring ${first(r)} back” to undo that one.`)
+        .join("")}`,
+    );
   if (asks(/\b(?:minutes?|veto|window|stop|undo|unsend|recall|cancel)\b/))
     return about(
       `Once I show you a draft, you have 15 minutes to skip, edit or pause. After that I send it, and I can’t take it back.${c?.due && !paused ? ` ${first(c)}’s goes out ${when(c, queue)}.` : ""}`,
@@ -527,20 +561,18 @@ function explain(message: string, queue: Queue, focus: string): Suggestion {
     )
   ) {
     const out = contacts
-      .filter((r) => r.blocked && !r.revision)
+      .filter((r) => r.blocked && !r.revision && !skipped(r))
       .map((r) => `${first(r)} (${exclusion(r)})`);
-    const last =
-      out.length > 4 ? `${out.length - 3} more` : out[out.length - 1];
-    const rest = out.slice(0, out.length > 4 ? 3 : -1).join(", ");
+    if (out.length > 4) out.splice(3, out.length, `${out.length - 3} more`);
+    const mine = contacts.filter(skipped).map(first);
     return say(
-      out.length
-        ? `I left out ${rest && `${rest} and `}${last}.`
-        : "I haven’t left anyone out.",
+      (out.length ? `I left out ${list(out)}.` : "I haven’t left anyone out.") +
+        (mine.length ? ` You skipped ${list(mine)}.` : ""),
     );
   }
   if (c && question && asks(/\bskip\b/) && !c.blocked && !c.revision)
     return about(
-      `If you skip ${first(c)}, nothing goes out and I move on to the next person. ${bond(c)}`,
+      `If you skip ${first(c)}, nothing goes out and I move on to the next person. You can undo it. ${bond(c)}`,
     );
   if (
     c &&
@@ -644,6 +676,17 @@ export function settle(
     return say("New intros are already running.");
   if (intent === "pause" || intent === "resume")
     return { intent, person: "", text: "" };
+  // The DM moves on to the next person after a skip, so "undo" never means focus.
+  if (intent === "unskip" && !person) {
+    const back = contacts.filter(skipped);
+    if (back.length !== 1)
+      return say(
+        back.length
+          ? `Who should I bring back, ${list(back.map(first), "or")}?`
+          : "You haven’t skipped anyone.",
+      );
+    person = back[0].profile.name;
+  }
   const matches = named(words(person || focus), contacts);
   const c = matches.length === 1 ? matches[0] : undefined;
   if (intent === "answer") return say(tidy(text), person && c?.profile.name);
@@ -657,6 +700,14 @@ export function settle(
     return c.private
       ? yes
       : no(`${name} isn’t private, so Sales sees the thread once it’s sent.`);
+  if (intent === "unskip")
+    return skipped(c)
+      ? yes
+      : no(
+          c.blocked
+            ? `I can only undo your own skips. ${ruledOut(c)}`
+            : `You haven’t skipped ${name}. ${progress(c, queue)}`,
+        );
   if (c.blocked) return no(ruledOut(c));
   if (intent === "show") return yes;
   if (c.pending)
@@ -672,7 +723,11 @@ export function settle(
   if (c.drafting) return no(progress(c, queue));
   if (c.revision && !c.choices.length)
     return no(`There’s no draft for ${name} to change. ${progress(c, queue)}`);
-  if (!c.revision && !c.due && !c.awaitingPreview && !paused)
+  if (!c.revision && paused)
+    return no(
+      `New intros are paused, so I can’t save a new draft for ${name}. Resume intros, then ask me again.`,
+    );
+  if (!c.revision && !c.due && !c.awaitingPreview)
     return no(
       `${name} isn’t up yet. You can change the draft when I show it to you, before the 15 minutes start.`,
     );
@@ -683,7 +738,7 @@ export function settle(
     );
   if (normalize(draft) === normalize(c.choices[0] ?? c.opener))
     return no(
-      `I didn’t find a better version of ${name}’s draft. Tell me what to change, or edit it yourself.`,
+      `I can’t get ${name}’s draft any shorter or better. Tell me what to change, or edit it yourself.`,
     );
   return { ...yes, text: draft };
 }

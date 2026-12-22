@@ -15,13 +15,14 @@ import { employee } from "./team";
 
 export const update = mutation({
   args: {
+    secret: v.optional(v.string()),
     token: v.string(),
     employee,
     person: v.string(),
     op: v.union(v.literal("won"), v.literal("paid")),
   },
-  handler: async (ctx, { token, employee, person, op }) => {
-    token = (await authorize(ctx, token, employee, true)).token;
+  handler: async (ctx, { secret, token, employee, person, op }) => {
+    token = (await authorize(ctx, secret, token, employee, true)).token;
     const r = await ctx.db
       .query("referrals")
       .withIndex("prospect", (q) =>

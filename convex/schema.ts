@@ -69,6 +69,7 @@ export default defineSchema({
     opener: v.string(),
     drafting: v.optional(v.boolean()),
     source: v.optional(v.union(v.literal("model"), v.literal("template"))),
+    notice: v.optional(v.string()),
     suggestions: v.optional(v.array(v.string())),
     blocked: v.union(v.string(), v.null()),
     private: v.boolean(),

@@ -2,7 +2,7 @@
 
 The browser only talks to Vercel. The `/demo` server route calls Convex, and only Convex calls Anthropic.
 
-The build picks the mode. With `PUBLIC_CONVEX_URL` set, the site uses that Convex deployment. Without it, the workflow runs offline in each visitor’s browser with template drafts and no AI. A hosted site also switches a tab to offline mode when Convex is down as the page first loads. A malformed URL fails the build, so Vercel keeps serving the previous deployment.
+The build picks the mode. With `PUBLIC_CONVEX_URL` set, the site uses that Convex deployment. Without it, the workflow runs offline in each visitor’s browser with template drafts and no AI. A hosted site also switches a tab to offline mode when Convex returns an error or takes longer than 5 seconds as the page first loads. A malformed URL fails the build, so Vercel keeps serving the previous deployment.
 
 ## Where each variable goes
 

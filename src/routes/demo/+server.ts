@@ -8,8 +8,19 @@ import { employees, type Employee } from "../../../convex/team";
 const client = new ConvexHttpClient(
   process.env.PUBLIC_CONVEX_URL || "http://127.0.0.1:3210",
 );
-const result = async (token: string, sales: boolean, employee: Employee) =>
-  json(await client.query(api.intros.view, { token, sales, employee }), {
+// Only GET gives up on a hung Convex. A POST can wait on the model, and retrying it
+// could repeat an action.
+const reader = new ConvexHttpClient(client.url, {
+  fetch: (input, init) =>
+    fetch(input, { ...init, signal: AbortSignal.timeout(5000) }),
+});
+const result = async (
+  token: string,
+  sales: boolean,
+  employee: Employee,
+  convex = client,
+) =>
+  json(await convex.query(api.intros.view, { token, sales, employee }), {
     headers: { "cache-control": "private,no-store" },
   });
 export const GET: RequestHandler = async ({ cookies, url }) => {
@@ -27,7 +38,18 @@ export const GET: RequestHandler = async ({ cookies, url }) => {
     .enum(employees)
     .safeParse(url.searchParams.get("employee") ?? "Nina");
   if (!employee.success) error(400);
-  return result(token, url.searchParams.has("sales"), employee.data);
+  try {
+    return await result(
+      token,
+      url.searchParams.has("sales"),
+      employee.data,
+      reader,
+    );
+  } catch (e) {
+    if (e instanceof Error && e.name === "TimeoutError")
+      error(503, "Convex timed out");
+    throw e;
+  }
 };
 const payload = z
   .object({

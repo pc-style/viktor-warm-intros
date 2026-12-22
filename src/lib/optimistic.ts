@@ -1,3 +1,4 @@
+import { explain } from "../../convex/targeting";
 import type { View } from "./live";
 
 export type Intent = {
@@ -42,12 +43,26 @@ function change(c: Contact, op: string, text: string): Partial<Contact> {
     case "share":
       return { private: op === "private" };
     case "skip":
-      return { blocked: "Skipped", status: "Skipped", due: undefined };
+      return {
+        blocked: "Skipped",
+        status: "Skipped",
+        stage: "Closed",
+        due: undefined,
+        drafting: false,
+        why: explain(c.profile, "Skipped"),
+      };
+    case "unskip":
+      return {
+        blocked: null,
+        status: "Queued",
+        why: explain(c.profile, null),
+      };
     case "edit":
       return {
         opener: text,
         due: undefined,
         awaitingPreview: true,
+        source: "employee",
         status: "Preview ready",
       };
     case "jump":
@@ -63,7 +78,7 @@ function change(c: Contact, op: string, text: string): Partial<Contact> {
         drafting: true,
         source: undefined,
         due: undefined,
-        awaitingPreview: false,
+        awaitingPreview: undefined,
         status: c.revision ? "Drafting replies…" : "Writing intro…",
       };
     case "advance":
@@ -78,9 +93,19 @@ function change(c: Contact, op: string, text: string): Partial<Contact> {
         ],
       };
     case "book":
-      return { ...answered, booked: true, status: "Booked" };
+      return {
+        ...answered,
+        booked: true,
+        status: "Booked",
+        stage: "Booked",
+        // Viktor writes Sam's summary next, unless the thread is private.
+        briefing: !c.private && !c.briefed,
+      };
     case "convert":
-      return { won: true, status: "Customer" };
+    case "won":
+      return { won: true, status: "Customer", stage: "Won" };
+    case "paid":
+      return { paidAt: Date.now() };
     default:
       return {};
   }

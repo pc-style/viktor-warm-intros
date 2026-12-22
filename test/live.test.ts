@@ -2,18 +2,28 @@ import { convexTest } from "convex-test";
 import { afterEach, expect, test, vi } from "vitest";
 import schema from "../convex/schema";
 import { api } from "../convex/_generated/api";
+import type { ModelResult } from "../convex/model";
+import type { View } from "../src/lib/live";
 import { predict } from "../src/lib/optimistic";
 
 const modules = import.meta.glob("../convex/**/*.ts");
-// INTRO_MODEL_URL turns generation on here, whichever provider convex/model.ts calls.
-let model: () => Promise<never>;
+const usage = { inputTokens: 0, outputTokens: 0 };
+const down = async (): Promise<ModelResult<object>> => ({
+  data: null,
+  usage,
+  error: "network",
+});
+const says = (data: object) =>
+  vi.fn<typeof down>(async () => ({ data, usage, error: null }));
+const hung = () => new Promise<never>(() => {});
+let model: typeof down | undefined;
 vi.mock("../convex/model", () => ({
-  generateJSON: () => model(),
-  modelEnabled: () => !!process.env.INTRO_MODEL_URL,
+  generateJSON: () => model!(),
+  modelEnabled: () => !!model,
 }));
 afterEach(() => {
   vi.useRealTimers();
-  vi.unstubAllEnvs();
+  model = undefined;
 });
 async function setup() {
   vi.useFakeTimers();
@@ -50,9 +60,12 @@ async function setup() {
 
 test("optimistic clicks show what the server then confirms", async () => {
   const { view, maya, advance, run, preview } = await setup();
-  const shown = (v: Awaited<ReturnType<typeof view>>) => ({
+  // Only the server knows these times, so a guess leaves them for its answer.
+  const shown = (v: View) => ({
     paused: v!.paused,
-    contacts: v!.contacts,
+    contacts: v!.contacts.map(
+      ({ lastActivity, bookedAt, callAt, wonAt, ...c }) => c,
+    ),
   });
   async function check(op: string, text?: string) {
     const before = await view(),
@@ -63,13 +76,24 @@ test("optimistic clicks show what the server then confirms", async () => {
     await run(op, text);
     const after = await view();
     if (op === "inbound") {
-      const last = (v: typeof before) =>
+      const last = (v: View) =>
         v!.contacts.find((c) => c.profile.id === "maya")!.history.at(-1);
       expect(last(guess)).toMatchObject({ body: text, incoming: true });
       expect(last(after)).toMatchObject({ body: text, incoming: true });
       // The confirmed message has a new revision, so the guess can't add it twice.
       expect(predict(after, intent)).toEqual(after);
     } else expect(shown(guess), op).toEqual(shown(after));
+  }
+  await preview();
+  // Only the server knows who is next after these, so compare the person clicked.
+  for (const op of ["skip", "unskip"]) {
+    const guess = predict(await view(), { op, person: "maya", revision: 0 });
+    await run(op);
+    const { blocked, why } = await maya();
+    expect(guess!.contacts.find((c) => c.profile.id === "maya")).toMatchObject({
+      blocked,
+      why,
+    });
   }
   await preview();
   await check("private");
@@ -111,9 +135,52 @@ test("a prospect types only while a reply is on its way", async () => {
   expect(await maya()).toMatchObject({ typing: false, revision: 1 });
 });
 
+test("a prospect who sends nothing stops typing, even when the model never answers", async () => {
+  const { maya, advance, run, preview } = await setup();
+  await preview();
+  await run("jump");
+  await advance(10);
+  const silent = (model = says({ move: "ignore", text: "" }));
+  await run("advance");
+  expect((await maya()).typing).toBe(true);
+  // They're already writing, so a second click must not pay for a second reply.
+  await run("advance");
+  await advance(10);
+  expect(await maya()).toMatchObject({ typing: false, revision: 1 });
+  expect(silent).toHaveBeenCalledOnce();
+
+  model = hung;
+  await run("advance");
+  await vi.advanceTimersByTimeAsync(29000);
+  expect((await maya()).typing).toBe(true);
+  await vi.advanceTimersByTimeAsync(1100);
+  expect(await maya()).toMatchObject({ typing: false, revision: 1 });
+});
+
+test("retrying failed reply drafts asks the model again", async () => {
+  const { maya, advance, run, preview } = await setup();
+  await preview();
+  await run("jump");
+  await advance(10);
+  model = down;
+  await run("inbound", "we already do that by hand");
+  await advance(10);
+  expect(await maya()).toMatchObject({ source: "template", revision: 2 });
+  model = says({
+    asksAboutBonus: false,
+    direct: "makes sense, that’s how we started too",
+    curious: "makes sense. who puts it together?",
+    brief: "ha, been there",
+  });
+  await run("redraft");
+  await advance(10);
+  const { source, choices } = await maya();
+  expect(source).toBe("model");
+  expect(choices).toContain("ha, been there");
+});
+
 test("retrying a failed draft gets its own 30 seconds and a new preview", async () => {
-  vi.stubEnv("INTRO_MODEL_URL", "http://model.test");
-  model = () => Promise.reject(Error("down"));
+  model = down;
   const { maya, advance, run, preview } = await setup();
   await advance(10);
   expect(await maya()).toMatchObject({
@@ -123,7 +190,7 @@ test("retrying a failed draft gets its own 30 seconds and a new preview", async 
   await preview();
   await advance(20000);
 
-  model = () => new Promise(() => {});
+  model = hung;
   await run("redraft");
   await expect(run("redraft")).rejects.toThrow();
   // The first attempt's limit passes 10 seconds from now. It must not end this one.
@@ -136,11 +203,17 @@ test("retrying a failed draft gets its own 30 seconds and a new preview", async 
     source: "template",
     awaitingPreview: true,
   });
+
+  // A skip throws the unfinished retry away, so undoing it has to start another.
+  await preview();
+  await run("redraft");
+  await run("skip");
+  await run("unskip");
+  expect((await maya()).drafting).toBe(true);
 });
 
 test("a model that never answers leaves a usable template, and edits outrank a retry", async () => {
-  vi.stubEnv("INTRO_MODEL_URL", "http://model.test");
-  model = () => new Promise(() => {});
+  model = hung;
   const { maya, run, preview } = await setup();
   await vi.advanceTimersByTimeAsync(29000);
   expect((await maya()).drafting).toBe(true);
@@ -149,5 +222,11 @@ test("a model that never answers leaves a usable template, and edits outrank a r
   await preview();
   await run("edit", "hey Maya, my own words");
   await expect(run("redraft")).rejects.toThrow();
-  expect((await maya()).opener).toBe("hey Maya, my own words");
+  // Undoing a skip writes a missing draft, and this one isn't missing.
+  await run("skip");
+  await run("unskip");
+  expect(await maya()).toMatchObject({
+    drafting: false,
+    opener: "hey Maya, my own words",
+  });
 });

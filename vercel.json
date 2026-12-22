@@ -1,5 +1,4 @@
 {
-  "framework": null,
-  "buildCommand": "VITE_SANDBOX=true npm run build",
-  "outputDirectory": "build"
+  "framework": "sveltekit-1",
+  "buildCommand": "npm run build"
 }

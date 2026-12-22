@@ -1,7 +1,7 @@
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "../../convex/_generated/api";
 
-export type View = FunctionReturnType<typeof api.intros.view>;
+export type View = FunctionReturnType<typeof api.intros.view> | null;
 // The server renews a stream every 25 seconds. Longer silence means it died.
 const silence = 35000;
 

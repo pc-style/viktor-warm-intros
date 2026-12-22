@@ -141,6 +141,7 @@
 
 <svelte:window
   onkeydown={(e) => {
+    if (document.querySelector("dialog[open]")) return;
     if (e.key === "Escape") panel = "";
     if ((e.metaKey || e.ctrlKey) && e.key === "k") {
       e.preventDefault();
@@ -154,6 +155,7 @@
       alt=""
     />{:else if name === "dm"}<img src="/bot.webp" alt="" />{:else}<span
       class={big ? "portrait" : "initial"}
+      aria-hidden="true"
       style:background={color[name]}
     >
       {name[0]}
@@ -162,6 +164,7 @@
 {#snippet entry(r: string)}
   <button
     class={["r entry", { active: page === r && !panel }]}
+    aria-current={page === r && !panel}
     onclick={() => show(r)}
   >
     {#if channels.includes(r)}<Hash />{title(r).slice(1)}{:else}{@render avatar(
@@ -170,6 +173,8 @@
     {#if store.stars.includes(employee + "-" + roomKey(r, employee))}<Star
         size={13}
         fill="currentColor"
+        role="img"
+        aria-label="Starred"
       />{/if}
   </button>
 {/snippet}
@@ -179,7 +184,7 @@
       <p>{doc.body}</p>
     </details>{/each}
 {/snippet}
-<div class="r searchbar">
+<div class="r searchbar" role="navigation" aria-label="History and search">
   <button aria-label="Back" disabled={!back} onclick={back}>
     <ArrowLeft />
   </button>
@@ -191,10 +196,11 @@
   </span>
 </div>
 <div class="workspace">
-  <div class="dock">
+  <div class="dock" role="navigation" aria-label="Workspace">
     <img src="/bot.webp" alt="Viktor" />
     {#each nav as n}<button
         class={{ lit: n.label === (panel || "Home") }}
+        aria-current={n.label === (panel || "Home")}
         onclick={() => (n.label === "Home" ? show("general") : open(n.label))}
       >
         <n.icon />{n.label}
@@ -207,7 +213,7 @@
       {@render avatar(employee, true)}
     </button>
   </div>
-  <aside>
+  <aside aria-label="Channels and direct messages">
     <div class="r team">
       Viktor<button
         class="end"
@@ -245,7 +251,7 @@
     <div class="r entry">Apps</div>
     {@render entry("dm")}
   </aside>
-  <main>
+  <main tabindex="-1">
     <header class="r">
       <button
         class="mobile"
@@ -254,7 +260,8 @@
       >
         <Menu />
       </button>
-      {#if panel}<strong>{panel}</strong><button
+      {#if panel}<h1>{panel}</h1>
+        <button
           class="end"
           aria-label="Close panel"
           onclick={() => (panel = "")}
@@ -273,9 +280,11 @@
         >
           <Star fill={starred ? "#e7af29" : "none"} />
         </button>
-        {#if !channels.includes(page)}{@render avatar(page)}{/if}<strong>
+        {#if !channels.includes(page)}{@render avatar(page)}{/if}
+        <h1>
           {title(page)}
-        </strong><button
+        </h1>
+        <button
           class="end"
           aria-label="Search workspace"
           onclick={() => open("Search")}
@@ -333,11 +342,16 @@
       </section>
     {:else}
       <div class="r tabs">
-        <button class={{ chosen: !files }} onclick={() => (files = false)}>
+        <button
+          class={{ chosen: !files }}
+          aria-current={!files}
+          onclick={() => (files = false)}
+        >
           <MessageSquare />Messages
         </button>
         {#if currentFiles.length}<button
             class={{ chosen: files }}
+            aria-current={files}
             onclick={() => (files = true)}
           >
             Files
@@ -353,7 +367,15 @@
           {@render docs(currentFiles)}
         </section>
       {:else}
-        {#key page}<div class="log" bind:this={log}>
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard scrolling) -->
+        {#key page}<div
+            class="log"
+            bind:this={log}
+            role="log"
+            aria-label="Messages in {title(page)}"
+            aria-relevant="additions"
+            tabindex="0"
+          >
             <div class="day"><b>Today</b></div>
             {#if page === "general" || page === "dm"}{@render children()}{/if}
             {#if page === employee}<p class="notes">

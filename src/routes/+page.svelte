@@ -22,6 +22,7 @@
     Pause,
     Play,
   } from "@lucide/svelte";
+  import { focusContent, keepFocus } from "../lib/focus";
   import Slack from "../lib/Slack.svelte";
   import type { FunctionReturnType } from "convex/server";
   import type { api } from "../../convex/_generated/api";
@@ -255,6 +256,7 @@
     });
     return () => cancelAnimationFrame(frame);
   });
+  onMount(keepFocus);
   onMount(() => {
     employee =
       employees.find((e) => e === sessionStorage.getItem("employee")) ?? "Nina";
@@ -502,12 +504,12 @@
   {#each discussionRows as { turn, a, target }, i}
     <div class="exchange">
       {#if slack}<div class="post">
-          <span class="portrait">{employee[0]}</span>
+          <span class="portrait" aria-hidden="true">{employee[0]}</span>
           <div class="copy">
             <strong>{team[employee]}</strong>
             <div>{turn.question}</div>
           </div>
-        </div>{:else}<div class="mine">{turn.question}</div>{/if}
+        </div>{:else}<div class="mine"><span class="sr-only">You:</span>{turn.question}</div>{/if}
       <div class="post">
         <img src="/bot.webp" alt="" />
         <div class="copy">
@@ -690,11 +692,7 @@
           Reject
         </button><button
           class="outline"
-          onclick={() => {
-            draft = proposed;
-            draftKey = key;
-            editing = !editing;
-          }}
+          onclick={() => (editing ? (editing = false) : edit(c, proposed))}
         >
           {editing ? "Done" : "Edit"}
         </button>
@@ -747,10 +745,12 @@
       }}
     />
   {/if}
-  <div class="r top">
+  <button class="skip" onclick={focusContent}>Skip to conversation</button>
+  <nav class="r top" aria-label="Demo views">
     <small>Demo · No real sends</small>
     <button
       class={{ on: page === "general" }}
+      aria-current={page === "general"}
       data-tour="general"
       onclick={() => show("general")}
     >
@@ -758,17 +758,20 @@
     </button>
     {#if connected}<button
         class={{ on: page === "dm" }}
+        aria-current={page === "dm"}
         data-tour="dm"
         onclick={() => show("dm")}
       >
         Viktor DM
       </button><button
         class={{ on: page === "job" || page === "chat" }}
+        aria-current={page === "job" || page === "chat"}
         onclick={() => show("chat", current?.profile.id)}
       >
         Viktor Job
       </button>{/if}<button
       class={{ on: sales }}
+      aria-current={sales}
       data-tour="sales"
       onclick={() => show("sales")}
     >
@@ -814,12 +817,14 @@
         >
           Jump to booking <ArrowRight />
         </button>{/if}{/if}
-  </div>
+  </nav>
   {#if controlsOpen && connected && !editing && page === "dm" && current && !current.blocked && !current.pending}<div
       class="r simulator"
+      role="region"
+      aria-label="Demo controls"
     >
       {#if current.due && current === next && !data?.paused}<button
-          onclick={() => (sim = !sim)}
+          aria-expanded={sim} onclick={() => (sim = !sim)}
         >
           Scenarios
         </button>
@@ -830,7 +835,7 @@
         </button>
       {:else if current.revision && !current.booked}<button
           class="on"
-          onclick={() => (sim = !sim)}
+          aria-expanded={sim} onclick={() => (sim = !sim)}
         >
           Simulate reply
         </button>{#if current.ending && !current.reminder}<button
@@ -846,7 +851,7 @@
         </small>{/if}
     </div>{/if}
   {#if problem}<div class="notice" role="alert">{problem}</div>{/if}
-  {#if sim && current && !editing}<div class="r simulator">
+  {#if sim && current && !editing}<div class="r simulator" role="region" aria-label="Scenarios">
       {#if current.due}<button class="on" onclick={() => run("timeout", next)}>
           Send and lose receipt
         </button><button class="on" onclick={() => run("customer", current)}>
@@ -895,7 +900,7 @@
           paused={!!data?.paused}
         >
           <div class="post thread-start">
-            {#if page === "general"}<div class="portrait">S</div>{:else}<img
+            {#if page === "general"}<div class="portrait" aria-hidden="true">S</div>{:else}<img
                 src="/bot.webp"
                 alt=""
               />{/if}
@@ -1038,19 +1043,22 @@
           {#if page === "dm" && connected}{@render discussion()}{/if}
         </Slack>{/key}
     {:else}
-      <nav class="rail">
+      <nav class="rail" aria-label="Viktor">
         <img class="workspace-mark" src="/bot.webp" alt="Viktor" /><button
           class={{ current: page === "job" || page === "chat" }}
+          aria-current={page === "job" || page === "chat"}
           onclick={() => show(connected ? "chat" : "general")}
         >
           <Briefcase />Jobs
         </button><button
           class={{ current: page === "activity" }}
+          aria-current={page === "activity"}
           onclick={() => show(connected ? "activity" : "dm")}
         >
           <Inbox />Activity
         </button><button
           class={{ current: sales }}
+          aria-current={sales}
           onclick={() => show("sales")}
         >
           <LayoutGrid />Spaces
@@ -1064,16 +1072,16 @@
           </button>{/if}{#if employee === "Nina"}<img
             src="/nina.webp"
             alt="Nina"
-          />{:else}<span class="initial">{employee[0]}</span>{/if}
+          />{:else}<span class="initial" aria-hidden="true">{employee[0]}</span>{/if}
       </nav>
-      <aside>
+      <aside aria-label={sales ? "Shared inbox" : "Jobs"}>
         {#if connected}<button class="ask-viktor" onclick={() => show("chat")}>
             <img src="/bot.webp" alt="" />Ask Viktor
           </button>{/if}
         <b class="label">
           {sales ? "Shared inbox" : "Jobs"}
         </b>{#if sales}{#each contacts as c}<button
-              class={{ on: current === c }}
+              class={{ on: current === c }} aria-current={current === c}
               onclick={() => (selected = c.profile.id)}
             >
               <span>
@@ -1092,24 +1100,27 @@
             <Compass />Browse jobs
           </button>{/if}
       </aside>
-      <main>
+      <main tabindex="-1">
         <header class="r">
-          {#if sales}<Inbox />Shared inbox · Sales{:else}<span class="tile">
+          {#if sales}<Inbox /><h1>Shared inbox · Sales</h1>{:else}<span class="tile">
               <Star />
-            </span>Warm intros
+            </span><h1>Warm intros</h1>
             <button
               class={{ on: page === "chat" && !config }}
+              aria-current={page === "chat" && !config}
               onclick={() => show("chat", current?.profile.id)}
             >
               <MessageSquare />Chat
             </button><button
               class={{ on: page === "job" && !config }}
+              aria-current={page === "job" && !config}
               onclick={() => show("job")}
             >
               <ListTree />Contents
             </button><button
               class="end"
               aria-label="LinkedIn settings"
+              aria-expanded={config}
               onclick={() => (config = !config)}
             >
               <Ellipsis />
@@ -1144,7 +1155,7 @@
               </details>{/if}
             <div class="tiny">
               {#each contacts as c}<button
-                  class={{ on: current === c }}
+                  class={{ on: current === c }} aria-current={current === c}
                   onclick={() => (selected = c.profile.id)}
                 >
                   {c.profile.name}
@@ -1159,7 +1170,7 @@
                   class={m.incoming ? "bubble" : "mine"}
                   data-tour="inbox"
                 >
-                  {m.body}
+                  <span class="sr-only">{m.incoming ? current.profile.name : current.profile.employee}:</span>{m.body}
                 </div>{/each}{#if current.choices.length}<div class="answers">
                   <b>Suggested replies</b> · Awaiting {current.profile
                     .employee}’s approval{#each current.choices as t}<div
@@ -1182,7 +1193,8 @@
               </button><button onclick={() => (config = false)}>Cancel</button>
             </div>
           {:else if page === "chat"}
-            <div class="joblog">
+            <!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard scrolling) -->
+            <div class="joblog" role="log" aria-label="Chat with Viktor" aria-relevant="additions" tabindex="0">
               <div class="date">
                 {new Date(contacts[0]?._creationTime ?? clock).toLocaleString(
                   "en-US",
@@ -1265,6 +1277,7 @@
                   </div>
                   <span class="end dim">{c.status}</span>{#if c.opener}<button
                       class="on"
+                      aria-label="{details === c._id ? 'Hide' : 'View'} intro to {c.profile.name}"
                       onclick={() => (details = details === c._id ? "" : c._id)}
                     >
                       {details === c._id ? "Hide" : "View"}

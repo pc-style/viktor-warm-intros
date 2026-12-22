@@ -26,16 +26,22 @@
     ["Education", GraduationCap],
   ] as const;
   function jump(id: string) {
-    dialog.querySelector("#" + id)?.scrollIntoView({ block: "start" });
+    const section = dialog.querySelector<HTMLElement>("#" + id);
+    section?.scrollIntoView({ block: "start" });
+    section?.focus({ preventScroll: true });
   }
 </script>
 
-<dialog bind:this={dialog} aria-label="LinkedIn profile" onclose={close}>
+<dialog
+  bind:this={dialog}
+  aria-label="{profile.name} on LinkedIn"
+  onclose={close}
+>
   <header>
-    <nav>
+    <nav aria-label="Profile sections">
       <button
         class="logo"
-        aria-label="Profile top"
+        aria-label="Top of profile in LinkedIn"
         onclick={() => (dialog.scrollTop = 0)}
       >
         in
@@ -79,7 +85,7 @@
             </div>
             {#if info}<div class="affiliation">
                 <button onclick={() => jump("Experience")}>
-                  <span class="mark">
+                  <span class="mark" aria-hidden="true">
                     {profile.company[0]}
                   </span>{profile.company}
                 </button>
@@ -97,12 +103,12 @@
             </div>{/if}
         </div>
       </article>
-      {#if profile.about}<article id="About">
+      {#if profile.about}<article id="About" tabindex="-1">
           <h2>About</h2>
           {profile.about}
         </article>{/if}
       {#if info}
-        <article id="Activity">
+        <article id="Activity" tabindex="-1">
           <h2>Activity</h2>
           <div class="row">
             <img class="mini" src="/{profile.id}.webp" alt="" />
@@ -115,10 +121,10 @@
           </div>
           <p>{info.post}</p>
         </article>
-        <article id="Experience">
+        <article id="Experience" tabindex="-1">
           <h2>Experience</h2>
           <div class="row">
-            <span class="mark">{profile.company[0]}</span>
+            <span class="mark" aria-hidden="true">{profile.company[0]}</span>
             <div>
               <strong>{profile.role}</strong>
               <div>{profile.company} · Full-time</div>
@@ -136,7 +142,7 @@
             </div>
           </div>
         </article>
-        <article id="Education">
+        <article id="Education" tabindex="-1">
           <h2>Education</h2>
           <div class="row">
             <GraduationCap size={40} color="#315f8b" />
@@ -167,7 +173,7 @@
       <article>
         <h2>Company</h2>
         <div class="row">
-          <span class="mark">{profile.company[0]}</span>
+          <span class="mark" aria-hidden="true">{profile.company[0]}</span>
           <div>
             <strong>{profile.company}</strong>
             <div class="muted">

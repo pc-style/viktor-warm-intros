@@ -61,8 +61,48 @@ body {
   scale: 0.96;
 }
 #v :focus-visible {
-  outline: 2px solid #c4b5fd;
+  outline: 2px solid var(--focus, #c4b5fd);
   outline-offset: 1px;
+}
+/* The light Slack surfaces need a darker ring to reach 3:1. */
+#v .sl :is(main, aside) {
+  --focus: #1264a3;
+}
+/* These fill a clipping container, so an outer ring would be cut off. */
+#v :is(main, [role="log"]):focus-visible {
+  outline-offset: -2px;
+}
+#v :is(.write, .composer):has(textarea:focus-visible) {
+  outline: 2px solid var(--focus, #c4b5fd);
+}
+#v :is(.composer, .simulator) ::placeholder {
+  color: var(--dim);
+}
+#v h1 {
+  margin: 0;
+  font: inherit;
+}
+#v .sl h1 {
+  font-weight: 750;
+}
+#v .sr-only,
+#v .skip:not(:focus) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+#v .skip {
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  left: 8px;
+  background: var(--ink);
+  color: var(--bg);
 }
 #v .end {
   margin-left: auto;
@@ -658,6 +698,15 @@ body {
   }
   #v button:active {
     scale: 1;
+  }
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 body {

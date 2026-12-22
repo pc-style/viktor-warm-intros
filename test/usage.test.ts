@@ -1,10 +1,14 @@
 import { convexTest } from "convex-test";
+import rateLimiter from "@convex-dev/rate-limiter/test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import schema from "../convex/schema";
 import { api } from "../convex/_generated/api";
 import { recordUsage } from "../convex/usage";
 
-const modules = import.meta.glob("../convex/**/*.ts");
+const modules = import.meta.glob([
+  "../convex/**/*.ts",
+  "!../convex/convex.config.ts",
+]);
 const password = "correct-horse-battery";
 const day = "2026-12-21";
 beforeEach(() => {
@@ -29,12 +33,13 @@ const call: Call = {
 };
 function setup() {
   const t = convexTest(schema, modules);
+  rateLimiter.register(t);
   return {
     t,
     log: (extra: Partial<Call> = {}) =>
       t.action((ctx) => recordUsage(ctx, { ...call, ...extra })),
     today: async (date = day) =>
-      (await t.query(api.usage.today, { password, day: date }))!,
+      (await t.mutation(api.usage.today, { password, day: date }))!,
   };
 }
 
@@ -177,6 +182,51 @@ test("logs intros, replies and chat with what the visitor got", async () => {
   );
 });
 
+test("logs calls our own budget refused as limited, at no cost", async () => {
+  const send = vi.fn();
+  vi.stubGlobal("fetch", send);
+  vi.stubEnv("ANTHROPIC_API_KEY", "test-only");
+  vi.stubEnv("INTRO_DAILY_AI_CALLS", "0");
+  const secret = "test-secret-for-the-demo-server";
+  vi.stubEnv("INTRO_SERVER_SECRET", secret);
+  const { t } = setup();
+  const from = { secret, token: crypto.randomUUID(), employee: "Nina" };
+  const settle = async () => {
+    await vi.advanceTimersByTimeAsync(50);
+    await t.finishInProgressScheduledFunctions();
+  };
+  const command = (op: string, extra = {}) =>
+    t.mutation(api.intros.command, { ...from, person: "maya", op, ...extra });
+  const ask = () =>
+    t.action(api.drafting.ask, {
+      ...from,
+      focus: "maya",
+      recent: [],
+      message: "Why Maya?",
+    });
+  await t.action(api.provider.connect, from);
+  await settle();
+  await ask();
+  await command("jump");
+  await settle();
+  await command("inbound", { event: "a", text: "Can we schedule a call?" });
+  await settle();
+  // With the model switched off there is no call to refuse.
+  vi.stubEnv("MODEL_ENABLED", "false");
+  await ask();
+
+  const rows = await t.run((ctx) => ctx.db.query("modelCalls").take(20));
+  expect(rows.map((r) => r.feature)).toEqual([
+    "intro",
+    "intro",
+    "chat",
+    "reply",
+  ]);
+  for (const row of rows)
+    expect(row).toMatchObject({ outcome: "limited", nanoUSD: 0 });
+  expect(send).not.toHaveBeenCalled();
+});
+
 test("the kill switch logs nothing, because no call was made", async () => {
   const { log, today } = setup();
   await log({ error: "disabled" });
@@ -194,9 +244,15 @@ test("stays closed without the right password", async () => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
   const { t } = setup();
   const open = (attempt: string) =>
-    t.query(api.usage.today, { password: attempt, day });
+    t.mutation(api.usage.today, { password: attempt, day });
   expect(await open(password)).not.toBeNull();
   expect(await open("correct-horse-batterz")).toBeNull();
+  // Gateway mode checks who is calling elsewhere. This page has only the password.
+  vi.stubEnv("INTRO_PROVIDER", "gateway");
+  vi.stubEnv("INTRO_SERVER_SECRET", "test-secret-for-the-demo-server");
+  await expect(open(password)).rejects.toThrow("Unauthorized");
+  vi.stubEnv("INTRO_PROVIDER", undefined);
+  vi.stubEnv("INTRO_SERVER_SECRET", undefined);
   vi.stubEnv("ADMIN_PASSWORD", "short");
   expect(await open("short")).toBeNull();
   vi.stubEnv("ADMIN_PASSWORD", undefined);

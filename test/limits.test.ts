@@ -7,6 +7,7 @@ import { generateJSON } from "../convex/model";
 import type { Employee } from "../convex/team";
 import { checkBotId } from "botid/server";
 import { GET, POST } from "../src/routes/demo/+server";
+import { load } from "../src/routes/admin/+page.server";
 
 // The routes talk to the in-memory backend over the same client interface as production.
 let t: ReturnType<typeof backend>;
@@ -112,6 +113,12 @@ const publicCalls = {
     t.query(api.intros.view, { ...base, secret, sales: false }),
   "provider.connect": (secret?: string) =>
     t.action(api.provider.connect, { ...base, secret }),
+  "usage.today": (secret?: string) =>
+    t.mutation(api.usage.today, {
+      secret,
+      password: "guess",
+      day: "2026-12-21",
+    }),
 };
 test("every public Convex function is covered by the secret test below", async () => {
   const names = [];
@@ -387,4 +394,36 @@ test("asking over the limit answers 429 instead of failing", async () => {
     );
   for (let i = 0; i < 19; i++) expect((await ask()).status).toBe(200);
   expect((await ask()).status).toBe(429);
+});
+test("/admin stops a network that guesses passwords, but not the admin elsewhere", async () => {
+  const password = "correct-horse-battery";
+  vi.stubEnv("ADMIN_PASSWORD", password);
+  const setHeaders = vi.fn();
+  const open = (attempt: string, address: string) =>
+    load({
+      request: new Request("https://demo.test/admin", {
+        headers: { authorization: "Basic " + btoa("admin:" + attempt) },
+      }),
+      setHeaders,
+      getClientAddress: () => address,
+    } as unknown as Parameters<typeof load>[0]);
+  const status = (status: number) => expect.objectContaining({ status });
+  const guesser = "198.51.100.20";
+  // Signing in never uses up attempts.
+  for (let i = 0; i < 10; i++)
+    expect(await open(password, guesser)).toMatchObject({ failures: [] });
+  // Guesses sent at the same time can't slip past the count.
+  const guesses = await Promise.allSettled(
+    Array.from({ length: 12 }, (_, i) => open("guess-" + i, guesser)),
+  );
+  const refused = guesses.map(
+    (g) => (g as PromiseRejectedResult).reason.status,
+  );
+  expect(refused.filter((code) => code === 401)).toHaveLength(5);
+  expect(refused.filter((code) => code === 429)).toHaveLength(7);
+  expect(setHeaders).toHaveBeenCalledWith({ "retry-after": "180" });
+  await expect(open(password, guesser)).rejects.toEqual(status(429));
+  expect(await open(password, "198.51.100.21")).toMatchObject({ failures: [] });
+  minutes(4);
+  expect(await open(password, guesser)).toMatchObject({ failures: [] });
 });

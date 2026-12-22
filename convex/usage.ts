@@ -1,12 +1,14 @@
 import { v, type Infer } from "convex/values";
 import {
   internalMutation,
-  query,
+  mutation,
   type ActionCtx,
   type QueryCtx,
 } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { limiter } from "./limits";
 import type { ModelError, Usage } from "./model";
+import { requireServer } from "./provider";
 import schema from "./schema";
 
 const call = schema.tables.modelCalls.validator;
@@ -122,11 +124,18 @@ const sample = 5000;
 const percentile = (sorted: number[], p: number) =>
   sorted.length ? sorted[Math.ceil(sorted.length * p) - 1] : null;
 
-// Convex URLs are public, so the password is checked here rather than only in
-// SvelteKit. Without a long ADMIN_PASSWORD the query stays closed.
-export const today = query({
-  args: { password: v.string(), day: v.string() },
-  handler: async (ctx, { password, day }) => {
+// Convex URLs are public, so the secret and password are both checked here. This is
+// a mutation because it counts wrong passwords. Once a network runs out, even the
+// right one is refused, or a guesser could tell when they hit it.
+export const today = mutation({
+  args: {
+    secret: v.optional(v.string()),
+    ip: v.optional(v.string()),
+    password: v.string(),
+    day: v.string(),
+  },
+  handler: async (ctx, { secret, ip, password, day }) => {
+    requireServer(secret);
     const expected = process.env.ADMIN_PASSWORD ?? "";
     if (expected.length < 16) {
       console.warn(
@@ -134,7 +143,11 @@ export const today = query({
       );
       return null;
     }
-    if ((await sha256(password)) !== (await sha256(expected))) return null;
+    await limiter.check(ctx, "wrongPasswords", { key: ip, throws: true });
+    if ((await sha256(password)) !== (await sha256(expected))) {
+      await limiter.limit(ctx, "wrongPasswords", { key: ip });
+      return null;
+    }
     const calls = await ctx.db
       .query("modelCalls")
       .withIndex("by_creation_time", (q) =>

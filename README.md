@@ -32,7 +32,7 @@ A hosted Convex deployment refuses every call until it has a secret that only th
 
 | Limit | Allows | Then |
 | --- | --- | --- |
-| Network, any `/demo` request | 240 per minute and 10,000 per UTC day | Refused before Convex |
+| Network, any `/demo` request or `/admin` sign-in | 240 per minute and 10,000 per UTC day | Refused before Convex |
 | Session, per minute | 12 actions that can reach the model, bursts of 20 | Asks the visitor to wait |
 | Network, per minute | 40 of those actions, bursts of 60 | Asks the visitor to wait |
 | Network, per UTC day | 300 of those actions | Asks the visitor to come back tomorrow |
@@ -68,4 +68,4 @@ Reset the demo and connect LinkedIn to generate fresh drafts. If Claude is unava
 
 The model gets fictional writing samples, a prospect profile and up to five messages from that thread. It drafts questions or ranks approved replies for topics like pricing, privacy and scheduling. Convex controls sending, product claims and calendar eligibility. Intent detection uses English heuristics and can miss nuance. Review the wording before approving.
 
-`/admin` shows today’s calls, estimated spend, fallback rate, latency and recent failures in UTC. Run `npx convex env set ADMIN_PASSWORD "$(openssl rand -hex 24)"` to open it, then sign in with that password and any username. Passwords under 16 characters keep it closed. It stores counts, timings and a hashed session, never message text. It needs a Convex deployment, so it has nothing to show in the browser sandbox.
+`/admin` shows today’s calls, estimated spend, fallback rate, latency and recent failures in UTC. Run `npx convex env set ADMIN_PASSWORD "$(openssl rand -hex 24)"` to open it, then sign in with that password and any username. Passwords under 16 characters keep it closed. A hosted deployment also needs `INTRO_SERVER_SECRET`, so nobody can guess the password against Convex directly. After five wrong passwords a network is refused, then gets one more try every three minutes. Calls refused by the AI budget count as limited and cost nothing. It stores counts, timings and a hashed session, never message text. It needs a Convex deployment, so it has nothing to show in the browser sandbox.

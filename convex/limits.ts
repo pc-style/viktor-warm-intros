@@ -6,12 +6,14 @@ import { guarded } from "./provider";
 
 // Windows start at midnight UTC, which is when the notices below say they reset.
 const daily = { kind: "fixed window", period: DAY, start: 0 } as const;
-const limiter = new RateLimiter(components.rateLimiter, {
+export const limiter = new RateLimiter(components.rateLimiter, {
   sessionOps: { kind: "token bucket", rate: 12, period: MINUTE, capacity: 20 },
   // Resetting the demo starts a new session, so the network has limits too.
   ipOps: { kind: "token bucket", rate: 40, period: MINUTE, capacity: 60 },
   ipDay: { ...daily, rate: 300 },
   sessionCalls: { ...daily, rate: 40 },
+  // Per network only. A shared limit would let a stranger lock the admin out.
+  wrongPasswords: { kind: "token bucket", rate: 5, period: 15 * MINUTE },
 });
 const notices = {
   off: "AI is switched off for this demo right now, so I’m working from templates. Everything else still works.",

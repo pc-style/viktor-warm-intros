@@ -5,8 +5,16 @@ import { api, internal } from "./_generated/api";
 import { suggest } from "./assistant";
 import { voice, opening } from "./voice";
 import { calendar, decision, replies } from "./conversation";
-import { generateJSON, type ModelError } from "./model";
+import { generateJSON, modelEnabled, type ModelError } from "./model";
 import { recordUsage } from "./usage";
+
+// A call our own budget refused never reached Anthropic. With the model switched off
+// there was no call to refuse, so nothing is logged.
+const refused = () => ({
+  usage: { inputTokens: 0, outputTokens: 0 },
+  error: modelEnabled() ? ("limited" as const) : ("disabled" as const),
+  latencyMs: 0,
+});
 
 const turn = { ref: v.id("referrals"), revision: v.number() };
 export const ask = action({
@@ -41,7 +49,10 @@ export const ask = action({
       token,
       ip,
     });
-    if (notice) return { intent: "answer", person: "", text: notice };
+    if (notice) {
+      await recordUsage(ctx, { feature: "chat", session: token, ...refused() });
+      return { intent: "answer", person: "", text: notice };
+    }
     const person = state.contacts.find((c) => c.profile.id === focus);
     const started = Date.now();
     const { data, usage, error } = await suggest(
@@ -130,10 +141,13 @@ export const generate = internalAction({
     if (!found) return;
     // The session is a credential. Keep it out of the prompt built from input.
     const { session, ...input } = found;
+    const last = input.history.at(-1);
+    const feature = last ? "reply" : "intro";
     const notice = await ctx.runMutation(internal.limits.reserveDraft, {
       ref: args.ref,
     });
     if (notice) {
+      await recordUsage(ctx, { feature, session, ...refused() });
       await ctx.runMutation(internal.intros.saveDrafts, {
         ...args,
         drafts: [],
@@ -141,7 +155,6 @@ export const generate = internalAction({
       });
       return;
     }
-    const last = input.history.at(-1);
     const prior = input.history.at(-2);
     const previous = prior?.from === "prospect" ? prior.text : "";
     const intent = last && decision(last.text, input.linkSent, previous);
@@ -266,7 +279,7 @@ export const generate = internalAction({
       console.warn(`Draft generation failed (${failure}); using template`);
     }
     await recordUsage(ctx, {
-      feature: last ? "reply" : "intro",
+      feature,
       session,
       usage: spent,
       error: drafts.length ? null : failure,

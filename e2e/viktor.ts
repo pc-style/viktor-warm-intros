@@ -69,7 +69,11 @@ export class Viktor {
     await expect(this.main()).toContainText(/booked( a call)? with Sam/i);
   }
 
-  openDM = () => this.button("Viktor DM").click();
+  // Back in the DM, Viktor moves on to the next person.
+  async nextIntro(name: string) {
+    await this.button("Viktor DM").click();
+    await this.expectScheduled(name);
+  }
   // Opens the thread of someone Sales can see. The list may sit outside the main panel, so look
   // for anyone who should be hidden on the whole page.
   async openSales(shared: string, hidden: string) {

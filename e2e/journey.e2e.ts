@@ -47,8 +47,7 @@ test("an intro goes from LinkedIn to a booked call in the Sales inbox", async ({
   });
 
   await test.step("keeping a thread private hides only that thread", async () => {
-    await viktor.openDM();
-    await viktor.expectScheduled("Jo");
+    await viktor.nextIntro("Jo");
     await viktor.send();
     await viktor.keepPrivate();
     await viktor.openSales("Maya Chen", "Jo Morris");

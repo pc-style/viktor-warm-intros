@@ -80,6 +80,8 @@
     panel = "";
     files = false;
   }
+  // False while a panel or the Files tab covers the messages.
+  export const reading = () => !panel && !(files && currentFiles.length);
   const room = $derived(roomKey(page, employee)),
     draftKey = $derived(employee + "-" + room),
     draft = $derived(store.drafts[draftKey] ?? ""),
@@ -99,8 +101,14 @@
       .filter((m) => m.room === room)
       .sort((a, b) => a.at - b.at),
   );
-  $effect(() => {
-    if (page === "dm" || !recent.length) return;
+  // Start at the newest message, and follow new ones unless the reader has scrolled up.
+  const latest = $derived(recent.at(-1)?.at);
+  let followed: typeof log;
+  $effect.pre(() => {
+    if (page === "dm" || !latest || !log) return;
+    const end = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+    if (log === followed && !end) return;
+    followed = log;
     tick().then(() => log?.scrollTo({ top: log.scrollHeight }));
   });
   const nav = [

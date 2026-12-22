@@ -30,6 +30,11 @@ const lastMessage = (ctx: QueryCtx, r: Referral) =>
     .withIndex("chronological", (q) => q.eq("ref", r._id))
     .order("desc")
     .first();
+const opening = (ctx: QueryCtx, r: Referral) =>
+  ctx.db
+    .query("attempts")
+    .withIndex("turn", (q) => q.eq("ref", r._id))
+    .first();
 
 // Who Viktor would introduce next, and who is waiting on the employee.
 async function agenda(ctx: QueryCtx, s: Session) {
@@ -39,14 +44,7 @@ async function agenda(ctx: QueryCtx, s: Session) {
     if (r.blocked || r.booked || r.profile.employee !== owner(s)) continue;
     if (r.revision) {
       if (!r.rejected && (await lastMessage(ctx, r))?.incoming) waiting.push(r);
-    } else if (
-      !s.paused &&
-      !(await ctx.db
-        .query("attempts")
-        .withIndex("turn", (q) => q.eq("ref", r._id))
-        .first())
-    )
-      queue.push(r);
+    } else if (!s.paused && !(await opening(ctx, r))) queue.push(r);
   }
   queue.sort((a, b) => priority(b.profile) - priority(a.profile));
   return { queue, waiting };
@@ -93,20 +91,25 @@ async function leaderboard(
 async function standings(ctx: QueryCtx, s: Session) {
   const counted: Counted = [];
   for (const m of await team(ctx, s.token))
-    for (const r of await referrals(ctx, m))
-      if (shared(r, m))
+    for (const r of await referrals(ctx, m)) {
+      // A skip can reach the recap before an intro sent on the way has its receipt. Count
+      // it now. The leaderboard shows it once the receipt is in.
+      const sending = !r.revision && !r.blocked && (await opening(ctx, r));
+      if (shared(sending ? { ...r, revision: 1 } : r, m))
         counted.push({ ref: r._id, booked: r.booked, won: !!r.won });
+    }
   const previous = await ctx.db
     .query("posts")
     .withIndex("room", (q) => q.eq("workspace", s.token).eq("room", "general"))
     .order("desc")
     .first();
-  const at = now(s),
-    board = await leaderboard(ctx, s.token, counted, at),
-    before = await leaderboard(ctx, s.token, previous?.counted ?? [], at);
-  const changed =
-    counted.length > 0 && JSON.stringify(board) !== JSON.stringify(before);
-  return { board, counted, changed };
+  const changed = counted.some(
+    (c) =>
+      !previous?.counted?.some(
+        (p) => p.ref === c.ref && p.booked === c.booked && p.won === c.won,
+      ),
+  );
+  return { counted, changed };
 }
 
 // The next thing that will visibly happen for this employee. Superseded timers don't count.
@@ -268,7 +271,7 @@ export const digest = internalMutation({
     if (next && !next.due && !next.drafting)
       await ctx.db.patch("referrals", next._id, {
         awaitingPreview: true,
-        offered: now(s),
+        offered: next.offered ?? now(s),
       });
     await needsYou(ctx, s);
   },
@@ -301,14 +304,15 @@ export const recap = internalMutation({
   args: { session: v.id("sessions") },
   handler: async (ctx, { session }): Promise<void> => {
     const s = (await ctx.db.get("sessions", session))!;
-    const { board, counted, changed } = await standings(ctx, s);
-    if (!board.length) return;
+    const connected = (await team(ctx, s.token)).filter((m) => m.connected);
+    if (!connected.length) return;
     const at = now(s);
     if (at < storyEnd)
       await later(ctx, s, nextAt(at, 16, friday), "recap", { session });
+    const { counted, changed } = await standings(ctx, s);
     if (!changed) return;
     const missing = employees.filter(
-      (e) => !board.some((b) => b.employee === e),
+      (e) => !connected.some((m) => owner(m) === e),
     );
     await post(ctx, s, {
       room: "general",

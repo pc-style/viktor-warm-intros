@@ -613,7 +613,7 @@ export const importNetwork = internalMutation({
         paused: false,
         offset: 0,
         timeout: false,
-        ...(demoClock && !remote ? startClock(members) : {}),
+        ...(demoClock && token.startsWith("web:") ? startClock(members) : {}),
       }));
     if (existing && !existing.connected)
       await ctx.db.patch("sessions", id, {

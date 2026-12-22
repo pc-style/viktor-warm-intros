@@ -282,7 +282,29 @@ test("weekends pass without a digest and an unopened draft waits for Monday", as
     "Fri 9:00 AM",
     "Mon 9:00 AM",
   ]);
-  expect((await contact("jo")).revision).toBe(0);
+  const jo = await contact("jo");
+  expect(jo.revision).toBe(0);
+  // Monday's digest mentions Jo again, but her draft stays where Friday's put it.
+  expect(weekday(jo.offered!)).toBe("Friday");
+});
+
+test("a recap counts an intro that went out earlier in the same skip", async () => {
+  const { connect, open, skip, wait, view, stamps } = await office();
+  expect(await skip()).toBe("digest");
+  await connect("Leo");
+  await wait(5);
+  await open("rosa", "Leo");
+  // Nina skips the weekend. Rosa's intro is the week's only news, and its receipt arrives
+  // after the skip has already played Friday's recap.
+  expect(await skip()).toBe("digest");
+  expect(await stamps("rosa", "Leo")).toEqual(["Fri 9:15 AM", "Fri 10:02 AM"]);
+  const recaps = (await view()).timeline!.posts.filter((p) => p.board);
+  expect(recaps.map((p) => p.board)).toEqual([
+    [
+      { employee: "Leo", sent: 1, booked: 0, won: 0 },
+      { employee: "Nina", sent: 0, booked: 0, won: 0 },
+    ],
+  ]);
 });
 
 test("skipping past a teammate's events runs them at their own time and day", async () => {
@@ -342,6 +364,9 @@ test("coworkers only see shared threads in #wins and the recap, even ones hidden
   expect((await view()).timeline!.next).toBeNull();
   await cmd("share");
   expect(await seen()).toEqual({ wins: 1, nina: [counted] });
+  // A new customer is.
+  await cmd("convert");
+  expect((await view()).timeline!.next!.kind).toBe("recap");
 
   await cmd("disconnect");
   expect(await seen()).toEqual({ wins: 0, nina: [undefined] });

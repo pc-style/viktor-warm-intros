@@ -105,13 +105,19 @@
     lastMessage = $state<HTMLDivElement>();
   const turns = $derived(chats[employee] ?? []);
   const discussionRows = $derived(
-    turns.map((turn, i) => ({
-      id: `turn:${turn.at}:${i}`,
-      at: turn.at,
-      turn,
-      a: turn.answer,
-      target: contacts.find((c) => c.profile.name === turn.answer?.person),
-    })),
+    turns.flatMap((turn, i) => {
+      const id = `turn:${turn.at}:${i}`;
+      return [
+        { id, at: turn.at, turn, asked: true },
+        {
+          id: id + ":answer",
+          // Until it's answered, "Thinking…" stays below whatever Viktor posts meanwhile.
+          at: turn.answered ?? Math.max(turn.at, events.at(-1)?.at ?? 0),
+          turn,
+          asked: false,
+        },
+      ];
+    }),
   );
   const asking = $derived(!!turns.length && !turns.at(-1)?.answer);
   const hint = $derived(
@@ -188,8 +194,11 @@
     ),
   );
   $effect(() => {
-    const seen = arrivals.filter((a) => a.room === page).map((a) => a.at);
-    if (seen.length && visible) read[employee + page] = Math.max(...seen);
+    // Viktor's chat shows the same messages as his DM.
+    const room = page === "chat" ? "dm" : page,
+      seen = arrivals.filter((a) => a.room === room).map((a) => a.at);
+    if (seen.length && visible && (workspace?.reading() ?? true))
+      read[employee + room] = Math.max(...seen);
   });
   function insert(text: string) {
     question = (question + text).slice(0, 1200);
@@ -259,7 +268,7 @@
         text: "I couldn’t reach the writing model. Your queue hasn’t changed. You can still edit or skip a draft here.",
       };
     }
-    turn.answered = Math.max(demo.now, at);
+    turn.answered = Math.max(demo.now, at, log.at(-1)!.at);
     await tick();
     if (owner === employee) lastMessage?.scrollIntoView({ block: "nearest" });
   }
@@ -602,7 +611,7 @@
   {const last = $derived(!!c && newest.get(c) === m.id)}
   {const live = $derived(last && c === current)}
   {#if slack}<ViktorPost post={{ at: m.at, body: m.text }}>
-      {#if m.quote && !(m.draft && live)}<div class="quoted">{m.quote}</div>{/if}
+      {#if m.quote && !(m.draft && c === current && !c?.revision)}<div class="quoted">{m.quote}</div>{/if}
       {#if c && live}<div class="live">{@render card(c)}</div>
       {:else if c && last && c.blocked}<div class="dim">{c.status}</div>
       {:else if c && last && !c.pending && (c.choices.length || !c.revision)}<div
@@ -647,16 +656,18 @@
   <div bind:this={lastMessage}></div>
 {/snippet}
 {#snippet discussion(rows: typeof discussionRows)}
-  {#each rows as { turn, a, target }}
-    <div class="exchange">
-      {#if slack}<div class="post">
+  {#each rows as { turn, asked }}
+    {const a = $derived(turn.answer)}
+    {const target = $derived(contacts.find((c) => c.profile.name === a?.person))}
+    <div class={["exchange", { answer: !asked }]}>
+      {#if asked && slack}<div class="post">
           <span class="portrait">{employee[0]}</span>
           <div class="copy">
             <strong>{team[employee]}</strong> <time>{clockTime(turn.at)}</time>
             <div>{turn.question}</div>
           </div>
-        </div>{:else}<div class="mine">{turn.question}</div>{/if}
-      <div class="post">
+        </div>{:else if asked}<div class="mine">{turn.question}</div>
+      {:else}<div class="post">
         <img src="/bot.webp" alt="" />
         <div class="copy">
           <strong>Viktor</strong>
@@ -725,7 +736,7 @@
               </div>{/if}
           </div>
         </div>
-      </div>
+      </div>{/if}
     </div>
   {/each}
 {/snippet}
@@ -1477,8 +1488,10 @@
   #v .exchange {
     display: flex;
     flex-direction: column;
-    gap: 12px;
     margin-top: 20px;
+  }
+  #v .exchange.answer {
+    margin-top: 12px;
   }
   #v .joblog {
     flex: 1;
@@ -1539,8 +1552,8 @@
   #v .sl .exchange .post {
     padding-block: 4px;
   }
-  #v .sl .exchange {
-    gap: 0;
+  #v .sl .exchange.answer {
+    margin-top: 0;
   }
   #v .sl .exchange .quote {
     border-color: #ddd;

@@ -297,23 +297,26 @@
   });
   /** Open at the first unread message, or at the latest one. */
   function settle(node: HTMLDivElement) {
-    node.scrollTop = node.scrollHeight;
-    const first = node.querySelector<HTMLElement>(".new, .thread-start");
-    if (first) node.scrollTop = Math.min(node.scrollTop, first.offsetTop - 12);
-    const letter = [...node.querySelectorAll(".letter p")];
-    if (letter.length)
-      untrack(() => {
-        store.launch = {
-          id: "launch",
-          room: "general",
-          from: "Sam",
-          time: first?.querySelector("time")?.textContent ?? "",
-          text: letter
-            .map((p) => p.textContent.replace(/\s+/g, " ").trim())
-            .join(" "),
-        };
-        save();
-      });
+    // Wait for the saved messages and the unread line. On mount this would otherwise
+    // run first, and saving here would erase the saved workspace.
+    tick().then(() => {
+      node.scrollTop = node.scrollHeight;
+      const first = node.querySelector<HTMLElement>(".new, .thread-start");
+      if (first)
+        node.scrollTop = Math.min(node.scrollTop, first.offsetTop - 12);
+      const letter = [...node.querySelectorAll(".letter p")];
+      if (!letter.length) return;
+      store.launch = {
+        id: "launch",
+        room: "general",
+        from: "Sam",
+        time: node.querySelector(".thread-start time")?.textContent ?? "",
+        text: letter
+          .map((p) => p.textContent.replace(/\s+/g, " ").trim())
+          .join(" "),
+      };
+      save();
+    });
   }
   async function open(name: string) {
     panel = name;

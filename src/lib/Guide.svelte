@@ -240,6 +240,8 @@
     if (!box) return { x: 0, y: 0 };
     // Viktor's own pages have room under the sidebar, clear of their tabs.
     if (stop === page && vw >= 1280) return { x: 86, y: vh - h - 16 };
+    // Phones only have room at the bottom, clear of the tabs there and up top.
+    if (away && vw <= 700) return { x: (vw - w) / 2, y: vh - h - 76 };
     const gap = 12,
       edge = 10;
     const x = Math.max(edge, Math.min(box.x, vw - w - edge)),

@@ -8,6 +8,7 @@
     "start": "node build",
     "slack": "node --experimental-strip-types --env-file-if-exists=.env.local slack/start.mjs",
     "backend": "CONVEX_AGENT_MODE=anonymous convex dev",
+    "test:e2e": "playwright install --only-shell chromium && playwright test -c e2e",
     "test": "vitest run",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
   },
@@ -23,6 +24,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@sveltejs/adapter-static": "^4.0.1",
     "@types/jsdom": "^30.0.0",
     "@types/node": "^26.6.12",

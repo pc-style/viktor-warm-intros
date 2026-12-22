@@ -442,7 +442,10 @@
     if (connected) show("dm");
   }
   async function show(p: string, id = "", move = 0) {
-    if (busy) return;
+    const change = (p === "sales") !== sales;
+    // The page confirms a preview on its own, which mustn't swallow a click. Sales has its own
+    // view, so going there still waits.
+    if (busy && (change || intent?.op !== "previewed")) return;
     if (move) position += move;
     else if (
       !["sales", "job", "activity", "chat"].includes(p) &&
@@ -451,7 +454,6 @@
       trail.splice(++position, trail.length, p);
     }
     workspace?.closePanel();
-    const change = (p === "sales") !== sales;
     reply = "";
     selected =
       id ||

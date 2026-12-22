@@ -65,7 +65,8 @@
     sim = $state(false),
     reply = $state(""),
     config = $state(false),
-    details = $state("");
+    details = $state(""),
+    hiding = $state("");
   const sales = $derived(page === "sales"),
     slack = $derived(
       !sales && page !== "job" && page !== "activity" && page !== "chat",
@@ -109,6 +110,7 @@
       ? "Make it shorter and less salesy"
       : "Who did you rule out and why?",
   );
+  const needed = "Sam needs this thread for the call. Hide it anyway?";
   const active = $derived(contacts.filter((c) => !c.blocked && !c.revision));
   const skipped = $derived(contacts.filter((c) => c.blocked && !c.revision));
   let clock = $state(Date.now()),
@@ -320,7 +322,7 @@
     page = p;
     config = sim = editing = false;
     problem = refused = "";
-    details = "";
+    details = hiding = "";
     if (change) {
       data = null;
       busy = true;
@@ -530,7 +532,13 @@
                 For {target.profile.name}, I’d try:
               </div>
               <div class="quote">{a.text}</div>
-            {:else if a.intent === "private"}Keep {a.person} out of the Sales inbox?
+            {:else if a.intent === "private"}{target.private
+                ? `${a.person} is hidden from Sales.`
+                : target.booked
+                  ? `${a.person} has a call booked with Sam, so I can’t hide the thread from him.`
+                  : target.linkSent && !target.blocked
+                    ? needed
+                    : `Keep ${a.person} out of the Sales inbox?`}
             {:else if a.intent === "skip"}Leave {a.person} out? I’ll wait for you
               to confirm.
             {:else}{a.person} · {target.status}{/if}
@@ -560,7 +568,7 @@
                         ? "Original still scheduled until you save."
                         : "Approval required."}
                     </small>
-                  {:else if a.intent === "private" && !target.private}<button
+                  {:else if a.intent === "private" && !target.private && !target.booked}<button
                       class="outline"
                       onclick={() => run("private", target)}
                     >
@@ -603,6 +611,36 @@
   </span>
   {@render profileButton(c)}
 {/snippet}
+{#snippet privacy(c: ContactRow)}
+  <!-- Sam works from the thread once a call is booked. -->
+  {#if c.private || !c.booked}<button
+      class="outline"
+      onclick={() => {
+        if (c.private) run("share", c);
+        else if (c.linkSent && !c.blocked) hiding = c._id;
+        else run("private", c);
+      }}
+    >
+      {c.private ? "Share with Sales" : "Keep private"}
+    </button>{/if}
+{/snippet}
+{#snippet hide(c: ContactRow)}
+  <div class="r actions" role="group" aria-labelledby="hiding">
+    <span id="hiding">{needed}</span>
+    <button
+      class="outline"
+      onclick={() => {
+        hiding = "";
+        run("private", c);
+      }}
+    >
+      Hide from Sales
+    </button>
+    <button {@attach (cancel) => cancel.focus()} onclick={() => (hiding = "")}>
+      Cancel
+    </button>
+  </div>
+{/snippet}
 {#snippet controls(c: ContactRow)}
   <div class="r actions">
     {#if !c.revision && !c.pending && !c.blocked}
@@ -621,12 +659,7 @@
     >
       {#if data?.paused}<Play />Resume{:else}<Pause />Pause outreach{/if}
     </button>
-    <button
-      class="outline"
-      onclick={() => run(c.private ? "share" : "private", c)}
-    >
-      {c.private ? "Share with Sales" : "Keep private"}
-    </button>
+    {@render privacy(c)}
     <button class="outline" onclick={() => show("job")}>My referrals</button>
   </div>
 {/snippet}
@@ -731,12 +764,9 @@
     {#if c.rejected}<button class="outline" onclick={() => run("restore", c)}>
         Review again
       </button>{/if}{/if}
-  {#if !c.blocked}{@render controls(c)}{:else if c.revision}<button
-      class="outline"
-      onclick={() => run(c.private ? "share" : "private", c)}
-    >
-      {c.private ? "Share with Sales" : "Keep private"}
-    </button>{/if}
+  {#if c.blocked}{#if c.revision}{@render privacy(c)}{/if}
+  {:else if hiding === c._id && !c.private && !c.booked}{@render hide(c)}
+  {:else}{@render controls(c)}{/if}
 {/snippet}
 {#if profile}
   <LinkedIn {profile} close={() => (profileId = "")} />

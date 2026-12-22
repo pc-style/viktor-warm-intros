@@ -233,8 +233,6 @@ test("an unanswered handoff prompts only the employee, then tracks booking and c
   expect(await view(true)).toMatchObject([
     { won: true, status: "Customer", choices: [] },
   ]);
-  await cmd("private");
-  expect(await view(true)).toEqual([]);
 });
 test("pause, customer conversion, fresh window, then disconnect", async () => {
   const { cmd, advance, ledger } = await setup();

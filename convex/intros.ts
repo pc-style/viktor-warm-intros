@@ -806,6 +806,8 @@ export const command = mutation({
     );
     if (!r) throw stale();
     if (op === "private" || op === "share") {
+      if (op === "private" && r.booked && !r.private)
+        throw new ConvexError("Sam needs this thread for the call");
       await ctx.db.patch("referrals", r._id, { private: op === "private" });
       if (op === "share" && r.booked)
         await handOff(ctx, { ...r, private: false });

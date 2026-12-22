@@ -60,10 +60,14 @@ async function setup(employees: Name[] = ["Nina"]) {
   const channel = async (employee: Name = "Alex") =>
     (await t.query(api.intros.view, { token, sales: false, employee }))
       .bookings;
-  // Drives a sent intro to a booked demo through the employee's own commands.
-  const book = async (employee: Name = "Nina", person = "maya") => {
+  // Drives a sent intro to Sam's booking link through the employee's own commands.
+  const link = async (
+    employee: Name = "Nina",
+    person = "maya",
+    text = "Can we book a demo?",
+  ) => {
     const who = { employee, person };
-    await cmd("inbound", { ...who, text: "Can we book a demo?", event: "ask" });
+    await cmd("inbound", { ...who, text, event: "ask" });
     const state = await t.query(api.intros.view, {
       token,
       sales: false,
@@ -72,12 +76,19 @@ async function setup(employees: Name[] = ["Nina"]) {
     const r = state.contacts.find((c) => c.profile.id === person)!;
     await cmd("approve", { ...who, text: r.choices[0], revision: r.revision });
     await advance(10);
-    await cmd("book", who);
+  };
+  const book = async (
+    employee: Name = "Nina",
+    person = "maya",
+    text?: string,
+  ) => {
+    await link(employee, person, text);
+    await cmd("book", { employee, person });
   };
   for (const employee of employees)
     await t.action(api.provider.connect, { token, employee });
   await advance(900010);
-  return { t, token, advance, cmd, sell, inbox, channel, book };
+  return { t, token, advance, cmd, sell, inbox, channel, link, book };
 }
 
 test("a private thread never reaches the inbox, #sales, the summary writer or Sales actions", async () => {
@@ -111,25 +122,40 @@ test("a private thread never reaches the inbox, #sales, the summary writer or Sa
     briefed: true,
   });
   expect(await channel()).toMatchObject([{ person: "maya", employee: "Nina" }]);
-  await sell("won");
-
-  await cmd("private");
-  expect(await everySalesSurface()).not.toMatch(/Maya|Northline|Brightside/);
-  await expect(sell("paid")).rejects.toThrow("Not shared");
 });
 
-test("a thread made private before its summary is written stays away from the model until shared", async () => {
-  generateJSON.mockResolvedValue(reply(written));
-  const { advance, cmd, inbox, book } = await setup();
-  await book();
+test("a thread can be hidden until the call is booked, and never after", async () => {
+  const { cmd, sell, inbox, channel, link } = await setup(["Nina", "Leo"]);
+  await link();
   await cmd("private");
+  expect(JSON.stringify(await inbox())).not.toContain("Maya");
+  await cmd("share");
+  await cmd("book");
+  const maya = async () =>
+    (await inbox()).find((c) => c.profile.id === "maya")?.stage;
+  await expect(cmd("private")).rejects.toThrow("Sam needs this thread");
+  expect(await maya()).toBe("Booked");
+  await sell("won");
+  await expect(cmd("private")).rejects.toThrow("Sam needs this thread");
+  expect(await maya()).toBe("Won");
+
+  const rosa = { employee: "Leo", person: "rosa" };
+  await link("Leo", "rosa");
+  await cmd("private", rosa);
+  await cmd("book", rosa);
+  await cmd("private", rosa);
+  expect(JSON.stringify([await inbox(), await channel()])).not.toContain(
+    "Rosa",
+  );
+});
+
+test("a booked thread hidden by disconnecting never reaches the model", async () => {
+  generateJSON.mockResolvedValue(reply(written));
+  const { advance, cmd, book } = await setup();
+  await book();
+  await cmd("disconnect");
   await advance(60000);
   expect(generateJSON).not.toHaveBeenCalled();
-  await cmd("share");
-  expect((await inbox())[0]).toMatchObject({ briefing: true, briefed: false });
-  await advance(10);
-  expect((await inbox())[0]).toMatchObject({ briefing: false, brief: written });
-  expect(generateJSON).toHaveBeenCalledOnce();
 });
 
 test("disconnecting LinkedIn hides booked leads and their #sales posts", async () => {

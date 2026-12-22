@@ -35,6 +35,7 @@ const actions = (...elements: ReturnType<typeof button>[]) => ({
 });
 const version = (c: Contact) =>
   createHash("sha256").update(c.opener).digest("hex");
+const needed = "Sam needs this thread for the call. Hide it anyway?";
 const button = (label: string, op: string, c?: Contact, draft?: string) => ({
   type: "button" as const,
   text: plain(label),
@@ -51,27 +52,43 @@ export const welcome = [
   actions(button("Connect demo LinkedIn", "connect")),
 ];
 
+const kept = (c: Contact) =>
+  `${c.profile.name} has a call booked with Sam, so I can’t hide the thread from him.`;
 function card(c: Contact) {
   const p = c.profile;
   const who = `${p.name} · ${p.role} at ${p.company}`;
-  const privacy = button(
-    c.private ? "Share with Sales" : "Keep private",
-    c.private ? "share" : "private",
-    c,
-  );
+  const privacy = {
+    ...button(
+      c.private ? "Share with Sales" : "Keep private",
+      c.private ? "share" : "private",
+      c,
+    ),
+    ...(c.linkSent && !c.private && !c.blocked
+      ? {
+          confirm: {
+            title: plain("Keep private"),
+            text: plain(needed),
+            confirm: plain("Hide from Sales"),
+            deny: plain("Cancel"),
+          },
+        }
+      : {}),
+  };
+  // Sam works from the thread once a call is booked, so it can't be hidden then.
+  const footer = c.booked && !c.private ? [] : [actions(privacy)];
   if (c.blocked)
     return [
       section(
         `${who}\n${c.history.at(-1)?.body ?? ""}\n${c.blocked}. No more outreach.`,
       ),
-      actions(privacy),
+      ...footer,
     ];
   if (c.booked)
     return [
       section(
         `${p.name} booked a simulated call with Sam. He’ll take it from here.`,
       ),
-      actions(privacy),
+      ...footer,
     ];
   if (!c.revision)
     return [
@@ -424,16 +441,18 @@ export function bridge(
         if (result.intent === "private")
           return target.private
             ? reply(`${name} is already private.`)
-            : post(
-                user,
-                [
-                  section(
-                    `Hide ${name} from the Sales inbox? This won’t recall anything already shared.`,
-                  ),
-                  actions(button("Keep private", "private", target)),
-                ],
-                thread,
-              );
+            : target.booked
+              ? reply(kept(target))
+              : post(
+                  user,
+                  [
+                    section(
+                      `${target.linkSent && !target.blocked ? needed : `Hide ${name} from the Sales inbox?`} This won’t recall anything already shared.`,
+                    ),
+                    actions(button("Keep private", "private", target)),
+                  ],
+                  thread,
+                );
         if (
           result.intent === "skip" &&
           !target.revision &&
@@ -538,6 +557,7 @@ export function bridge(
           ],
         },
       });
+    if (op === "private" && c?.booked && !c.private) return reply(kept(c));
     if (op === "save" && c) op = c.revision ? "approve" : "edit";
     if (/^send[012]$/.test(op) && c) {
       text = c.choices[Number(op.at(-1))];

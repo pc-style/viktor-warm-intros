@@ -92,6 +92,8 @@ async function setup(employees: Name[] = ["Nina"]) {
   return { t, token, advance, cmd, sell, inbox, channel, link, book };
 }
 
+// TOPIC: Test for private threads (privacy, Sales can't see)
+// WHY: Checks every place Sales can look, not only the inbox.
 test("a private thread never reaches the inbox, #sales, the summary writer or Sales actions", async () => {
   generateJSON.mockResolvedValue(reply(written));
   const { t, token, advance, cmd, sell, inbox, channel, book } = await setup([

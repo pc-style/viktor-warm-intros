@@ -22,6 +22,9 @@ const sha256 = async (text: string) =>
     (byte) => byte.toString(16).padStart(2, "0"),
   ).join("");
 
+// TOPIC: AI cost tracking (usage, tokens, price, spend, /admin)
+// WHY: Every call is priced and logged without visitor text, so we can see what the demo costs
+// and how often it falls back.
 // Haiku 5.5 list price in nano-dollars per token ($0.10 per million = 100).
 // Integers keep daily sums exact. A prompt over 100,000 tokens pays five times
 // as much for the whole request, so price each call before adding it up.

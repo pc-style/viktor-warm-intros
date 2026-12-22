@@ -346,6 +346,8 @@ test("rejects $100 even when the prospect's own post mentions it", () => {
   ).toEqual(["bonus"]);
 });
 
+// TOPIC: Test for writing in the employee's voice (tone, style)
+// WHY: A draft that suits one employee must be rejected for another.
 test("a good draft in someone else's voice is not a good draft", () => {
   for (const p of Object.values(pairs)) {
     if (p.employee === "Leo")

@@ -9,6 +9,9 @@ export const brief = v.object({
   opener: v.string(),
 });
 
+// TOPIC: Private threads (privacy, hide from Sales, who can see what)
+// WHY: One rule in one place, so a new screen can't forget it. Unsent intros and disconnected
+// accounts stay hidden too.
 // The only rule for what Sales can see. The inbox, #sales posts, handoff
 // summaries and Sales actions all go through it.
 export const shared = (r: Doc<"referrals">, s?: Doc<"sessions"> | null) =>

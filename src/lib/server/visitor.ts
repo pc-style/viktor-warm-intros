@@ -34,6 +34,8 @@ const used = traffic.map(
   () => new Map<string, { value: number; ts: number }>(),
 );
 
+// TOPIC: Rate limits at the web server (flood, too many requests, 429, abuse)
+// WHY: Even refused calls may count toward the Convex quota, so a flood is stopped before it.
 /** Refuses a network that sends too many requests, before it costs a Convex call. */
 export function flood(address: string) {
   const key = network(address);
@@ -70,6 +72,9 @@ export function caller(address = "") {
   return { secret, ip };
 }
 
+// TOPIC: Bot check (BotID, captcha, spam, automated traffic)
+// WHY: Runs before every action in the hosted demo. If the check itself fails, the request is
+// refused, or breaking the check would be the way around it.
 export async function human() {
   if (import.meta.env.VITE_BOTID !== "true") return true;
   try {

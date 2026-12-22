@@ -96,6 +96,9 @@ export const context = internalQuery({
   },
 });
 
+// TOPIC: Writing the intro (first message, opener, AI draft, generate)
+// WHY: The model writes only the personal part. The greeting and the line about Viktor come from
+// our own code.
 // Several drafts per call, so one weak line doesn't cost the whole intro.
 export async function writeIntro(
   employee: string,

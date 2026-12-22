@@ -3,6 +3,9 @@ import { internalAction, internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { network, enabled, remoteMode } from "./provider";
 const args = { attempt: v.id("attempts") };
+// TOPIC: Last check before sending (pause, disconnect, kill switch, opt-out)
+// WHY: Things can change between the claim and the send, so everything that could stop it is
+// read again here.
 export const read = internalQuery({
   args,
   handler: async (ctx, { attempt }) => {
@@ -47,6 +50,9 @@ export const send = internalAction({
     });
   },
 });
+// TOPIC: No double sends: reconcile (lost receipt, timeout, retry, uncertain delivery)
+// WHY: After a timeout we ask LinkedIn whether the message arrived before doing anything else.
+// Sending again blindly is how people get the same message twice.
 export const reconcile = internalAction({
   args: { ...args, manual: v.optional(v.boolean()) },
   handler: async (ctx, { attempt, manual }): Promise<void> => {

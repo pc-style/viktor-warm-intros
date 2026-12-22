@@ -5,6 +5,9 @@ import { internalMutation, type MutationCtx } from "./_generated/server";
 import { modelEnabled } from "./model";
 import { guarded } from "./provider";
 
+// TOPIC: Rate limits (abuse, spam, throttle, per visitor, per network)
+// WHY: Resetting the demo makes a new session, so limits also follow the network address.
+// A backend on your own machine has no limits.
 // Windows start at midnight UTC, which is when the notices below say they reset.
 const daily = { kind: "fixed window", period: DAY, start: 0 } as const;
 export const limiter = new RateLimiter(components.rateLimiter, {
@@ -55,6 +58,9 @@ export async function throttle(ctx: MutationCtx, token: string, ip = token) {
   await limiter.limit(ctx, "ipDay", { key: ip, throws: true });
 }
 
+// TOPIC: AI budget (cost control, daily cap, spending limit, INTRO_DAILY_AI_CALLS)
+// WHY: A public demo can be scripted by strangers. Each call is reserved before it is made, and
+// a spent budget falls back to templates, so the demo keeps working.
 // Takes one model call from the budget, or returns what to tell the visitor instead.
 // Nothing is refunded: a call that times out reports no usage but may still be billed.
 async function spend(ctx: MutationCtx, token: string) {

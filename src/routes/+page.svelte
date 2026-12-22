@@ -1739,6 +1739,13 @@
     min-height: 0;
     padding: 6px 0 18px;
   }
+  #v .joblog > :is(.mine, .post) {
+    margin-top: 20px;
+  }
+  #v .joblog > .mine {
+    width: fit-content;
+    margin-left: auto;
+  }
   #v .joblog .post strong {
     font-size: 13px;
     font-weight: 500;

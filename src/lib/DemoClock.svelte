@@ -1,4 +1,6 @@
 <script lang="ts">
+  // TOPIC: Demo clock: the controls (fast-forward, 60x, skip button)
+  // WHY: They change the shared clock on the server, so teammates and scheduled sends stay in step.
   import { onMount } from "svelte";
   import { FastForward } from "@lucide/svelte";
   import { clockTime, weekday } from "../../convex/time";

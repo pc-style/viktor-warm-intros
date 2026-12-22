@@ -90,6 +90,8 @@ async function office(real = Date.UTC(2031, 4, 4, 23, 59, 30)) {
   };
 }
 
+// TOPIC: Test for the demo clock (60x, fast-forward, veto window)
+// WHY: Speeding up mid-wait must not shorten or restart the 15 minutes.
 test("changing speed keeps the time already served, and 60× stops when a reply needs the employee", async () => {
   const { cmd, open, wait, at, contact, view, stamps } = await office();
   expect(await at()).toBe("Thu 10:20 AM");

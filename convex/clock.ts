@@ -8,6 +8,9 @@ import { demoTime, storyStart } from "./time";
 type Session = Doc<"sessions">;
 type Timer = Doc<"timers">;
 
+// TOPIC: Demo clock (fast-forward, 60x, skip time, simulated time)
+// WHY: A 15-minute wait and a one-a-day limit are too slow to demo. The real rules run on a
+// clock we can speed up, so nothing is bypassed. The gateway always uses real time.
 export const now = (s: Session) =>
   s.remote
     ? Date.now()

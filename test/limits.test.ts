@@ -329,6 +329,8 @@ test("a spent budget still gets answers from the queue, with one notice", async 
   expect(next.text).not.toContain("AI budget");
   expect(model).not.toHaveBeenCalled();
 });
+// TOPIC: Test for the AI budget (daily cap, cost control)
+// WHY: Visitors ask at the same time, because a counter that races would overspend.
 test("the daily ceiling holds across concurrent visitors and reopens at midnight UTC", async () => {
   vi.stubEnv("INTRO_DAILY_AI_CALLS", "4");
   const guests = [visitor(), visitor(), visitor()];
@@ -559,6 +561,8 @@ test(
     expect((await poll("192.0.2.4")).status).toBe(200);
   },
 );
+// TOPIC: Test for the bot check (BotID, fails closed)
+// WHY: Covers a bot, an outage and an unclear answer. Only a clear yes gets in.
 test("bots never reach Convex, and a failed check counts as a bot", async () => {
   vi.stubEnv("VITE_BOTID", "true");
   const check = vi.mocked(checkBotId);

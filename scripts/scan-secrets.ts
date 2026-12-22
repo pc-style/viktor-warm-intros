@@ -1,3 +1,6 @@
+// TOPIC: API key leak check (secret scan, credentials, CI)
+// WHY: Keeping the key in Convex is a rule people can forget. CI runs this on the code and on the
+// built files.
 // Fails when a credential, or code that looks one up, is somewhere it could leak.
 // Reports only locations: CI logs on this repository are public.
 import { execFileSync } from "node:child_process";

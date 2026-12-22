@@ -1,3 +1,5 @@
+// TOPIC: Target customer (ICP, ideal customer profile, roles, company size, industry)
+// WHY: One file, so Sales can retarget without touching the scoring code.
 // Who Viktor looks for. Change this file to retarget; scores and explanations follow it.
 export const icp = {
   // Matched against the start of someone's current title. Anyone outside both lists is ruled out.

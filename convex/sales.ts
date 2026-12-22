@@ -107,6 +107,9 @@ connection: how the teammate knows them. One sentence.
 cares: what the prospect asked for or worried about in the thread, in their terms. At most two short sentences.
 opener: the first thing Sam says on the call. Greet them by first name, mention the teammate, then ask one question about what they raised. Promise nothing about the product.`;
 
+// TOPIC: Shared Sales inbox: call summary for Sam (handoff, brief, booked call)
+// WHY: Written when a call is booked, from this shared thread only. Numbers that aren't in the
+// thread or profile are rejected, and a template replaces the summary.
 export const write = internalAction({
   args,
   handler: async (ctx, { ref }): Promise<void> => {

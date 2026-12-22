@@ -392,7 +392,8 @@
       if (view !== undefined) {
         receive(view);
         busy = !!intent;
-        if (!started) return;
+        // Sales waits on everyone's intros, not only the selected employee's.
+        if (!started && !sales) return;
       }
     }
     const watch = sandbox ? (await import("../lib/sandbox")).watch : live;
@@ -408,7 +409,7 @@
           if (seq !== id) return;
           receive(view);
           settle();
-          if (!started) stop();
+          if (!started && !sales) stop();
         },
         (up) => {
           if (seq !== id) return;
@@ -549,6 +550,7 @@
     busy = true;
     problem = refused = "";
     const seen = updates,
+      path = `/demo?employee=${employee}` + (sales ? "&sales" : ""),
       leaving = op === "skip" || op === "customer";
     intent = { op, person: c?.profile.id, revision: c?.revision, text };
     if (leaving) selected = "";
@@ -577,11 +579,15 @@
               : "Couldn’t save. Check the latest status.";
         return;
       }
-      const state = await res.json();
-      // The stream may already be ahead of this response. If it still shows the draft as
-      // unopened it's behind, and going by it would open the draft a second time.
-      if (updates === seen || (op === "previewed" && unopened(c)))
-        receive(state);
+      let state: View | undefined = await res.json(),
+        at = seen;
+      // An update that arrived meanwhile may be older or newer than this response.
+      // A fresh read can't be older than the command.
+      for (let i = 0; i < 3 && state !== undefined && updates !== at; i++) {
+        at = updates;
+        state = await read(path);
+      }
+      if (state !== undefined && updates === at) receive(state);
       if (!["previewed", "skip"].includes(op)) undoId = "";
       sim = config = false;
       if (
@@ -1140,6 +1146,7 @@
     {contacts}
     viewer={sales ? "Sam Lee" : team[employee]}
     open={(id) => (profileId = id)}
+    discuss={() => show(page === "chat" ? "chat" : "dm", viewing.profile.id)}
     close={() => (profileId = "")}
   />
 {/if}

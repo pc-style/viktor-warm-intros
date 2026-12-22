@@ -32,10 +32,9 @@
     lead = $derived(leads.find((c) => c.profile.id === selected));
   // Pick once. New activity reorders the list and must not swap the open lead.
   $effect(() => {
-    if (!lead && leads.length) {
-      selected = leads[0].profile.id;
-      reading = false;
-    }
+    if (lead) return;
+    reading = false;
+    if (leads.length) selected = leads[0].profile.id;
   });
   const first = (c: Lead) => c.profile.name.split(" ")[0];
   function steps(c: Lead) {

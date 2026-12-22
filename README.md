@@ -46,6 +46,10 @@ Before onboarding 100 employees, replace workspace scans with indexed queues per
 
 A hosted Convex deployment refuses every call until it has a secret that only the web server and the Slack worker know. Create one with `openssl rand -hex 32`. Set it as `INTRO_SERVER_SECRET` with `npx convex env set INTRO_SERVER_SECRET` and as a server-only variable in Vercel. Never give it a `PUBLIC_` or `VITE_` prefix. A backend on your machine works without it, and then has no limits.
 
+Changing that secret locks out the web server and the worker until all three have the new one, and nobody can skip or pause an intro meanwhile. Set `OUTREACH_ENABLED=false` in Convex first, and back to `true` when all three match. An intro that came due in between isn't sent. It goes out 15 minutes after its owner pauses and resumes.
+
+Older backend code can't run on data this version has written, because its schema rejects the new fields. To undo a bad release, deploy a fix on top or keep the current `schema.ts` with the older code.
+
 | Limit                                            | Allows                                       | Then                                   |
 | ------------------------------------------------ | -------------------------------------------- | -------------------------------------- |
 | Network, any `/demo` request or `/admin` sign-in | 240 per minute and 3,000 per UTC day         | Refused before Convex                  |

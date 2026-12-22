@@ -161,7 +161,12 @@ export const view = query({
                               : r.awaitingPreview
                                 ? "Preview ready"
                                 : "Queued");
-        const { suggestions, workspace: _workspace, ...contact } = r;
+        const {
+          suggestions,
+          workspace: _workspace,
+          answerJob: _answerJob,
+          ...contact
+        } = r;
         contacts.push({
           ...contact,
           opener: (r.drafting && !r.revision) || undrafted(r) ? "" : r.opener,
@@ -567,9 +572,15 @@ async function answer(
   delay: number,
   at?: number,
 ) {
-  await ctx.scheduler.runAfter(delay, internal.replies.prospect, {
-    ...turn,
-    at,
+  const { answerJob } = (await ctx.db.get("referrals", turn.ref))!;
+  // Two jobs for one turn would both pay for the reply.
+  const job = answerJob && (await ctx.db.system.get(answerJob));
+  if (job && job.state.kind === "pending") await ctx.scheduler.cancel(job._id);
+  await ctx.db.patch("referrals", turn.ref, {
+    answerJob: await ctx.scheduler.runAfter(delay, internal.replies.prospect, {
+      ...turn,
+      at,
+    }),
   });
   // Actions are at-most-once. A lost reply must not leave them typing forever.
   await ctx.scheduler.runAfter(delay + 30000, internal.intros.simulate, turn);

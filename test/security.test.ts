@@ -1,3 +1,4 @@
+import { inspect as printed } from "node:util";
 import { convexTest } from "convex-test";
 import { afterEach, expect, test, vi } from "vitest";
 import schema from "../convex/schema";
@@ -5,6 +6,7 @@ import { api } from "../convex/_generated/api";
 import { calendar } from "../convex/conversation";
 import { unsafe } from "../convex/guard";
 import { handleError } from "../src/hooks.server";
+import { failed } from "../src/lib/server/visitor";
 import { inspect, scanRepo } from "../scripts/scan-secrets";
 
 // Dev prints full errors. These checks are about production.
@@ -159,7 +161,10 @@ test("server logs leave out visitor text and workspace tokens", async () => {
     route: { id: "/demo" },
   } as unknown as Parameters<typeof handleError>[0]["event"];
   expect(await handleError({ kind: "unknown", error, event })).toBeUndefined();
-  const logged = JSON.stringify(log.mock.calls);
+  expect(() => failed(error)).toThrow();
+  expect(log).toHaveBeenCalledTimes(2);
+  // As Node prints it. JSON would drop an error's message.
+  const logged = printed(log.mock.calls, { depth: null });
   expect(logged).not.toMatch(/private|web:/);
   expect(logged).toContain("abc123");
   expect(logged).toContain("ECONNREFUSED");

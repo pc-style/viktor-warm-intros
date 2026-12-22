@@ -10,6 +10,7 @@ import { z } from "zod";
 import { companies } from "./targeting";
 import { employee, team } from "./team";
 import { details } from "./demoProfiles";
+import { network as acquaintances } from "./world/network";
 import { action } from "./_generated/server";
 import { person } from "./schema";
 export type Connection = Infer<typeof person>;
@@ -31,13 +32,28 @@ export function enabled(remote: boolean) {
     (process.env.OUTREACH_ENABLED ?? (remote ? "false" : "true")) === "true"
   );
 }
+// The public demo has no accounts, so its server vouches for visitors with a shared
+// secret. A backend on this machine stays open. A hosted one refuses calls without it.
+const hosted = () =>
+  !!process.env.INTRO_SERVER_SECRET ||
+  !/^$|^http:\/\/(127\.0\.0\.1|localhost)\b/.test(
+    process.env.CONVEX_CLOUD_URL ?? "",
+  );
+export const guarded = () => !remoteMode() && hosted();
+export function requireServer(secret: string | undefined) {
+  const expected = process.env.INTRO_SERVER_SECRET;
+  if (hosted() && (!expected || secret !== expected))
+    throw Error(expected ? "Unauthorized" : "Set INTRO_SERVER_SECRET");
+}
 export async function authorize(
   ctx: Pick<ActionCtx, "auth">,
+  secret: string | undefined,
   token: string,
   name: string,
   sales = false,
 ) {
   if (!remoteMode()) {
+    requireServer(secret);
     if (
       !Object.hasOwn(team, name) ||
       token.length < 32 ||
@@ -59,6 +75,7 @@ export async function authorize(
     identity: user!.tokenIdentifier,
   };
 }
+// The prospects with hand-written profiles. Everyone else lives in world/.
 const people = [
   ["maya", "Maya Chen", "Northline", "Founder", "Leo"],
   ["maya", "Maya Chen", "Northline", "Founder", "Nina"],
@@ -67,39 +84,80 @@ const people = [
   ["ben", "Ben Cho", "Waypoint", "Founder", "Alex"],
   ["oliver", "Oliver Grant", "Metric", "COO", "Nina"],
   ["priya", "Priya Shah", "June", "Founder", "Nina"],
-  ["dana", "Dana Kim", "Unknown", "Founder", "Nina"],
+  ["dana", "Dana Kim", "Stealth startup", "Founder", "Nina"],
   ["eli", "Eli Foster", "Branch", "Founder", "Leo"],
   ["ana", "Ana Park", "Orbit", "Student", "Alex"],
   ["alex", "Alex West", "Twin", "CEO", "Alex"],
 ];
 const profiles: Record<
   string,
-  { about: string; location: string; signal: string }
+  Pick<Connection, "signal" | "signalKind" | "signalDays"> & {
+    about: string;
+    location: string;
+  }
 > = {
   rosa: {
     signal:
       "Rosa’s latest post describes a quote that changed the research brief.",
+    signalKind: "post",
+    signalDays: 2,
     location: "Berlin, Germany",
     about:
       "I run operations for a research studio. After every round of interviews, we group customer quotes by theme and write a short brief for the product team.",
   },
   ben: {
-    signal: "Ben’s team turns interview notes into a shortlist every Monday.",
+    signal:
+      "Waypoint is hiring someone to turn interview notes into shortlists.",
+    signalKind: "hiring",
+    signalDays: 9,
     location: "Toronto, Canada",
     about:
       "I run a small recruiting firm. On Mondays we turn interview notes into candidate shortlists for our clients.",
   },
   maya: {
     signal: "Maya just cut a nine-slide Friday report down to one page.",
+    signalKind: "post",
+    signalDays: 2,
     location: "London, United Kingdom",
     about:
       "I run a paid media agency. Every Friday we turn campaign numbers into a one-page update for each client.",
   },
   jo: {
     signal: "Jo spent an afternoon finding past briefs for a sponsor pitch.",
+    signalKind: "post",
+    signalDays: 2,
     location: "Austin, Texas",
     about:
       "I run newsletter partnerships. We build sponsorship proposals around each brand’s audience and past campaigns.",
+  },
+  oliver: {
+    location: "Toronto, Canada",
+    about:
+      "I look after operations at Metric. We help retail teams see last week’s sales, stock and staffing in one place.",
+  },
+  priya: {
+    location: "Berlin, Germany",
+    about:
+      "I started June after watching my mum run a clinic from three calendars. We make booking software for practices with fewer than ten people.",
+  },
+  dana: {
+    location: "Portland, Oregon",
+    about: "Between things. Previously a buyer for garden shops.",
+  },
+  eli: {
+    location: "Austin, Texas",
+    about:
+      "I build scheduling tools at Branch for plumbers, electricians and everyone else who works out of a van.",
+  },
+  ana: {
+    location: "Toronto, Canada",
+    about:
+      "Second-year student. I like paper prototypes and interviews that run over.",
+  },
+  alex: {
+    location: "London, United Kingdom",
+    about:
+      "I run Twin. We build assistants that prepare the paperwork and leave the decision to a person.",
   },
 };
 const mock: Network = {
@@ -107,7 +165,7 @@ const mock: Network = {
   connections: async (_, owner) =>
     people
       .filter((row) => row[4] === owner)
-      .map(([id, name, company, role, employee]) => ({
+      .map(([id, name, company, role, employee]): Connection => ({
         id,
         name,
         company,
@@ -137,7 +195,9 @@ const mock: Network = {
               ? "Already contacted by a teammate"
               : undefined,
         workedTogether: employee === "Nina" && company === "Northline",
-      })),
+        overlapMonths: employee === "Nina" && id === "maya" ? 20 : undefined,
+      }))
+      .concat(acquaintances(owner)),
   send: (ctx, a) =>
     ctx.runMutation(internal.provider.accept, { attempt: a.key, body: a.body }),
   lookup: (ctx, { key }) =>
@@ -197,6 +257,8 @@ const gateway: Network = {
                   overview: id.optional(),
                   sample: id.optional(),
                   exclude: id.optional(),
+                  industry: id.optional(),
+                  headcount: z.number().optional(),
                 })
                 .optional(),
             })
@@ -224,14 +286,20 @@ const gateway: Network = {
 };
 export const network = () => (remoteMode() ? gateway : mock);
 export const connect = action({
-  args: { token: v.string(), employee },
-  handler: async (ctx, { token, employee }): Promise<void> => {
-    const scope = await authorize(ctx, token, employee);
+  args: {
+    secret: v.optional(v.string()),
+    ip: v.optional(v.string()),
+    token: v.string(),
+    employee,
+  },
+  handler: async (ctx, { secret, ip, token, employee }): Promise<void> => {
+    const scope = await authorize(ctx, secret, token, employee);
     const provider = network();
     const account = await provider.connect(scope.identity, employee);
     const profiles = await provider.connections(account, employee);
     await ctx.runMutation(internal.intros.importNetwork, {
       token: scope.token,
+      ip,
       employee,
       account,
       profiles,

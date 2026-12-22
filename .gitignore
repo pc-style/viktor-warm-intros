@@ -1,7 +1,9 @@
 node_modules/
 .svelte-kit/
 build/
+.vercel/
 .env*
 .convex/
 .amp/portals/
 .slack/
+test-results/

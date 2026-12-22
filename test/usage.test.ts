@@ -2,6 +2,7 @@ import { convexTest } from "convex-test";
 import rateLimiter from "@convex-dev/rate-limiter/test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import schema from "../convex/schema";
+import { knowTitles } from "./titles";
 import { api } from "../convex/_generated/api";
 import { recordUsage } from "../convex/usage";
 
@@ -110,6 +111,7 @@ test("logs intros, replies and chat with what the visitor got", async () => {
     });
   });
   const { t, today } = setup();
+  await knowTitles(t);
   const token = crypto.randomUUID();
   const settle = async () => {
     await vi.advanceTimersByTimeAsync(50);
@@ -169,6 +171,7 @@ test("logs intros, replies and chat with what the visitor got", async () => {
     ["chat", "ok", undefined],
     ["chat", "fallback", "invalid_output"],
     ["intro", "fallback", "invalid_output"],
+    ["intent", "fallback", "invalid_output"],
     ["reply", "ok", undefined],
     ["chat", "error", "timeout"],
   ]);
@@ -176,9 +179,9 @@ test("logs intros, replies and chat with what the visitor got", async () => {
   expect([...models]).toEqual([rows[0].model]);
   expect(rows[1]).toMatchObject({ inputTokens: 800, outputTokens: 40 });
   expect(rows[1].latencyMs).toBe(5);
-  expect(rows[5]).toMatchObject({ inputTokens: 0, outputTokens: 0 });
-  // Five answered calls at $0.0001, plus 12,000 in and 4,000 out for the timeout.
-  expect((await today()).totals!.nanoUSD / 1e9).toBeCloseTo(0.0005 + 0.0032, 9);
+  expect(rows[6]).toMatchObject({ inputTokens: 0, outputTokens: 0 });
+  // Six answered calls at $0.0001, plus 12,000 in and 4,000 out for the timeout.
+  expect((await today()).totals!.nanoUSD / 1e9).toBeCloseTo(0.0006 + 0.0032, 9);
   // One visitor, one hash, and no way back to the token or the conversation.
   expect(new Set(rows.map((r) => r.session)).size).toBe(1);
   expect(JSON.stringify(rows)).not.toMatch(
@@ -194,6 +197,7 @@ test("logs calls our own budget refused as limited, at no cost", async () => {
   const secret = "test-secret-for-the-demo-server";
   vi.stubEnv("INTRO_SERVER_SECRET", secret);
   const { t } = setup();
+  await knowTitles(t);
   const from = { secret, token: crypto.randomUUID(), employee: "Nina" };
   const settle = async () => {
     await vi.advanceTimersByTimeAsync(50);

@@ -1,5 +1,7 @@
 import { register, voice } from "./voice.ts";
+import type { Infer } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
+import type { intent } from "./schema";
 import type { Suggestion } from "./assistant";
 
 export const calendar = "https://cal.com/viktor/sam";
@@ -48,10 +50,32 @@ const asksAboutBonus = (clause: string) =>
   !unrelated.test(clause) && bonus.some((pattern) => pattern.test(clause));
 
 // TOPIC: Reading a prospect's message (intent, opt-out, unsubscribe, not interested, wants a call)
-// WHY: Rules decide this, not the model, because a missed "stop" or an early calendar link costs
-// trust. The result closes the thread or allows the link.
+// WHY: The model reads each message (read in replies.ts), because people turn a call down in
+// more ways than a word list covers. An explicit "stop" never waits for it: the rules close the
+// thread at once. The rules also decide when the model is off or fails.
+// Pass `read`, the model's answer, whenever the message has one.
+export function decision(
+  raw: string,
+  sent = false,
+  previous = "",
+  read?: Infer<typeof intent>,
+) {
+  const ruled = rules(raw, sent, previous);
+  if (!read || ruled.closed === "Opted out") return ruled;
+  const plain = ["meeting", "closed", "question", "hesitation", "resource"];
+  const topic = read.closed
+    ? "closed"
+    : !plain.includes(ruled.topic)
+      ? ruled.topic
+      : read.offer
+        ? "meeting"
+        : ["meeting", "closed"].includes(ruled.topic)
+          ? "question"
+          : ruled.topic;
+  return { ...ruled, ...read, topic };
+}
 // An explicit stop always wins. Only carry context across consecutive incoming messages.
-export function decision(raw: string, sent = false, previous = "") {
+function rules(raw: string, sent: boolean, previous: string) {
   const offered = !!previous && classify(previous, sent, false).offer;
   const whole = classify(raw, sent, offered);
   const clauses = normalize(raw).split(
@@ -192,11 +216,13 @@ export function replies(
   previous = "",
   example?: string | null,
   aboutBonus = false,
+  read?: Infer<typeof intent>,
 ) {
   const { resending, price, secure, closed, ...intent } = decision(
     text,
     sent,
     previous,
+    read,
   );
   if (closed) return [];
   const topic = aboutBonus ? "bonus" : topicOf(intent, example);

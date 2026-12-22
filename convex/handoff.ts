@@ -40,7 +40,10 @@ const hours = [14.5, 10, 15, 13, 9.5, 14, 10.5, 13.5, 9];
 // to the next one.
 export function* openings(
   booked: number,
-  messages: Pick<Doc<"messages">, "incoming" | "body" | "at" | "_creationTime">[],
+  messages: Pick<
+    Doc<"messages">,
+    "incoming" | "body" | "at" | "_creationTime"
+  >[],
 ) {
   let asked = "",
     said = booked;
@@ -98,9 +101,9 @@ export function template(r: Doc<"referrals">, history: Doc<"messages">[]) {
     { overview, task } = p.facts ?? {};
   const raised = new Set<Concern>();
   let quote = "";
-  for (const { incoming, body } of history) {
+  for (const { incoming, body, intent } of history) {
     if (!incoming) continue;
-    const { topic, secure, price, closed } = decision(body);
+    const { topic, secure, price, closed } = decision(body, false, "", intent);
     if (closed) continue;
     const found = [topic, secure && "privacy", price && "pricing"].filter(
       (t): t is Concern => !!t && Object.hasOwn(concerns, t),

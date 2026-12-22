@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { internalAction, internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { tagged } from "./calendar";
 import { network, enabled, remoteMode } from "./provider";
 const args = { attempt: v.id("attempts") };
 // TOPIC: Last check before sending (pause, disconnect, kill switch, opt-out)
@@ -18,6 +19,7 @@ export const read = internalQuery({
     return {
       message: { account: a.account, recipient: a.recipient, key: attempt },
       reservedDay: s.remote ? a.day : undefined,
+      ref: a.ref,
       body: a.body,
       allowed:
         a.status === "dispatching" &&
@@ -42,7 +44,7 @@ export const send = internalAction({
       return;
     }
     const receipt = await network()
-      .send(ctx, { ...a.message, body: a.body })
+      .send(ctx, { ...a.message, body: tagged(a.body, a.ref) })
       .catch(() => null);
     await ctx.runMutation(internal.intros.finish, {
       attempt,

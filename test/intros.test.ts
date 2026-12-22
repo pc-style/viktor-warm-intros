@@ -1,6 +1,7 @@
 import { convexTest } from "convex-test";
 import { afterEach, expect, test, vi } from "vitest";
 import schema from "../convex/schema";
+import { knowTitles } from "./titles";
 import { api, internal } from "../convex/_generated/api";
 import { replies, calendar, select } from "../convex/targeting";
 import { locate } from "../src/lib/Guide.svelte";
@@ -103,6 +104,7 @@ async function setup(prefix = "") {
     await t.finishInProgressScheduledFunctions();
   };
   const ledger = () => t.run((ctx) => ctx.db.query("ledger").take(10));
+  await knowTitles(t);
   await Promise.all([cmd("connect"), cmd("connect")]);
   return { t, token, cmd, view, advance, ledger };
 }
@@ -548,7 +550,8 @@ test("model uses only this prospect and sender, preserves the preview and drops 
   ]);
   await cmd("inbound", { event: "c", text: "stop" });
   await advance(50);
-  expect(inputs).toHaveLength(3);
+  // The intro, then one call to read her message and one to rank the replies. Not the stop.
+  expect(inputs).toHaveLength(4);
   expect(JSON.stringify(inputs)).not.toContain(token);
   expect(await view(true)).toMatchObject([
     { status: "Opted out", choices: [] },

@@ -11,6 +11,7 @@ import {
   unshown,
 } from "../convex/conversation";
 import { persona } from "../convex/personas";
+import { knowTitles } from "./titles";
 
 const modules = import.meta.glob([
   "../convex/**/*.ts",
@@ -42,12 +43,22 @@ function model(answers: { prospect?: Answer; replies?: Answer }) {
       input: JSON.parse(body.messages[0].content[0].text),
     };
     if (kind) calls[kind].push(call);
+    // Reads messages the way the rules do, so these tests are about the replies.
+    const said = call.input.history?.at(-1)?.text ?? "";
+    const { closed, call: asks, offer, resending } = decision(said);
+    const reading = {
+      stop: closed === "Opted out",
+      answer: closed ? "no" : asks ? "call" : offer ? "interested" : "open",
+      resend: resending,
+    };
     // Ranking keeps the order. Most messages don't ask about the bonus.
     const value = kind
       ? await answers[kind]?.(call)
       : fields.drafts && call.input.options
         ? { drafts: [2, 0, 1] }
-        : undefined;
+        : fields.stop
+          ? reading
+          : undefined;
     if (!value) return new Response(null, { status: 400 });
     if (kind === "replies")
       Object.assign(value, { asksAboutBonus: false, unknown: "", ...value });
@@ -67,6 +78,7 @@ async function sent(id: string, employee: string, opener?: string) {
   vi.setSystemTime(Date.UTC(2026, 11, 21, 10, 15));
   const t = convexTest(schema, modules);
   rateLimiter.register(t);
+  await knowTitles(t);
   const secret = process.env.INTRO_SERVER_SECRET;
   const token = "web:" + crypto.randomUUID();
   const contacts = async () =>
@@ -221,7 +233,8 @@ test.each([
 test.each([
   { ceiling: 1, prospect: 0, replies: 0 },
   { ceiling: 2, prospect: 1, replies: 0 },
-  { ceiling: 3, prospect: 1, replies: 1 },
+  { ceiling: 3, prospect: 1, replies: 0 },
+  { ceiling: 4, prospect: 1, replies: 1 },
 ])(
   "a ceiling of $ceiling allows $prospect prospect and $replies reply calls",
   async ({ ceiling, prospect, replies }) => {

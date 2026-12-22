@@ -13,6 +13,7 @@ import { details } from "./demoProfiles";
 import { network as acquaintances } from "./world/network";
 import { action } from "./_generated/server";
 import { person } from "./schema";
+import { readRoles } from "./roles";
 export type Connection = Infer<typeof person>;
 type Envelope = { account: string; recipient: string; key: Id<"attempts"> };
 // TOPIC: Hot-swappable LinkedIn layer: the interface (provider, adapter, contract, plug in LinkedIn)
@@ -315,12 +316,18 @@ export const connect = action({
     const provider = network();
     const account = await provider.connect(scope.identity, employee);
     const profiles = await provider.connections(account, employee);
+    const levelOf = await readRoles(
+      ctx,
+      scope.token,
+      profiles.map((p) => p.role),
+    );
     await ctx.runMutation(internal.intros.importNetwork, {
       token: scope.token,
       ip,
       employee,
       account,
-      profiles,
+      // Always ours: a level sent by the gateway is replaced.
+      profiles: profiles.map((p) => ({ ...p, level: levelOf(p.role) })),
       remote: remoteMode(),
       demoClock,
     });

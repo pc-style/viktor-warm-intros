@@ -9,6 +9,7 @@
  */
 
 import type * as assistant from "../assistant.js";
+import type * as calendar from "../calendar.js";
 import type * as clock from "../clock.js";
 import type * as conversation from "../conversation.js";
 import type * as delivery from "../delivery.js";
@@ -26,6 +27,7 @@ import type * as proactive from "../proactive.js";
 import type * as product from "../product.js";
 import type * as provider from "../provider.js";
 import type * as replies from "../replies.js";
+import type * as roles from "../roles.js";
 import type * as sales from "../sales.js";
 import type * as targeting from "../targeting.js";
 import type * as team from "../team.js";
@@ -47,6 +49,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   assistant: typeof assistant;
+  calendar: typeof calendar;
   clock: typeof clock;
   conversation: typeof conversation;
   delivery: typeof delivery;
@@ -64,6 +67,7 @@ declare const fullApi: ApiFromModules<{
   product: typeof product;
   provider: typeof provider;
   replies: typeof replies;
+  roles: typeof roles;
   sales: typeof sales;
   targeting: typeof targeting;
   team: typeof team;

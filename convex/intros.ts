@@ -12,9 +12,10 @@ import { modelEnabled } from "./model";
 import { authorize, enabled, remoteMode } from "./provider";
 import { isRateLimitError } from "@convex-dev/rate-limiter";
 import { costly, throttle } from "./limits";
-import { person } from "./schema";
+import { intent, person } from "./schema";
 import { employee } from "./team";
 import { explain, priority, select, tie } from "./targeting";
+import { simulated, type BookingEvent } from "./calendar";
 import { openings, shared, stage, template } from "./handoff";
 import { persona, replyDelay, scripted, textOf } from "./personas";
 import { later, nextStep, now, skipTo, startClock } from "./clock";
@@ -76,7 +77,9 @@ const lastOpener = async (ctx: QueryCtx, s: Session) => {
 // workspace has an office clock, in office hours.
 async function slot(ctx: QueryCtx, s: Session, from: number) {
   const last = await lastOpener(ctx, s);
-  const at = last ? Math.max(from, (last.at ?? last._creationTime) + day) : from;
+  const at = last
+    ? Math.max(from, (last.at ?? last._creationTime) + day)
+    : from;
   return s.clock ? officeTime(at) : at;
 }
 const thread = (ctx: QueryCtx, r: Referral) =>
@@ -130,6 +133,8 @@ export const view = query({
                   owner(member),
                   history.at(-2)?.incoming ? history.at(-2)?.body : "",
                   unshown(r.profile.facts?.sample, sent),
+                  false,
+                  last.intent,
                 ),
                 sent,
                 owner(member),
@@ -168,6 +173,7 @@ export const view = query({
           suggestions,
           workspace: _workspace,
           answerJob: _answerJob,
+          bookingId: _bookingId,
           ...contact
         } = r;
         contacts.push({
@@ -317,13 +323,18 @@ async function generate(
     revision ? internal.replies.suggest : internal.drafting.generate,
     { ref, revision, run },
   );
-  // Actions are at-most-once. A lost result must not leave the queue stuck.
-  await ctx.scheduler.runAfter(30000, internal.intros.saveDrafts, {
-    ref,
-    revision,
-    run,
-    drafts: [],
-  });
+  // Actions are at-most-once. A lost result must not leave the queue stuck. Replies make two
+  // calls of up to 20 seconds each: one reads the message, one writes.
+  await ctx.scheduler.runAfter(
+    revision ? 45000 : 30000,
+    internal.intros.saveDrafts,
+    {
+      ref,
+      revision,
+      run,
+      drafts: [],
+    },
+  );
 }
 
 export const saveDrafts = internalMutation({
@@ -339,6 +350,19 @@ export const saveDrafts = internalMutation({
     const r = await ctx.db.get("referrals", ref);
     if (!r?.drafting || r.revision !== revision || r.blocked) return;
     if (run !== undefined && run !== r.draftRun) return;
+    if (revision) {
+      // The model never read their message, so the rules do.
+      const [last, prior] = await thread(ctx, r).take(2);
+      if (last?.incoming && !last.intent) {
+        const ruled = decision(
+          last.body,
+          r.linkSent,
+          prior?.incoming ? prior.body : "",
+        );
+        await heard(ctx, r, ruled, last.at ?? last._creationTime);
+        if (ruled.closed) return;
+      }
+    }
     await ctx.db.patch("referrals", ref, {
       drafting: false,
       ranked: !!ranked && !!drafts.length,
@@ -362,6 +386,38 @@ export const saveDrafts = internalMutation({
         return;
       await schedule(ctx, session);
     }
+  },
+});
+
+// Acts on what a prospect meant: closes the thread, or notes the interest and sets a reminder.
+async function heard(
+  ctx: MutationCtx,
+  r: Referral,
+  { closed, offer }: { closed: string | null; offer: boolean },
+  at: number,
+) {
+  if (closed) return block(ctx, r, closed);
+  const s = (await ctx.db.get("sessions", r.session))!;
+  if (offer) await ctx.db.patch("referrals", r._id, { interested: true });
+  if (offer || s.clock)
+    await later(ctx, s, at + 4 * 3600000, "remind", {
+      ref: r._id,
+      revision: r.revision,
+    });
+}
+// Saves how the model read the latest message. False when no reply should be drafted.
+export const saveIntent = internalMutation({
+  args: { ref: v.id("referrals"), revision: v.number(), intent },
+  handler: async (ctx, { ref, revision, intent }) => {
+    const r = await ctx.db.get("referrals", ref);
+    if (!r || r.revision !== revision || r.blocked || r.booked) return false;
+    const last = await thread(ctx, r).first();
+    if (!last?.incoming) return false;
+    if (!last.intent) {
+      await ctx.db.patch("messages", last._id, { intent });
+      await heard(ctx, r, intent, last.at ?? last._creationTime);
+    }
+    return !intent.closed;
   },
 });
 
@@ -439,10 +495,17 @@ async function record(
   )
     return;
   const last = await thread(ctx, r).first();
-  const intent = incoming
+  const ruled = incoming
     ? decision(body, r.linkSent, last?.incoming ? last.body : "")
     : null;
-  const closed = intent?.closed;
+  // The model reads the message before it drafts. Only an explicit stop closes it now.
+  const reading =
+    ruled?.closed !== "Opted out" &&
+    incoming &&
+    modelEnabled() &&
+    !r.blocked &&
+    !r.booked;
+  const closed = reading ? null : ruled?.closed;
   const s = (await ctx.db.get("sessions", r.session))!,
     at = sentAt ?? now(s);
   await ctx.db.insert("messages", { ref: r._id, event, body, incoming, at });
@@ -456,14 +519,10 @@ async function record(
     ...(!incoming && body.includes(calendar) ? { linkSent: true } : {}),
     reminder: false,
     ranked: false,
-    ...(intent?.offer ? { interested: true } : {}),
     ...(closed ? { blocked: closed, due: undefined } : {}),
   });
-  if (intent && !closed && (intent.offer || s.clock) && !r.booked && !r.blocked)
-    await later(ctx, s, at + 4 * 3600000, "remind", {
-      ref: r._id,
-      revision: r.revision + 1,
-    });
+  if (ruled && !closed && !reading && !r.booked && !r.blocked)
+    await heard(ctx, { ...r, revision: r.revision + 1 }, ruled, at);
   // Only a preview waits for its turn to get a date. Gateway intros have theirs.
   if (!incoming && !r.revision)
     await schedule(ctx, s, needsPreview(r.workspace));
@@ -543,8 +602,7 @@ export const finish = internalMutation({
         s.connected &&
         !r.blocked &&
         r.revision === a.turn &&
-        (a.turn ||
-          (!s.paused && now(s) < (a.at ?? a._creationTime) + day))
+        (a.turn || (!s.paused && now(s) < (a.at ?? a._creationTime) + day))
       ) {
         await ctx.db.patch("attempts", attempt, {
           status: checked ? "dispatching" : "uncertain",
@@ -703,7 +761,7 @@ async function book(
   bookedAt = now(s),
 ) {
   if (r.booked) return;
-  let callAt;
+  let callAt = bookedAt;
   // Reading each slot in this transaction stops two bookings from sharing it.
   for (const at of openings(bookedAt, await thread(ctx, r).take(20))) {
     const taken = await ctx.db
@@ -714,10 +772,38 @@ async function book(
     callAt = at;
     break;
   }
+  await receive(ctx, simulated(r._id, callAt), bookedAt);
+}
+// TOPIC: A call was booked (cal.com webhook, BOOKING_CREATED, rescheduled)
+// WHY: Real and simulated bookings both end here. Cal.com may deliver an event twice, so a
+// booking already saved is left alone.
+async function receive(
+  ctx: MutationCtx,
+  { triggerEvent, payload }: BookingEvent,
+  at?: number,
+) {
+  if (!["BOOKING_CREATED", "BOOKING_RESCHEDULED"].includes(triggerEvent))
+    return;
+  // Someone can book from Sam's public page without coming from an intro.
+  const ref = ctx.db.normalizeId("referrals", payload.metadata?.ref ?? "");
+  const r = ref && (await ctx.db.get("referrals", ref));
+  if (!r || !r.linkSent || r.bookingId === payload.uid) return;
+  const callAt = Date.parse(payload.startTime);
+  if (r.booked) {
+    if (triggerEvent === "BOOKING_RESCHEDULED")
+      await ctx.db.patch("referrals", r._id, {
+        callAt,
+        bookingId: payload.uid,
+      });
+    return;
+  }
+  const s = (await ctx.db.get("sessions", r.session))!;
+  const bookedAt = at ?? now(s);
   await ctx.db.patch("referrals", r._id, {
     booked: true,
     bookedAt,
     callAt,
+    bookingId: payload.uid,
     reminder: false,
     drafting: false,
     typing: false,
@@ -725,6 +811,19 @@ async function book(
   await handOff(ctx, r);
   await celebrate(ctx, s, r, bookedAt);
 }
+export const calendarEvent = internalMutation({
+  args: {
+    triggerEvent: v.string(),
+    payload: v.object({
+      uid: v.string(),
+      startTime: v.string(),
+      metadata: v.optional(
+        v.union(v.null(), v.object({ ref: v.optional(v.string()) })),
+      ),
+    }),
+  },
+  handler: (ctx, event) => receive(ctx, event),
+});
 export async function win(ctx: MutationCtx, token: string, r: Referral) {
   if (r.won) return;
   const s = (await ctx.db.get("sessions", r.session))!;
@@ -918,7 +1017,22 @@ export const incoming = internalMutation({
       .unique();
     if (!s?.remote || !remoteMode()) return false;
     const closed = decision(body).closed;
-    if (closed) {
+    // A softer no in a live thread goes to the model with the rest of the conversation.
+    const live =
+      closed !== "Opted out" && modelEnabled() && s.connected
+        ? await ctx.db
+            .query("referrals")
+            .withIndex("owner", (q) =>
+              q.eq("session", s._id).eq("profile.id", recipient),
+            )
+            .unique()
+        : null;
+    const readable =
+      live?.revision &&
+      !live.blocked &&
+      !live.booked &&
+      (await latest(ctx, live))?.status === "sent";
+    if (closed && !readable) {
       const claim = await ctx.db
         .query("referrals")
         .withIndex("prospect", (q) =>
@@ -1211,6 +1325,7 @@ export const command = mutation({
             last.body,
             linkSent,
             messages[1]?.incoming ? messages[1].body : "",
+            last.intent,
           ).offer,
         )
       )

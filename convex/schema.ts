@@ -2,10 +2,31 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { employee } from "./team";
 import { brief } from "./handoff";
+// What a job title means for us. roles.ts asks the model.
+export const level = v.union(
+  v.literal("decider"),
+  v.literal("lead"),
+  v.literal("student"),
+  v.literal("other"),
+);
+// What a prospect's message means, as replies.ts read it with the model.
+export const intent = v.object({
+  closed: v.union(
+    v.literal("Opted out"),
+    v.literal("Not interested"),
+    v.null(),
+  ),
+  // The reply may carry the calendar link.
+  offer: v.boolean(),
+  // They asked for the call in so many words.
+  call: v.boolean(),
+});
 export const person = v.object({
   id: v.string(),
   name: v.string(),
   role: v.string(),
+  // Missing when the model couldn't read the title. Then targeting.ts uses its rules.
+  level: v.optional(level),
   employee: v.string(),
   company: v.string(),
   workedTogether: v.boolean(),
@@ -69,6 +90,12 @@ export default defineSchema({
   })
     .index("token", ["token"])
     .index("account", ["account"]),
+  // Job titles the model has read, shared by everyone. Titles only, never who holds them.
+  roles: defineTable({
+    target: v.string(),
+    title: v.string(),
+    level,
+  }).index("title", ["target", "title"]),
   customers: defineTable({ workspace: v.string(), company: v.string() }).index(
     "company",
     ["workspace", "company"],
@@ -106,6 +133,8 @@ export default defineSchema({
     linkSent: v.optional(v.boolean()),
     bookedAt: v.optional(v.number()),
     callAt: v.optional(v.number()),
+    // Cal.com's ID for the booking, so a repeated webhook changes nothing.
+    bookingId: v.optional(v.string()),
     wonAt: v.optional(v.number()),
     paidAt: v.optional(v.number()),
     briefing: v.optional(v.boolean()),
@@ -146,6 +175,8 @@ export default defineSchema({
       v.literal("prospect"),
       v.literal("chat"),
       v.literal("summary"),
+      v.literal("role"),
+      v.literal("intent"),
     ),
     // ok: the visitor got the model's text. fallback: the model replied, but its
     // text was unusable. limited: a rate or spend limit refused the call.
@@ -182,6 +213,8 @@ export default defineSchema({
     body: v.string(),
     incoming: v.boolean(),
     at: v.optional(v.number()),
+    // Missing until the model has read it, and for good when only the rules did.
+    intent: v.optional(intent),
   })
     .index("event", ["ref", "event"])
     .index("chronological", ["ref"]),

@@ -1,6 +1,7 @@
 import { convexTest } from "convex-test";
 import { afterEach, expect, test, vi } from "vitest";
 import schema from "../convex/schema";
+import { knowTitles } from "./titles";
 import { api } from "../convex/_generated/api";
 import type { ModelResult } from "../convex/model";
 import type { View } from "../src/lib/live";
@@ -32,6 +33,7 @@ async function setup() {
     token = "web:" + crypto.randomUUID(),
     who = { token, employee: "Nina" };
   const connect = () => t.action(api.provider.connect, who);
+  await knowTitles(t);
   await connect();
   const view = () => t.query(api.intros.view, { ...who, sales: false });
   const maya = async () =>

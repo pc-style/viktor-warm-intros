@@ -97,8 +97,19 @@ function seniority(role: string, target: ICP) {
     list.some((r) => bare(role).startsWith(bare(r)));
   return has(target.deciders) ? "decider" : has(target.leads) ? "lead" : null;
 }
+// The model's reading of the title wins. The rules above only cover for it when AI is off
+// or didn't answer.
+export function levelOf(p: Connection, target: ICP): Connection["level"] {
+  return (
+    p.level ??
+    (/\b(student|undergraduate|(phd|mba) candidate)\b/.test(title(p.role))
+      ? "student"
+      : (seniority(p.role, target) ?? "other"))
+  );
+}
 function fit(p: Connection, target: ICP): Factor {
-  const role = seniority(p.role, target);
+  const level = levelOf(p, target);
+  const role = level === "decider" || level === "lead" ? level : null;
   const { headcount, industry } = p.facts ?? {};
   const { min, max } = target.headcount;
   const sized = headcount != null && headcount >= min && headcount <= max;
@@ -202,12 +213,13 @@ export function select(connections: Connection[], target = icp) {
       if (seen.has(p.id)) return [];
       seen.add(p.id);
       const c = p.facts;
+      const level = levelOf(p, target);
       const blocked =
         p.suppression ??
         c?.exclude ??
-        (/\b(student|undergraduate|(phd|mba) candidate)\b/.test(title(p.role))
+        (level === "student"
           ? "Student"
-          : !seniority(p.role, target)
+          : level === "other"
             ? "Outside target role"
             : !c?.task || !c.example
               ? "Hold · unverified company"

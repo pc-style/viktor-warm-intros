@@ -2,6 +2,7 @@ import { convexTest } from "convex-test";
 import rateLimiter from "@convex-dev/rate-limiter/test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import schema from "../convex/schema";
+import { knowTitles } from "./titles";
 import { api, internal } from "../convex/_generated/api";
 import { generateJSON } from "../convex/model";
 import type { Employee } from "../convex/team";
@@ -54,7 +55,7 @@ function backend() {
   rateLimiter.register(t);
   return t;
 }
-beforeEach(() => {
+beforeEach(async () => {
   vi.useFakeTimers();
   vi.setSystemTime(Date.UTC(2026, 11, 21, 10, 15));
   vi.stubEnv("INTRO_SERVER_SECRET", secret);
@@ -68,6 +69,7 @@ beforeEach(() => {
   };
   model.mockReset().mockResolvedValue({ ...data, data } as any);
   t = backend();
+  await knowTitles(t);
 });
 afterEach(() => {
   vi.useRealTimers();

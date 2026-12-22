@@ -161,6 +161,13 @@ export const questions = (text: string) =>
 // A made-up sample is shown once. After that, "show me on a call" is about the call.
 export const unshown = (sample: string | undefined, sent: string[]) =>
   sample && sent.some((body) => body.includes(sample)) ? null : sample;
+// Nobody sends the same line twice in one thread, so those go last.
+export function fresh(options: string[], sent: string[], employee: string) {
+  const ending = handoff(employee);
+  const said = (line: string) =>
+    sent.some((body) => body.includes(line.replace(ending, "")));
+  return options.toSorted((a, b) => Number(said(a)) - Number(said(b)));
+}
 export const topicOf = (
   { topic, offer }: Pick<ReturnType<typeof decision>, "topic" | "offer">,
   sample?: string | null,

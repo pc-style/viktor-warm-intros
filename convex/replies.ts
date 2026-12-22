@@ -6,6 +6,7 @@ import { internalAction, internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
 import {
   decision,
+  fresh,
   handoff,
   questions,
   replies,
@@ -214,10 +215,10 @@ export const suggest = internalAction({
     // Free drafts never see the made-up sample, or they retell it as something real.
     const { session, employee, linkSent, id: _id, ...rest } = input;
     const { sample: made, ...facts } = rest;
-    const sample = unshown(
-      made,
-      input.history.filter((m) => m.from === "sender").map((m) => m.text),
-    );
+    const sent = input.history
+      .filter((m) => m.from === "sender")
+      .map((m) => m.text);
+    const sample = unshown(made, sent);
     const prior = input.history.at(-2);
     const previous = prior?.from === "prospect" ? prior.text : "";
     const intent = decision(last.text, linkSent, previous);
@@ -332,7 +333,7 @@ ${style}`,
     });
     await ctx.runMutation(internal.intros.saveDrafts, {
       ...args,
-      drafts,
+      drafts: fresh(drafts, sent, employee),
       ranked,
     });
   },

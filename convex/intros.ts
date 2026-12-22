@@ -19,6 +19,7 @@ import { persona, replyDelay, scripted } from "./personas";
 import {
   decision,
   calendar,
+  fresh,
   handoff,
   replies,
   unshown,
@@ -81,6 +82,7 @@ export const view = query({
         if (!member.connected || (sales && !shared(r, member))) continue;
         const history = (await thread(ctx, r).take(100)).reverse();
         const last = history.at(-1),
+          sent = history.filter((m) => !m.incoming).map((m) => m.body),
           attempt = await latest(ctx, r);
         const pending =
           !r.blocked && attempt && attempt.status !== "sent"
@@ -97,15 +99,16 @@ export const view = query({
           !r.drafting &&
           !r.booked
             ? (r.suggestions ??
-              replies(
-                last.body,
-                linkSent,
-                owner(member),
-                history.at(-2)?.incoming ? history.at(-2)?.body : "",
-                unshown(
-                  r.profile.facts?.sample,
-                  history.filter((m) => !m.incoming).map((m) => m.body),
+              fresh(
+                replies(
+                  last.body,
+                  linkSent,
+                  owner(member),
+                  history.at(-2)?.incoming ? history.at(-2)?.body : "",
+                  unshown(r.profile.facts?.sample, sent),
                 ),
+                sent,
+                owner(member),
               ))
             : [];
         const status =

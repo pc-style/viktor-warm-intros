@@ -3,7 +3,13 @@ import rateLimiter from "@convex-dev/rate-limiter/test";
 import { afterEach, expect, test, vi } from "vitest";
 import schema from "../convex/schema";
 import { api } from "../convex/_generated/api";
-import { calendar, decision, replies, unshown } from "../convex/conversation";
+import {
+  calendar,
+  decision,
+  fresh,
+  replies,
+  unshown,
+} from "../convex/conversation";
 import { persona } from "../convex/personas";
 
 const modules = import.meta.glob([
@@ -381,6 +387,16 @@ test("a made-up sample is never sent twice", () => {
   const later = ask(call, [`a made-up example: ${sample}`]);
   expect(later).not.toContain(sample);
   expect(later).toContain(calendar);
+});
+
+test("a line that was already sent is suggested last", () => {
+  const text = "ok, our template it is. can we set up a call?";
+  const options = replies(text, false, "Leo");
+  const [first, second, third] = options;
+  expect(first).toContain(calendar);
+  // It went out earlier without Sam's link.
+  const earlier = first.split(" Here’s Sam’s calendar")[0];
+  expect(fresh(options, [earlier], "Leo")).toEqual([second, third, first]);
 });
 
 test("a plain request for a call gets a plain yes", () => {

@@ -237,7 +237,13 @@
   const rows = () => [
     ...document.querySelectorAll(":is(.log, .joblog) :is(.post, .mine)"),
   ];
-  const follow = () => rows().at(-1)?.scrollIntoView({ block: "nearest" });
+  function follow() {
+    const last = rows().at(-1);
+    // On a phone a reply and its drafts can be taller than the screen. Start at the top.
+    const tall =
+      !!last && last.clientHeight > last.parentElement!.clientHeight - 40;
+    last?.scrollIntoView({ block: tall ? "start" : "nearest" });
+  }
   function insert(text: string) {
     question = (question + text).slice(0, 1200);
     input?.focus();
@@ -530,6 +536,8 @@
       await load();
     }
   }
+  const unopened = (c?: ContactRow) =>
+    !!server?.contacts.some((x) => x._id === c?._id && x.awaitingPreview);
   async function run(op: string, c = current, text?: string) {
     if (busy) return;
     busy = true;
@@ -564,8 +572,10 @@
         return;
       }
       const state = await res.json();
-      // The stream may already be ahead of this response.
-      if (updates === seen) receive(state);
+      // The stream may already be ahead of this response. If it still shows the draft as
+      // unopened it's behind, and going by it would open the draft a second time.
+      if (updates === seen || (op === "previewed" && unopened(c)))
+        receive(state);
       if (!["previewed", "skip"].includes(op)) undoId = "";
       sim = config = false;
       if (
@@ -631,8 +641,10 @@
       const failed = !!(problem || refused);
       if (failed && leaving) selected = c?.profile.id ?? "";
       // Nobody clicked this one, so try again instead of leaving the intro unscheduled.
-      if (failed && op === "previewed")
-        setTimeout(() => (problem = refused = ""), 10000);
+      if (failed && op === "previewed") {
+        if (unopened(c)) setTimeout(() => (problem = refused = ""), 10000);
+        else problem = refused = "";
+      }
     }
   }
   // Land where it happened, unless you're watching from the Sales inbox or the job.

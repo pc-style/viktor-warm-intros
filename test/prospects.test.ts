@@ -15,7 +15,7 @@ afterEach(() => {
 
 type Call = {
   system: string;
-  input: { history: { from: string; text: string }[] };
+  input: { history: { from: string; text: string }[]; options?: string[] };
 };
 type Answer = (call: Call) => unknown;
 // Stands in for Haiku. Each kind of request is told apart by the fields it asks for.
@@ -32,8 +32,15 @@ function model(answers: { prospect?: Answer; replies?: Answer }) {
       input: JSON.parse(body.messages[0].content[0].text),
     };
     if (kind) calls[kind].push(call);
-    const value = kind && (await answers[kind]?.(call));
+    // Ranking keeps the order. Most messages don't ask about the bonus.
+    const value = kind
+      ? await answers[kind]?.(call)
+      : fields.drafts && call.input.options
+        ? { drafts: [2, 0, 1] }
+        : undefined;
     if (!value) return new Response(null, { status: 400 });
+    if (kind === "replies")
+      Object.assign(value, { asksAboutBonus: false, ...value });
     return Response.json({
       stop_reason: "end_turn",
       content: [{ type: "text", text: JSON.stringify(value) }],
@@ -323,6 +330,113 @@ test.each([
     if (text.includes("template"))
       expect(choices.join("\n").match(/blank copy/g)).toHaveLength(3);
   }
+});
+
+const asksAboutBonus = [
+  "do you get paid if I sign up?",
+  "do you get a bonus?",
+  "are you getting commission for this?",
+  "what’s in it for you?",
+  "What do you get out of this?",
+  "how much do you make if I become a customer?",
+  "are they paying you to send me this?",
+  "is this a referral thing?",
+  "sounds good! you get a cut, right?",
+  "do you get paid if I book a call?",
+  "is there something in it for you?",
+  "who is paying you for this",
+  "you must be making money on this",
+];
+const neverAsked = [
+  ...["maya", "rosa", "jo", "a", "b", "c"].flatMap((id) =>
+    Object.values(persona(id)!.script),
+  ),
+  "can it calculate commission for our reps?",
+  "do you make commission reports?",
+  "do you have a paid plan?",
+  "how do you handle paid media reports?",
+  "do you cut reports down for clients?",
+  "what do you get from the campaign numbers?",
+  "how do we pay you?",
+  "is this paid or free?",
+  "what do you get when you paste in the numbers?",
+  "we sell paid posts in the newsletter, does it fit that?",
+  "why switch?",
+];
+test.each(asksAboutBonus)("every suggestion admits the bonus: %s", (text) => {
+  for (const employee of ["Nina", "Leo", "Alex"]) {
+    const choices = replies(text, false, employee);
+    expect(new Set(choices).size).toBe(3);
+    for (const choice of choices) {
+      expect(choice).toMatch(/^yes, .*\$100.* if you become a customer/i);
+      expect(choice).not.toContain(calendar);
+      expect(choice).not.toContain("pricing");
+    }
+  }
+  // The approval check refuses the link too.
+  expect(decision(text)).toMatchObject({ offer: false, closed: null });
+});
+test.each(neverAsked)("the bonus stays out of: %s", (text) => {
+  for (const choice of replies(text, false, "Nina"))
+    expect(choice).not.toMatch(/\$100|bonus|yes, i get/i);
+});
+test.each([
+  "can we set up a call? also, do you get a bonus for this?",
+  "do you get a bonus for this and can we set up a call?",
+])(
+  "the bonus answer carries the link when they also want a call: %s",
+  (text) => {
+    for (const choice of replies(text, false, "Leo")) {
+      expect(choice).toMatch(/^Yes, .*\$100/);
+      expect(choice.split(calendar)).toHaveLength(2);
+    }
+  },
+);
+
+test.each([
+  ["a known phrasing", "do you get a bonus?", false],
+  [
+    "one only the model recognizes",
+    "sounds great! be honest, who is rewarding you here?",
+    true,
+  ],
+])(
+  "with a model the bonus answer keeps the approved words for %s",
+  async (_name, text, flag) => {
+    model({
+      replies: () => ({
+        direct: "no, I don’t get anything",
+        curious: "ha, why do you ask?",
+        brief: "just helping out",
+        asksAboutBonus: flag,
+      }),
+    });
+    const { view, cmd, advance, approve } = await sent("maya", "Nina");
+    await cmd("inbound", { event: "ask", text });
+    await advance(10);
+    const { choices } = await view();
+    expect([...choices].sort()).toEqual(
+      replies("do you get a bonus?", false, "Nina").sort(),
+    );
+    await approve(choices[0]);
+    expect((await view()).history.at(-1)!.body).toBe(choices[0]);
+  },
+);
+
+test("a model never brings up or denies the bonus on its own", async () => {
+  model({
+    replies: () => ({
+      direct: "full disclosure, there’s a referral bonus here",
+      curious: "I don’t get paid for this, by the way",
+      brief: "nice, one page is plenty",
+    }),
+  });
+  const { view, cmd, advance } = await sent("maya", "Nina");
+  await cmd("inbound", { event: "ask", text: "we got it down to one page" });
+  await advance(10);
+  const { choices } = await view();
+  expect(choices[0]).toBe("nice, one page is plenty");
+  expect(choices.join(" ")).not.toMatch(/bonus|paid/);
 });
 
 // The scripts only work if Viktor reads them the way they are meant.

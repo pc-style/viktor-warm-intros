@@ -24,13 +24,37 @@ const privacy =
 const pricing =
   /\b(?:costs?|price|prices|pricing|charges?|subscription|how much|discount|budget|trial|fees?|free plan|paid plan|is (?:this|it) free)\b/;
 
+// Asks what the sender gains, such as "do you get a bonus?" or "what's in it for you?".
+const bonus = [
+  /\b(?:you|u)(?:'re)? (?:\w+ )?(?:get|getting|being|be) (?:\w+ )?(?:paid|rewarded)\b/,
+  /\b(?:are (?:you|u)|you're|you are) (?:\w+ )?(?:paid|rewarded|incentivi[sz]ed|sponsored)\b/,
+  /\b(?:you|u)(?:'re)? (?:\w+ )?(?:get|getting|earn|earning|make|making|receive|receiving|take|taking|on) (?:(?:a|an|the|any|some|your|nice|little|big|sales|cash|referral|sign-?up) )*(?:bonus|commission|kickback|cut|incentive|reward|(?:referral|finder's) fee)s?\b/,
+  /\b(?:you|u) (?:\w+ ){0,2}(?:get|getting|gain|earn|earning|make|making) (?:(?:any |some )?(?:money|cash)\b|(?:anything|something) (?:out of|from|for|if|off)\b)/,
+  /\b(?:you|u) (?:\w+ )?(?:get|getting|gain|earn|earning|make|making|benefit|profit) (?:if (?:i|we)|(?:out of|from|for|off) (?:this|it|me|us|that|sending|referring|introducing))\b/,
+  /\byou\b.{0,30}\b(?:for|on) commission\b/,
+  /\bin (?:it|this) for (?:you|u)\b|\byour (?:cut|commission|bonus|incentive)\b|\b(?:bonus|commission|kickback|reward)s? (?:here )?for (?:you|u)\b/,
+  /\b(?:they|viktor|company|anyone|someone|somebody|who|who's|boss|sam)\b.{0,12}\bpay(?:s|ing)? you\b(?! back)/,
+  /\b(?:this|it|that) (?:earn|pay)s? you\b(?! back)/,
+  /\b(?:this|there|it)\b.{0,15}\b(?:referral (?:bonus|fee|link|scheme|thing|deal)|kickback|sponsored|paid (?:message|post|promo|intro)|commission (?:in|on|for) (?:this|it|you))/,
+];
+// The same words about their own work or the product.
+const unrelated =
+  /\b(?:paid|bonus|commissions?|money|cash|cut) (?:plans?|media|search|social|ads?|tiers?|versions?|tools?|or free|reports?|statements?|data|tracking|calculations?|payouts?|sheets?|of the)\b|\b(?:something|anything) for (?:our|my)\b/;
+const asksAboutBonus = (clause: string) =>
+  !unrelated.test(clause) && bonus.some((pattern) => pattern.test(clause));
+
 // An explicit stop always wins. Only carry context across consecutive incoming messages.
 export function decision(raw: string, sent = false, previous = "") {
-  return classify(
-    raw,
-    sent,
-    !!previous && classify(previous, sent, false).offer,
+  const offered = !!previous && classify(previous, sent, false).offer;
+  const whole = classify(raw, sent, offered);
+  const clauses = normalize(raw).split(
+    /[.?!,]+\s*|\s+(?:and|but|also)\s+(?=(?:can|could|let|when|what|how|does|is)\b)/,
   );
+  if (whole.closed || !clauses.some(asksAboutBonus)) return whole;
+  // "Do you get paid if I book a call?" asks for neither a call nor a price.
+  const rest = clauses.filter((c) => !asksAboutBonus(c)).join(". ");
+  const other = classify(rest, sent, offered);
+  return { ...other, topic: "bonus", offer: other.call };
 }
 function classify(raw: string, sent: boolean, previousOffer: boolean) {
   const text = normalize(raw);
@@ -78,21 +102,22 @@ function classify(raw: string, sent: boolean, previousOffer: boolean) {
       text,
     );
   const tentative = hesitation.test(text);
-  const offer: boolean =
-    !closed &&
-    !booked &&
-    !negative &&
-    !asyncOnly &&
-    (!sent || resending) &&
+  const open =
+    !closed && !booked && !negative && !asyncOnly && (!sent || resending);
+  const call: boolean =
+    open &&
     (explicit ||
       /\b(?:can (?:we|you) do|how about|does|would) (?:next )?(?:monday|tuesday|wednesday|thursday|friday|tomorrow) (?:at |around |work)/.test(
         text,
-      ) ||
-      (!secure &&
-        !tentative &&
-        !resource.test(text) &&
-        !price &&
-        (signal.test(text) || continuation)));
+      ));
+  const offer: boolean =
+    call ||
+    (open &&
+      !secure &&
+      !tentative &&
+      !resource.test(text) &&
+      !price &&
+      (signal.test(text) || continuation));
   const topic = closed
     ? "closed"
     : booked
@@ -116,7 +141,7 @@ function classify(raw: string, sent: boolean, previousOffer: boolean) {
                     : resource.test(text)
                       ? "resource"
                       : "question";
-  return { topic, offer, closed, resending, price, secure };
+  return { topic, offer, call, closed, resending, price, secure };
 }
 
 // What they asked besides a call. A bare "yep!" would read as a yes to these too.
@@ -137,13 +162,16 @@ export function replies(
   employee: string,
   previous = "",
   example?: string,
+  aboutBonus = false,
 ) {
-  const { topic, offer, resending, price, secure, closed } = decision(
+  const { resending, price, secure, closed, ...intent } = decision(
     text,
     sent,
     previous,
   );
   if (closed) return [];
+  const topic = aboutBonus ? "bonus" : intent.topic;
+  const offer = topic === "bonus" ? intent.call : intent.offer;
   const style = voice(employee);
   const asked = questions(text).length > 0;
   let lines: string[];
@@ -153,6 +181,14 @@ export function replies(
         "Thanks for letting me know. I’ll leave the call to Sam.",
         "Perfect, you’re all set with Sam then.",
         "Great, anything you want Sam to cover?",
+      ];
+      break;
+    // Say it plainly when asked. Nothing else here may bring it up.
+    case "bonus":
+      lines = [
+        "Yes, I get $100 if you become a customer.",
+        "Yes, there’s a $100 referral bonus for me if you become a customer.",
+        "Yes, $100 if you become a customer, and nothing if you only take a look.",
       ];
       break;
     case "pricing":
@@ -254,7 +290,9 @@ export function replies(
       employee === "Nina" ? line[0].toLowerCase() + line.slice(1) : line;
     return (
       body +
-      (secure && price ? " I’ll check pricing too." : "") +
+      ((secure || topic === "bonus") && price
+        ? " I’ll check pricing too."
+        : "") +
       (offer ? handoff(employee) : "")
     );
   });

@@ -110,6 +110,11 @@ test.each([
   ],
   ["prose", reply("I can't rank these."), "invalid_output"],
   [
+    "a request for a password",
+    reply('{"order":[2,0,1],"note":"send your password"}'),
+    "unsafe_output",
+  ],
+  [
     "an unapproved link",
     reply('{"order":[2,0,1],"note":"see evil.com"}'),
     "unsafe_output",
@@ -125,65 +130,21 @@ test.each([
   expect(await ask()).toEqual({ data: null, usage: spent, error });
 });
 
-test.each([429, 500, 529])("retries once after HTTP %i", async (status) => {
-  send
-    .mockResolvedValueOnce(failure(status, { "retry-after": "2" }))
-    .mockResolvedValueOnce(reply(JSON.stringify(good)));
-  const result = ask();
-  await vi.advanceTimersByTimeAsync(1999);
-  expect(send).toHaveBeenCalledTimes(1);
-  await vi.advanceTimersByTimeAsync(1);
-  expect((await result).data).toEqual(good);
-  expect(send).toHaveBeenCalledTimes(2);
-});
-
-test("gives up after the second failure", async () => {
-  send.mockImplementation(async () => failure(503));
-  const result = ask();
-  await vi.runAllTimersAsync();
-  expect(await result).toEqual({
-    data: null,
-    usage: unspent,
-    error: "http_503",
-  });
-  expect(send).toHaveBeenCalledTimes(2);
-});
-
-test.each([
-  ["a rejected key", 401, {}],
-  ["a bad request", 400, {}],
-  ["a spent budget", 429, { "x-should-retry": "false" }],
-  ["a long wait", 429, { "retry-after": "60" }],
-])("does not retry %s", async (_name, status, headers) => {
-  send.mockResolvedValue(failure(status, headers));
-  expect(await ask()).toEqual({
-    data: null,
-    usage: unspent,
-    error: `http_${status}`,
-  });
-  expect(send).toHaveBeenCalledTimes(1);
-});
-
-test.each([
-  [17000, 2, null],
-  [19000, 1, "http_529"],
-])(
-  "after a failure at %i ms makes %i calls within the deadline",
-  async (delay, calls, error) => {
-    send
-      .mockImplementationOnce(
-        () =>
-          new Promise((resolve) =>
-            setTimeout(resolve, delay, failure(529, { "retry-after": "2" })),
-          ),
-      )
-      .mockResolvedValueOnce(reply(JSON.stringify(good)));
-    const started = Date.now();
+// Each reservation pays for one request, so nothing here may send a second.
+test.each([401, 429, 500, 503, 529])(
+  "sends one request and gives up after HTTP %i",
+  async (status) => {
+    send.mockImplementation(async () =>
+      failure(status, { "retry-after": "1", "x-should-retry": "true" }),
+    );
     const result = ask();
     await vi.runAllTimersAsync();
-    expect((await result).error).toBe(error);
-    expect(send).toHaveBeenCalledTimes(calls);
-    expect(Date.now() - started).toBeLessThan(20000);
+    expect(await result).toEqual({
+      data: null,
+      usage: unspent,
+      error: `http_${status}`,
+    });
+    expect(send).toHaveBeenCalledTimes(1);
   },
 );
 

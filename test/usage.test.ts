@@ -164,7 +164,7 @@ test("logs intros, replies and chat with what the visitor got", async () => {
 
   const rows = await t.run((ctx) => ctx.db.query("modelCalls").take(20));
   expect(rows.map((r) => [r.feature, r.outcome, r.reason])).toEqual([
-    ["intro", "fallback", "invalid_draft"],
+    ["intro", "fallback", "unsafe_output"],
     ["chat", "ok", undefined],
     ["chat", "fallback", "invalid_output"],
     ["intro", "fallback", "invalid_output"],

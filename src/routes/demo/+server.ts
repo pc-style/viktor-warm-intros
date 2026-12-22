@@ -12,6 +12,7 @@ import {
   flood,
   human,
   session,
+  sessionCookie,
 } from "../../lib/server/visitor";
 
 const client = new ConvexHttpClient(
@@ -52,7 +53,7 @@ export const GET: RequestHandler = async ({
   let token = session(cookies);
   if (!token) {
     token = "web:" + crypto.randomUUID();
-    cookies.set("intro", token, {
+    cookies.set(sessionCookie, token, {
       path: "/",
       httpOnly: true,
       sameSite: "lax",
@@ -125,7 +126,7 @@ export const POST: RequestHandler = async ({
         employee: data.data.employee,
         op: "reset",
       });
-      cookies.set("intro", "web:" + crypto.randomUUID(), {
+      cookies.set(sessionCookie, "web:" + crypto.randomUUID(), {
         path: "/",
         httpOnly: true,
         sameSite: "lax",

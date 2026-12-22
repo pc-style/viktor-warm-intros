@@ -475,7 +475,7 @@ test("a new or forged session is replaced before it reaches Convex", async () =>
     const { status, set } = await poll("192.0.2.1", cookie);
     expect(status).toBe(200);
     const [name, token, options] = set.mock.calls[0];
-    expect(name).toBe("intro");
+    expect(name).toBe("intro-clock");
     expect(token).toMatch(/^web:/);
     expect(options).toMatchObject({ httpOnly: true });
     expect(sent).toHaveBeenCalledExactlyOnceWith(

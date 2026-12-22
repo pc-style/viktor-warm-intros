@@ -577,6 +577,11 @@ function trim(text: string, c: Contact, queue: Queue): Suggestion {
   ].map(([, word]) => (/^(?:offer|pitch)$/.test(word) ? "viktor" : word));
   const has = (line: string, word: string) => normalize(line).includes(word);
   const kept = keep.every((word) => has(draft, word));
+  // The line about Viktor is why they're writing, so it only goes when they ask. Blunt
+  // writers say what it does in a second sentence.
+  const pitched =
+    keep.includes("viktor") ||
+    !/\b(?:salesy|sales|pitch|viktor|product)\b/.test(text);
   if (
     kept &&
     /\b(?:short|shorter|shorten|trim|cut|brief|briefer|concise|tighter|salesy|pitch)\b/.test(
@@ -590,6 +595,7 @@ function trim(text: string, c: Contact, queue: Queue): Suggestion {
         i === 0 ||
         i === question ||
         line.includes(calendar) ||
+        (pitched && /\bviktor\b|^it’s an ai employee\b/i.test(line)) ||
         keep.some((word) => has(line, word)),
     );
     return { intent: "rewrite", person: c.profile.name, text: short.join(" ") };

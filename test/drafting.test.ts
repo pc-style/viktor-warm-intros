@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
+import { suggest } from "../convex/assistant";
 import { writeIntro } from "../convex/drafting";
+import type { Contact } from "../convex/conversation";
 import { network } from "../convex/provider";
 import { companies } from "../convex/targeting";
 import { employees } from "../convex/team";
@@ -15,7 +17,7 @@ import {
 
 // Offline eval for the opener. Everyone here is fictional, and the reference
 // drafts are hand-written, so `npm test` checks the rules and not the model.
-// To run the real prompts against Claude (12 calls):
+// To run the real prompts against Claude (36 calls):
 //   ANTHROPIC_API_KEY=... EVAL_LIVE=1 npx vitest run test/drafting.test.ts
 // Score what it prints with this rubric, 0 to 2 each. Ship a prompt change at
 // an average of 10 with no zeros.
@@ -468,6 +470,68 @@ describe.runIf(process.env.EVAL_LIVE)("live model", () => {
       }
       console.log(`\n${usable}/${Object.keys(pairs).length} usable\n${rubric}`);
       expect(usable).toBeGreaterThanOrEqual(10);
+    },
+  );
+  test(
+    "a rewrite keeps the pitch unless it is asked to go or can't fit",
+    { timeout: 1_800_000 },
+    async () => {
+      const length = (text: string) => text.split(/\s+/).length;
+      const wrong: string[] = [];
+      for (const id of ["maya", "jo", "rosa", "ben"] as const) {
+        const { employee, facts, task, draft, variant } = pairs[id];
+        const { name, role, company, about } = facts.prospect;
+        const { text: opener } = reviewIntro(
+          employee,
+          draft,
+          facts,
+          task,
+          variant,
+        );
+        const contact = {
+          profile: {
+            ...{ id, name, role, company, employee, about },
+            workedTogether: !!facts.memory,
+            shared: facts.memory ?? undefined,
+            signal: facts.latest ?? undefined,
+            facts: { example: task },
+          },
+          ...{ reason: "", opener, private: false, blocked: null, revision: 0 },
+          ...{ booked: false, awaitingPreview: true, status: "Preview ready" },
+          ...{ pending: null, history: [], choices: [], ending: "" },
+        } as unknown as Contact;
+        const pitched = (text: string) => /viktor/i.test(text);
+        const cases: [string, (text: string) => boolean][] = [
+          [
+            "Make it shorter and more personal",
+            (t) => pitched(t) && length(t) < length(opener),
+          ],
+          ["make it warmer", pitched],
+          ["way shorter pls", (t) => pitched(t) && length(t) < length(opener)],
+          ["make it shorter and drop the pitch", (t) => !pitched(t)],
+          ["skip the pitch", (t) => !pitched(t)],
+          ["make 2 word long", (t) => length(t) === 2],
+        ];
+        console.log(`\n${employee} → ${id}: ${opener}`);
+        for (const [message, right] of cases) {
+          const { data, error } = await suggest(
+            employee,
+            [contact],
+            false,
+            0,
+            name,
+            [],
+            message,
+            async () => null,
+          );
+          const ok = !error && data.intent === "rewrite" && right(data.text);
+          if (!ok) wrong.push(`${id}: ${message}`);
+          console.log(
+            `${ok ? " " : "x"} ${message} → ${data.text}  [${error ?? data.note ?? ""}]`,
+          );
+        }
+      }
+      expect(wrong).toEqual([]);
     },
   );
 });

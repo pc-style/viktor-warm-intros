@@ -283,14 +283,17 @@ test.each<[string, RegExp]>([
 test("without the model, “shorter” only cuts sentences the employee has seen", async () => {
   const { ask, contact } = await setup();
   const { opener } = await contact("maya");
-  const short = await ask("Make it shorter");
-  expect(await ask("Make it shorter and less salesy")).toEqual(short);
+  const short = await ask("Make it shorter and more personal");
   expect(short).toMatchObject({ intent: "rewrite", person: "Maya Chen" });
-  expect(short.text).toMatch(/^hey Maya!.*Northline\?$/);
-  expect(short.text).not.toContain("Viktor");
+  // The pitch is the point of the message, so it only goes when they ask.
+  expect(short.text).toMatch(/^hey Maya!.*Northline\?.*Viktor.*draft one/);
+  expect(short.text.length).toBeLessThan(opener.length);
+  const plain = await ask("Make it shorter and drop the pitch");
+  expect(plain.text).toMatch(/^hey Maya!.*Northline\?$/);
+  expect(await ask("Make it shorter and less salesy")).toEqual(plain);
   for (const line of short.text.split(/(?<=[.!?])\s+/))
     expect(opener).toContain(line);
-  expect((await ask("shorter but keep Brightside")).text).toMatch(
+  expect((await ask("shorter, no pitch, but keep Brightside")).text).toMatch(
     /Brightside\..*Northline\?$/,
   );
 });

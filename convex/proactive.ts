@@ -6,6 +6,8 @@ import {
 } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { later, now, setSpeed, skipTo } from "./clock";
+import { shared } from "./handoff";
+import { schedule } from "./intros";
 import { priority } from "./targeting";
 import { employees } from "./team";
 import { clockTime, nextAt, storyEnd, weekdays } from "./time";
@@ -49,10 +51,6 @@ async function agenda(ctx: QueryCtx, s: Session) {
   queue.sort((a, b) => priority(b.profile) - priority(a.profile));
   return { queue, waiting };
 }
-
-// The only rule for what coworkers can see.
-const shared = (r: Referral, s?: Session | null) =>
-  !!s?.connected && !r.private && r.revision > 0;
 
 type Counted = NonNullable<Doc<"posts">["counted"]>;
 const team = (ctx: QueryCtx, workspace: string) =>
@@ -113,7 +111,9 @@ async function standings(ctx: QueryCtx, s: Session) {
 }
 
 // The next thing that will visibly happen for this employee. Superseded timers don't count.
+// While a prospect is typing nothing is next, so a skip can't run past their answer.
 async function upcoming(ctx: QueryCtx, s: Session) {
+  if ((await referrals(ctx, s)).some((r) => r.typing)) return null;
   const timers = await ctx.db
     .query("timers")
     .withIndex("due", (q) => q.eq("workspace", s.token))
@@ -136,7 +136,7 @@ async function upcoming(ctx: QueryCtx, s: Session) {
     if (job === "dispatch" && r.due === at && !s.paused)
       return { at, kind: "send", person };
     if (r.revision !== args.revision) continue;
-    if (job === "simulate")
+    if (job === "respond")
       return { at, kind: r.linkSent ? "booking" : "reply", person };
     if (job === "remind" && !r.rejected) return { at, kind: "nudge", person };
   }
@@ -230,11 +230,12 @@ const post = (
   ctx: MutationCtx,
   s: Session,
   message: Pick<Doc<"posts">, "room" | "body" | "ref" | "counted">,
+  at = now(s),
 ) =>
   ctx.db.insert("posts", {
     ...message,
     workspace: s.token,
-    at: now(s),
+    at,
     ...(message.room === "dm" ? { session: s._id } : {}),
   });
 
@@ -268,11 +269,7 @@ export const digest = internalMutation({
         .join(" "),
     });
     // Today's draft follows the digest. Opening it starts the veto window.
-    if (next && !next.due && !next.drafting)
-      await ctx.db.patch("referrals", next._id, {
-        awaitingPreview: true,
-        offered: next.offered ?? now(s),
-      });
+    if (next && !next.due) await schedule(ctx, s);
     await needsYou(ctx, s);
   },
 });
@@ -291,13 +288,23 @@ export async function nudge(ctx: MutationCtx, s: Session, r: Referral) {
   await needsYou(ctx, s);
 }
 
-export async function celebrate(ctx: MutationCtx, s: Session, r: Referral) {
+export async function celebrate(
+  ctx: MutationCtx,
+  s: Session,
+  r: Referral,
+  at: number,
+) {
   if (!s.clock || !shared(r, s)) return;
-  await post(ctx, s, {
-    room: "#wins",
-    ref: r._id,
-    body: `${r.profile.name} from ${r.profile.company} just booked a call with Sam. ${owner(s)} made the intro.`,
-  });
+  await post(
+    ctx,
+    s,
+    {
+      room: "#wins",
+      ref: r._id,
+      body: `${r.profile.name} from ${r.profile.company} just booked a call with Sam. ${owner(s)} made the intro.`,
+    },
+    at,
+  );
 }
 
 export const recap = internalMutation({
@@ -311,16 +318,13 @@ export const recap = internalMutation({
       await later(ctx, s, nextAt(at, 16, friday), "recap", { session });
     const { counted, changed } = await standings(ctx, s);
     if (!changed) return;
-    const missing = employees.filter(
-      (e) => !connected.some((m) => owner(m) === e),
-    );
     await post(ctx, s, {
       room: "general",
       counted,
       body: [
         "Here’s where our warm intros stand.",
-        missing.length &&
-          `${list(missing)}, connect LinkedIn above and I’ll find your first one.`,
+        connected.length < employees.length &&
+          "Haven’t connected LinkedIn yet? Use the button above and I’ll find your first one.",
       ]
         .filter(Boolean)
         .join(" "),

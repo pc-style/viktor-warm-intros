@@ -4,13 +4,17 @@
   import { clockTime, weekday } from "../../convex/time";
   import type { Timeline } from "./workspace";
   import { demo } from "./time.svelte";
+  import { first, type Contact } from "./dm";
   let {
     timeline,
+    typist,
     disabled,
     setSpeed,
     skip,
   }: {
     timeline: Timeline | null;
+    /** Whoever is writing right now. The clock can't skip past them. */
+    typist?: Contact;
     disabled: boolean;
     setSpeed: (speed: number) => void;
     skip: () => void;
@@ -59,7 +63,11 @@
       disabled={disabled || !destination}
       onclick={skip}
     >
-      {destination ? `Skip to ${destination}` : "Nothing left"}
+      {typist
+        ? `${first(typist)} is typing…`
+        : destination
+          ? `Skip to ${destination}`
+          : "Nothing left"}
       <FastForward />
     </button>
   {/if}

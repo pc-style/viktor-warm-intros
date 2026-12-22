@@ -47,7 +47,7 @@ async function setClock(
 
 const jobs: Record<Timer["job"], FunctionReference<"mutation", "internal">> = {
   dispatch: internal.intros.dispatch,
-  simulate: internal.intros.simulate,
+  respond: internal.intros.respond,
   remind: internal.intros.remind,
   digest: internal.proactive.digest,
   recap: internal.proactive.recap,
@@ -131,15 +131,15 @@ export async function setSpeed(ctx: MutationCtx, s: Session, speed: number) {
   await rearm(ctx, s.token);
 }
 
-// When the prospect's next scripted step is due, if one is on its way.
-export async function scripted(ctx: MutationCtx, r: Doc<"referrals">) {
+// When the prospect answers next, if they're going to.
+export async function nextStep(ctx: MutationCtx, r: Doc<"referrals">) {
   const timers = await ctx.db
     .query("timers")
     .withIndex("due", (q) => q.eq("workspace", r.workspace!))
     .take(500);
   return timers.find(
     (t) =>
-      t.job === "simulate" &&
+      t.job === "respond" &&
       t.args.ref === r._id &&
       t.args.revision === r.revision,
   )?.at;

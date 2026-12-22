@@ -1,11 +1,15 @@
 import { convexTest } from "convex-test";
+import rateLimiter from "@convex-dev/rate-limiter/test";
 import { afterEach, expect, test, vi } from "vitest";
 import schema from "../convex/schema";
 import { api } from "../convex/_generated/api";
 import { clockTime, demoTime, weekday } from "../convex/time";
 import { viktorMessages } from "../src/lib/dm";
 
-const modules = import.meta.glob("../convex/**/*.ts");
+const modules = import.meta.glob([
+  "../convex/**/*.ts",
+  "!../convex/convex.config.ts",
+]);
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
@@ -20,6 +24,7 @@ async function office(real = Date.UTC(2031, 4, 4, 23, 59, 30)) {
   vi.setSystemTime(real);
   const t = convexTest(schema, modules),
     token = "web:" + crypto.randomUUID();
+  rateLimiter.register(t);
   const connect = (employee: Name = "Nina") =>
     t.action(api.provider.connect, { token, employee, demoClock: true });
   const cmd = (op: string, extra: Record<string, unknown> = {}) =>
@@ -59,6 +64,12 @@ async function office(real = Date.UTC(2031, 4, 4, 23, 59, 30)) {
     await wait(5);
     return next.kind;
   };
+  // Everyone else leaves the queue, so the network's size doesn't matter.
+  const only = async (...people: string[]) => {
+    for (const c of (await view()).contacts)
+      if (!c.blocked && !people.includes(c.profile.id))
+        await cmd("skip", { person: c.profile.id });
+  };
   const answer = async (pick = 0) => {
     const c = await contact("maya");
     await cmd("approve", { revision: c.revision, text: c.choices[pick] });
@@ -75,7 +86,7 @@ async function office(real = Date.UTC(2031, 4, 4, 23, 59, 30)) {
   await connect();
   return {
     ...{ t, connect, cmd, view, wait, at, contact, open, skip, answer },
-    ...{ posts, stamps },
+    ...{ only, posts, stamps },
   };
 }
 
@@ -113,8 +124,10 @@ test("slowing down mid-window pushes a send back instead of letting the fast tim
 });
 
 test("skip plays one visible event at a time, from the first intro to the weekly recap", async () => {
-  const { cmd, open, skip, answer, wait, at, posts, stamps, view, contact } =
-    await office();
+  const demo = await office(),
+    { cmd, only, open, skip, answer, wait, at } = demo,
+    { posts, stamps, view, contact } = demo;
+  await only("maya", "jo");
   await open();
   const sent = (await view()).timeline!.next!;
   expect(await skip()).toBe("send");
@@ -159,8 +172,13 @@ test("skip plays one visible event at a time, from the first intro to the weekly
   expect(recap.board).toEqual([
     { employee: "Nina", sent: 2, booked: 1, won: 1 },
   ]);
-  expect(recap.body).toContain("Leo and Alex, connect LinkedIn");
-  // Nobody is left to introduce and the numbers haven't moved, so Viktor stays quiet.
+  expect(recap.body).toContain("Haven’t connected LinkedIn yet?");
+  // Nobody is left to introduce or answer and the numbers haven't moved, so Viktor stays quiet.
+  await cmd("inbound", {
+    person: "jo",
+    text: "No thanks, please remove me.",
+    event: "no",
+  });
   expect((await view()).timeline!.next).toBeNull();
   const quiet = (await view()).timeline!.posts.length;
   await cmd("speed", { text: "60" });
@@ -233,7 +251,8 @@ test("skipping today's intro before it goes out brings the next person right awa
 });
 
 test("the DM adds a message for every event and never rewrites an earlier one", async () => {
-  const { cmd, open, skip, answer, view } = await office();
+  const { cmd, only, open, skip, answer, view } = await office();
+  await only("maya", "jo");
   const read = async () => {
     const { contacts, timeline } = (await view())!;
     const posts = timeline!.posts.filter((p) => p.room === "dm");
@@ -262,7 +281,7 @@ test("the DM adds a message for every event and never rewrites an earlier one", 
     "Thu 10:57 AM Maya replied.",
     "Thu 2:57 PM Maya has been waiting on you since 10:57 AM. I’d send Sam’s calendar while it’s still fresh.",
     "Thu 2:57 PM Sent your reply with Sam’s calendar. Waiting for Maya to pick a time.",
-    "Thu 3:35 PM Maya booked a call with Sam. He’ll take it from here.",
+    "Thu 3:35 PM Maya booked a call with Sam for Fri, Jan 15, 2:30 PM London time. He’ll take it from here.",
     "Fri 9:00 AM Morning, Nina. I’d introduce Jo Morris at Sparrow today. After Jo, your queue is empty.",
     "Fri 9:00 AM I drafted a note to Jo.",
     "Fri 9:00 AM Northline became a customer. Your referral earned $100 in demo credit.",
@@ -308,10 +327,9 @@ test("a recap counts an intro that went out earlier in the same skip", async () 
 });
 
 test("skipping past a teammate's events runs them at their own time and day", async () => {
-  const { connect, cmd, open, skip, wait, stamps, posts, view } =
+  const { connect, cmd, only, open, skip, wait, stamps, posts, view } =
     await office();
-  await cmd("skip");
-  await cmd("skip", { person: "jo" });
+  await only();
   await connect("Leo");
   await wait(2 * minute);
   await open("rosa", "Leo");
@@ -333,11 +351,10 @@ test("skipping past a teammate's events runs them at their own time and day", as
 });
 
 test("coworkers only see shared threads in #wins and the recap, even ones hidden afterwards", async () => {
-  const { connect, cmd, open, skip, answer, wait, view } = await office();
+  const { connect, cmd, only, open, skip, answer, wait, view } = await office();
   // Leo reads the channels. He joined after Nina and has sent nothing.
   await connect("Leo");
   await wait(5);
-  await cmd("skip", { employee: "Leo", person: "rosa" });
   const seen = async () => {
     const feed = (await view("Leo")).timeline!.posts;
     return {
@@ -347,25 +364,20 @@ test("coworkers only see shared threads in #wins and the recap, even ones hidden
         .map((p) => p.board!.find((b) => b.employee === "Nina")),
     };
   };
-  await cmd("skip", { person: "jo" });
+  await only("maya");
   await open();
-  await skip();
-  await skip();
-  await answer();
-  await skip();
-  while ((await view()).timeline!.next) await skip();
-  const counted = { employee: "Nina", sent: 1, booked: 1, won: 0 };
-  expect(await seen()).toEqual({ wins: 1, nina: [counted] });
-
+  while ((await skip()) !== "recap");
+  const counted = { employee: "Nina", sent: 1, booked: 0, won: 0 };
+  expect(await seen()).toEqual({ wins: 0, nina: [counted] });
   await cmd("private");
-  const hidden = { employee: "Nina", sent: 0, booked: 0, won: 0 };
-  expect(await seen()).toEqual({ wins: 0, nina: [hidden] });
-  // Hiding a thread isn't news, so it doesn't bring another recap.
-  expect((await view()).timeline!.next).toBeNull();
+  expect(await seen()).toEqual({ wins: 0, nina: [{ ...counted, sent: 0 }] });
   await cmd("share");
+  expect(await seen()).toEqual({ wins: 0, nina: [counted] });
+
+  // A booking is news. An old recap keeps the numbers it was posted with.
+  await answer();
+  expect(await skip()).toBe("booking");
   expect(await seen()).toEqual({ wins: 1, nina: [counted] });
-  // A new customer is.
-  await cmd("convert");
   expect((await view()).timeline!.next!.kind).toBe("recap");
 
   await cmd("disconnect");
@@ -373,14 +385,14 @@ test("coworkers only see shared threads in #wins and the recap, even ones hidden
 });
 
 test("a referral booked while private is never announced, even when shared later", async () => {
-  const { cmd, open, skip, answer, posts, view } = await office();
+  const { cmd, only, open, skip, answer, posts, view } = await office();
+  await only("maya");
   await open();
   await cmd("private");
   await skip();
   await skip();
   await answer();
   await skip();
-  await cmd("skip", { person: "jo" });
   // Nothing is shared, so there is no recap to wait for either.
   expect((await view()).timeline!.next).toBeNull();
   await cmd("share");
@@ -432,4 +444,80 @@ test("a disconnected workspace stops posting and a reconnected one starts again"
     "digest",
     "recap",
   ]);
+});
+
+// Stands in for the model. Requests are told apart by the fields they ask for.
+function model(prospect: { move: string; text: string }[], opener: string) {
+  vi.stubEnv("ANTHROPIC_API_KEY", "test-only");
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  let slow: Promise<void> | undefined;
+  const fetch = vi.fn(async (_url: string, options: RequestInit) => {
+    const { properties } = JSON.parse(String(options.body)).output_config.format
+      .schema;
+    if (properties.move) await slow;
+    const value = properties.move
+      ? prospect.shift()
+      : properties.drafts && !properties.direct
+        ? { drafts: [opener] }
+        : undefined;
+    if (!value) return new Response(null, { status: 400 });
+    return Response.json({
+      stop_reason: "end_turn",
+      content: [{ type: "text", text: JSON.stringify(value) }],
+      usage: { input_tokens: 700, output_tokens: 40 },
+    });
+  });
+  vi.stubGlobal("fetch", fetch);
+  // Holds the prospect's next answers back until the returned function runs.
+  return () => {
+    let release = () => {};
+    slow = new Promise((done) => (release = done));
+    return release;
+  };
+}
+
+test("a model's answer keeps the time it was due, and a skip can't run past it", async () => {
+  const hold = model(
+    [
+      { move: "meet", text: "love it, can we set up a call?" },
+      { move: "book", text: "" },
+    ],
+    "",
+  );
+  const { cmd, only, open, wait, skip, at, view, contact, stamps, posts } =
+    await office();
+  await wait(5);
+  await only("maya");
+  await wait(5);
+  await open();
+  await cmd("speed", { text: "60" });
+  await wait(15000);
+  await wait(5);
+  expect(await stamps("maya")).toEqual(["Thu 10:35 AM"]);
+  const release = hold();
+  await cmd("until", { text: String((await view()).timeline!.next!.at) });
+  await vi.advanceTimersByTimeAsync(5);
+  // She is typing. Nothing else can be skipped to, not even with a stale click.
+  expect((await contact("maya")).typing).toBe(true);
+  expect((await view()).timeline!.next).toBeNull();
+  const digest = Date.UTC(2027, 0, 15, 9);
+  await cmd("until", { text: String(digest) });
+  await vi.advanceTimersByTimeAsync(9 * 1000);
+  expect(await at()).toBe("Thu 10:57 AM");
+  release();
+  await wait(5);
+  expect((await contact("maya")).typing).toBe(false);
+  expect(await stamps("maya")).toEqual(["Thu 10:35 AM", "Thu 10:57 AM"]);
+
+  const c = await contact("maya");
+  await cmd("approve", { revision: c.revision, text: c.choices[0] });
+  await wait(5);
+  const booking = (await view()).timeline!.next!;
+  expect(booking.kind).toBe("booking");
+  await skip();
+  await wait(5);
+  // Her booking and Viktor's post share the time she booked, not when the model finished.
+  expect((await contact("maya")).bookedAt).toBe(booking.at);
+  expect(await posts("#wins")).toHaveLength(1);
+  expect((await view()).timeline!.posts.at(-1)!.at).toBe(booking.at);
 });

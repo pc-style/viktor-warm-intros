@@ -2,7 +2,7 @@
 // so its calendar is fixed and its local time is UTC, like the one-intro-per-UTC-day rule.
 const hour = 3600000;
 export const day = 24 * hour;
-// A Thursday, two minutes after the last reply under Sam's #general post.
+// A Thursday, a minute after the last reply under Sam's #general post.
 export const storyStart = Date.UTC(2027, 0, 14, 10, 20);
 // Abandoned tabs stop posting after four weeks of demo time.
 export const storyEnd = storyStart + 28 * day;

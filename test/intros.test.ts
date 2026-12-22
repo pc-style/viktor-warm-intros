@@ -63,6 +63,13 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
+// Only the parts of an Anthropic Messages reply that the app reads.
+const claude = (value: unknown) =>
+  Response.json({
+    stop_reason: "end_turn",
+    content: [{ type: "text", text: JSON.stringify(value) }],
+    usage: { input_tokens: 800, output_tokens: 40 },
+  });
 async function setup(prefix = "") {
   vi.useFakeTimers();
   vi.setSystemTime(Date.UTC(2026, 11, 21, 10, 15));
@@ -124,7 +131,7 @@ test("the stronger connection wins, one provider receipt survives concurrent cla
   ]);
 });
 test("Slack previews the first ready intro without waiting for the rest or resetting its deadline", async () => {
-  vi.stubEnv("INTRO_MODEL_URL", "http://model.test");
+  vi.stubEnv("ANTHROPIC_API_KEY", "test-only");
   const { cmd, t, view } = await setup("slack:");
   const [maya, jo] = await view();
   await t.mutation(internal.intros.saveDrafts, {
@@ -226,8 +233,6 @@ test("an unanswered handoff prompts only the employee, then tracks booking and c
   expect(await view(true)).toMatchObject([
     { won: true, status: "Customer", choices: [] },
   ]);
-  await cmd("private");
-  expect(await view(true)).toEqual([]);
 });
 test("openers stay 24 hours apart across midnight, not one per calendar day", async () => {
   const { cmd, view, advance } = await setup("web:");
@@ -260,6 +265,121 @@ test("pause, customer conversion, fresh window, then disconnect", async () => {
   await advance(86400000);
   expect(await ledger()).toHaveLength(1);
 });
+test("undoing a skip puts the person back in front with a fresh window, still one intro a day", async () => {
+  const { cmd, view, advance, ledger } = await setup("web:");
+  const preview = async (person: string) => {
+    const r = (await view()).find((c) => c.profile.id === person)!;
+    await cmd("previewed", { person, text: r.opener });
+  };
+  await preview("maya");
+  await advance(600000);
+  await cmd("skip");
+  await preview("jo");
+  await advance(600000);
+  await cmd("unskip");
+  expect(
+    (await view()).slice(0, 2).map((c) => [c.profile.id, c.status]),
+  ).toEqual([
+    ["maya", "Preview ready"],
+    ["jo", "Queued"],
+  ]);
+  await preview("maya");
+  // Both earlier timers run out in here.
+  await advance(899990);
+  expect(await ledger()).toHaveLength(0);
+  await advance(50);
+  expect((await ledger()).map((a) => a.body)).toEqual([
+    expect.stringContaining("Maya"),
+  ]);
+  await preview("jo");
+  await advance(3600000);
+  expect(await ledger()).toHaveLength(1);
+});
+test("undo works while paused and nothing sends until resume", async () => {
+  const { cmd, view, advance, ledger } = await setup();
+  await cmd("skip");
+  await cmd("pause");
+  await cmd("unskip");
+  await advance(3600000);
+  expect(await ledger()).toHaveLength(0);
+  await cmd("resume");
+  expect((await view())[0].profile.id).toBe("maya");
+  await advance(899990);
+  expect(await ledger()).toHaveLength(0);
+  await advance(20);
+  expect((await ledger())[0].body).toContain("Maya");
+});
+test("only the employee's own skip can be undone", async () => {
+  const { t, token, cmd, view, advance } = await setup();
+  const blocked = async (id: string, employee?: "Leo") =>
+    (await view(false, employee)).find((c) => c.profile.id === id)?.blocked;
+  await cmd("connect", { employee: "Leo" });
+  await expect(
+    cmd("unskip", { employee: "Leo", person: "eli" }),
+  ).rejects.toThrow();
+  expect(await blocked("eli", "Leo")).toBe("Opted out");
+  for (const person of ["oliver", "priya", "jo"])
+    await expect(cmd("unskip", { person })).rejects.toThrow();
+
+  // A later opt-out replaces a skip.
+  const { profile } = (await view()).find((c) => c.profile.id === "jo")!;
+  const reimport = (p: object) =>
+    t.mutation(internal.intros.importNetwork, {
+      token,
+      employee: "Alex",
+      account: "other",
+      remote: false,
+      profiles: [{ ...profile, employee: "Alex", ...p }],
+    });
+  await cmd("skip", { person: "jo" });
+  await cmd("skip");
+  await reimport({ suppression: "Opted out" });
+  await expect(cmd("unskip", { person: "jo" })).rejects.toThrow();
+  expect(await blocked("jo")).toBe("Opted out");
+  await cmd("unskip");
+  expect(await blocked("maya")).toBeNull();
+
+  // She opts out after her intro went out.
+  await advance(900010);
+  await cmd("inbound", { event: "stop", text: "Please stop." });
+  await expect(cmd("unskip")).rejects.toThrow();
+  expect(await blocked("maya")).toBe("Opted out");
+});
+test("a company that became a customer stays out after a skip", async () => {
+  const { t, token, cmd, view } = await setup();
+  const { profile } = (await view())[0];
+  await t.mutation(internal.intros.importNetwork, {
+    token,
+    employee: "Leo",
+    account: "other",
+    remote: false,
+    profiles: [{ ...profile, id: "colleague", employee: "Leo" }],
+  });
+  await cmd("skip");
+  await cmd("customer", { employee: "Leo", person: "colleague" });
+  await expect(cmd("unskip")).rejects.toThrow();
+  expect((await view()).find((c) => c.profile.id === "maya")?.blocked).toBe(
+    "Existing customer",
+  );
+});
+test("undoing a skip made while the draft was being written gets a new draft", async () => {
+  vi.stubEnv("ANTHROPIC_API_KEY", "test-only");
+  vi.stubGlobal("fetch", async () =>
+    claude({
+      drafts: [
+        "nine slides down to a one-page report, our Fridays at Brightside could never. how’d you pick what stayed?",
+      ],
+    }),
+  );
+  const { cmd, view, advance } = await setup("web:");
+  await cmd("skip");
+  await advance(50);
+  await cmd("unskip");
+  await advance(50);
+  const [maya] = await view();
+  expect(maya).toMatchObject({ source: "model", awaitingPreview: true });
+  expect(maya.opener).toContain("how’d you pick what stayed?");
+});
 test("private thread, duplicate events, stale approval and a confirmed link", async () => {
   const { cmd, advance, view, ledger } = await setup();
   await cmd("private");
@@ -285,89 +405,55 @@ test("private thread, duplicate events, stale approval and a confirmed link", as
   expect((await view(true))[0].status).toBe("Booked");
 });
 
-test.each(["gpt-6.3-astra", "gpt-6.2-sol"])(
-  "%s drafts via Responses without sending credentials to the local model",
-  async (model) => {
-    vi.stubEnv("INTRO_OPENAI_KEY", "test-only");
-    vi.stubEnv(
-      "INTRO_OPENAI_MODEL",
-      model === "gpt-6.2-sol" ? undefined : model,
-    );
-    vi.stubEnv("INTRO_MODEL_URL", "http://model.test");
-    const send = vi.fn(async (_url: string, _options: RequestInit) =>
-      Response.json({
-        status: "completed",
-        output: [
-          { type: "reasoning" },
-          {
-            type: "message",
-            content: [
-              {
-                type: "output_text",
-                text: JSON.stringify({
-                  drafts: ["how do you choose what makes the cut?"],
-                }),
-              },
-            ],
-          },
-        ],
-      }),
-    );
-    vi.stubGlobal("fetch", send);
-    const { view, advance, ledger } = await setup("slack:");
-    await advance(25);
-    expect(send).toHaveBeenCalledTimes(2);
-    for (const [url, opts] of send.mock.calls) {
-      expect(url).toBe("https://api.openai.com/v1/responses");
-      expect(opts).toMatchObject({
-        redirect: "error",
-        headers: { Authorization: "Bearer test-only" },
-      });
-      expect(JSON.parse(String(opts.body))).toMatchObject({
-        model,
-        store: false,
-        text: { format: { type: "json_schema", strict: true } },
-      });
-      expect(String(opts.body)).not.toContain("slack:");
-    }
-    expect((await view())[0]).toMatchObject({
-      source: "model",
-      awaitingPreview: true,
-    });
-    expect(await ledger()).toHaveLength(0);
-  },
-);
+test("the kill switch turns a configured model off", async () => {
+  vi.stubEnv("ANTHROPIC_API_KEY", "test-only");
+  vi.stubEnv("MODEL_ENABLED", "false");
+  const send = vi.fn();
+  vi.stubGlobal("fetch", send);
+  const { t, token, view, advance } = await setup("slack:");
+  await advance(25);
+  expect((await view())[0]).toMatchObject({ awaitingPreview: true });
+  expect((await view())[0].opener).toContain("Maya");
+  expect(
+    await t.action(api.drafting.ask, {
+      token,
+      employee: "Nina",
+      focus: "maya",
+      recent: [],
+      message: "Why Maya?",
+    }),
+  ).toMatchObject({ intent: "answer", text: expect.stringMatching(/\w/) });
+  expect(send).not.toHaveBeenCalled();
+});
 
 test("model uses only this prospect and sender, preserves the preview and drops stale replies", async () => {
-  vi.stubEnv("INTRO_MODEL_URL", "http://model.test");
+  vi.stubEnv("ANTHROPIC_API_KEY", "test-only");
   const inputs: any[] = [];
   vi.stubGlobal("fetch", async (_url: string, options: RequestInit) => {
-    const input = JSON.parse(
-      JSON.parse(String(options.body)).messages[1].content,
-    );
-    inputs.push({
-      ...input,
-      style: JSON.parse(String(options.body)).messages[0].content,
-    });
+    const { system, messages } = JSON.parse(String(options.body));
+    const input = JSON.parse(messages[0].content[0].text);
+    inputs.push({ ...input, style: system });
     const drafts = input.history?.length
       ? [2, 0, 1]
-      : ["How do you prepare your Friday updates?"];
-    return Response.json({
-      choices: [{ message: { content: JSON.stringify({ drafts }) } }],
-    });
+      : [
+          "How do you prepare your Friday updates?", // Ignores the shared memory.
+          "Nine slides to one page, our Fridays at Brightside could never. How’d you pick what stayed?",
+        ];
+    return claude({ drafts });
   });
-  const { view, cmd, advance, t, ledger } = await setup();
+  const { view, cmd, advance, t, token, ledger } = await setup();
   expect((await view())[0].due).toBeUndefined();
   await advance(50);
   const [maya] = await view();
   expect(maya.source).toBe("model");
   expect(maya.opener).toContain(
-    "hey Maya! how do you prepare your Friday updates?",
+    "hey Maya! nine slides to one page, our Fridays at Brightside could never. how’d you pick what stayed?",
   );
-  expect(inputs).toHaveLength(2);
-  const input = inputs.find((i) => i.prospect.name === "Maya Chen");
+  expect(inputs).toHaveLength(1);
+  const [input] = inputs;
   expect(input.style).toContain("lowercase");
   expect(input.prospect.about).toContain("Friday");
+  expect(input.memory).toBe("our Fridays at Brightside");
   expect(JSON.stringify(input)).not.toContain("Sparrow");
   await advance(899940);
   expect(await ledger()).toHaveLength(0);
@@ -395,6 +481,7 @@ test("model uses only this prospect and sender, preserves the preview and drops 
   await cmd("inbound", { event: "c", text: "stop" });
   await advance(50);
   expect(inputs).toHaveLength(3);
+  expect(JSON.stringify(inputs)).not.toContain(token);
   expect(await view(true)).toMatchObject([
     { status: "Opted out", choices: [] },
   ]);
@@ -403,18 +490,188 @@ test("model uses only this prospect and sender, preserves the preview and drops 
   ).rejects.toThrow();
 });
 
+// The model writes for whoever the prompt names, and keeps a list of them.
+function writer() {
+  vi.stubEnv("ANTHROPIC_API_KEY", "test-only");
+  const lines: Record<string, string> = {
+    "Maya Chen":
+      "nine slides to one page, our Fridays at Brightside could never. how’d you pick what stayed?",
+    "Jo Morris":
+      "a whole afternoon digging for past briefs? hope the sponsor pitch was worth it. did you find them all?",
+  };
+  const drafted: string[] = [];
+  vi.stubGlobal("fetch", async (_url: string, options: RequestInit) => {
+    const { messages } = JSON.parse(String(options.body));
+    const { name } = JSON.parse(messages[0].content[0].text).prospect;
+    drafted.push(name);
+    return claude({ drafts: [lines[name]] });
+  });
+  return drafted;
+}
+const named = (rows: any[], id: string) =>
+  rows.find((c) => c.profile.id === id);
+
+test("connecting drafts only the next person, and a sent intro starts the one after", async () => {
+  const drafted = writer();
+  const { cmd, view, advance } = await setup("web:");
+  await advance(50);
+  expect(drafted).toEqual(["Maya Chen"]);
+  // The template Jo would fall back to isn't shown as if it were the draft.
+  expect(named(await view(), "jo")).toMatchObject({
+    status: "Queued",
+    opener: "",
+  });
+  // Keeping a thread from Sales doesn't take Maya out of line: her intro still goes out.
+  await cmd("private");
+  await cmd("previewed", { text: named(await view(), "maya").opener });
+  await advance(899000);
+  expect(drafted).toEqual(["Maya Chen"]);
+  await advance(1100);
+  expect(named(await view(), "maya").status).toBe("Sent");
+  await advance(50);
+  expect(drafted).toEqual(["Maya Chen", "Jo Morris"]);
+  expect(named(await view(), "jo")).toMatchObject({
+    status: "Preview ready",
+    source: "model",
+    opener: expect.stringContaining("past briefs"),
+  });
+});
+test("skipping someone mid-draft starts the next draft, but not while paused", async () => {
+  const drafted = writer();
+  const { cmd, view, advance } = await setup("web:");
+  await cmd("pause");
+  await cmd("skip");
+  await advance(31000);
+  expect(drafted).toEqual([]);
+  await cmd("resume");
+  await advance(50);
+  expect(drafted).toEqual(["Jo Morris"]);
+  expect(named(await view(), "jo").status).toBe("Preview ready");
+});
+test("turning the model on later never rewrites an intro the employee edited", async () => {
+  const { cmd, view, advance } = await setup("web:");
+  const { opener } = named(await view(), "maya");
+  await cmd("previewed", { text: opener });
+  await cmd("edit", {
+    revision: 0,
+    original: opener,
+    text: "Hey Maya, lunch?",
+  });
+  const drafted = writer();
+  await cmd("pause");
+  await cmd("resume");
+  await advance(50);
+  expect(drafted).toEqual([]);
+  expect(named(await view(), "maya").opener).toBe("Hey Maya, lunch?");
+});
+test("undoing a skip never rewrites an intro the employee edited", async () => {
+  const { cmd, view, advance } = await setup("web:");
+  const { opener } = named(await view(), "maya");
+  await cmd("previewed", { text: opener });
+  await cmd("edit", {
+    revision: 0,
+    original: opener,
+    text: "Hey Maya, lunch?",
+  });
+  const drafted = writer();
+  await cmd("skip", { person: "jo" });
+  await cmd("unskip", { person: "jo" });
+  await advance(50);
+  expect(drafted).toEqual([]);
+  expect(named(await view(), "maya")).toMatchObject({
+    opener: "Hey Maya, lunch?",
+    status: "Preview ready",
+  });
+});
+test.each(["maya", "jo"])(
+  "a coworker's new customer at %s's company never stalls the queue or restarts a preview",
+  async (id) => {
+    const drafted = writer();
+    const { t, token, cmd, view, advance } = await setup("web:");
+    await advance(50);
+    const { opener } = named(await view(), "maya");
+    await cmd("previewed", { text: opener });
+    const { due } = named(await view(), "maya");
+    await advance(60000);
+    const { profile } = named(await view(), id);
+    await t.mutation(internal.intros.importNetwork, {
+      token,
+      employee: "Leo",
+      account: "other",
+      remote: false,
+      profiles: [{ ...profile, id: "colleague", employee: "Leo" }],
+    });
+    await cmd("customer", { employee: "Leo", person: "colleague" });
+    await advance(50);
+    const rows = await view();
+    expect(named(rows, id).status).toBe("Existing customer");
+    if (id === "maya")
+      expect(named(rows, "jo")).toMatchObject({
+        status: "Preview ready",
+        source: "model",
+      });
+    else
+      expect(named(rows, "maya")).toMatchObject({ status: "Scheduled", due });
+    expect(drafted.includes("Jo Morris")).toBe(id === "maya");
+  },
+);
+test("without previews, the next draft keeps its date after a send", async () => {
+  const drafted = writer();
+  const { view, advance, ledger } = await setup();
+  await advance(50);
+  const { due } = named(await view(), "jo");
+  await advance(900000);
+  expect(await ledger()).toHaveLength(1);
+  await advance(50);
+  expect(drafted).toEqual(["Maya Chen", "Jo Morris"]);
+  expect(named(await view(), "jo")).toMatchObject({ source: "model", due });
+  await advance(86400000);
+  expect((await ledger())[1].body).toContain("past briefs");
+});
+test("without previews, a skip moves the next person up to today", async () => {
+  writer();
+  const { cmd, view, advance } = await setup();
+  await advance(50);
+  expect(named(await view(), "jo").due - Date.now()).toBeGreaterThan(86400000);
+  await cmd("skip");
+  await advance(50);
+  const jo = named(await view(), "jo");
+  expect(jo.source).toBe("model");
+  expect(jo.due - Date.now()).toBeLessThanOrEqual(900000);
+});
+test("without previews, someone who is due before they have a draft gets one and a full veto window", async () => {
+  const drafted = writer();
+  const { t, token, cmd, view, advance, ledger } = await setup();
+  await advance(50);
+  const { maya, jo } = {
+    maya: named(await view(), "maya"),
+    jo: named(await view(), "jo"),
+  };
+  // A coworker's customer takes Maya out of line, so nothing Nina does moves it on.
+  await t.mutation(internal.intros.importNetwork, {
+    token,
+    employee: "Leo",
+    account: "other",
+    remote: false,
+    profiles: [{ ...maya.profile, id: "colleague", employee: "Leo" }],
+  });
+  await cmd("customer", { employee: "Leo", person: "colleague" });
+  expect(named(await view(), "maya").blocked).toBe("Existing customer");
+  await advance(jo.due - Date.now() + 50);
+  await advance(50);
+  expect(drafted).toContain("Jo Morris");
+  expect(await ledger()).toHaveLength(0);
+  const ready = named(await view(), "jo");
+  expect(ready.opener).toContain("past briefs");
+  expect(ready.due - Date.now()).toBeGreaterThan(890000);
+  await advance(900000);
+  expect((await ledger())[0].body).toBe(ready.opener);
+});
+
 test("unsafe model links fall back to the preview and cannot replace it later", async () => {
-  vi.stubEnv("INTRO_MODEL_URL", "http://model.test");
+  vi.stubEnv("ANTHROPIC_API_KEY", "test-only");
   vi.stubGlobal("fetch", async () =>
-    Response.json({
-      choices: [
-        {
-          message: {
-            content: JSON.stringify({ drafts: ["How about evil.example?"] }),
-          },
-        },
-      ],
-    }),
+    claude({ drafts: ["How about evil.example?"] }),
   );
   const { t, view, advance } = await setup();
   await advance(10);
@@ -541,8 +798,10 @@ test("independent imports share customer exclusions and transfer only unreserved
     "Outside target role",
   );
   await advance(900010);
-  expect(await ledger()).toHaveLength(1);
-  expect((await view(true))[0].profile.employee).toBe("Leo");
+  expect((await ledger()).filter((a) => a.body.includes("Jo"))).toHaveLength(1);
+  expect(
+    (await view(true)).find((r) => r.profile.id === "jo")?.profile.employee,
+  ).toBe("Leo");
 });
 
 test("global switch stops pending sends and approvals", async () => {

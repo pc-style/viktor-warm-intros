@@ -1,7 +1,7 @@
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "../../convex/_generated/api";
 import { calendar } from "../../convex/conversation";
-import type { ViktorPost } from "./workspace";
+import { callTime, type Timeline } from "./workspace";
 
 export type Contact = NonNullable<
   FunctionReturnType<typeof api.intros.view>
@@ -18,7 +18,7 @@ export const first = (c: Contact) => c.profile.name.split(" ")[0];
 
 // Viktor's side of the DM. Every event is its own message at the time it happened, so
 // nothing he already said turns into something else.
-export function viktorMessages(contacts: Contact[], posts: ViktorPost[]) {
+export function viktorMessages(contacts: Contact[], posts: Timeline["posts"]) {
   const list: Message[] = posts.map((p) => ({
     id: p._id,
     at: p.at,
@@ -50,7 +50,7 @@ export function viktorMessages(contacts: Contact[], posts: ViktorPost[]) {
     add(
       "booked",
       c.bookedAt,
-      `${first(c)} booked a call with Sam. He’ll take it from here.`,
+      `${first(c)} booked a call with Sam${c.callAt ? ` for ${callTime(c.callAt)}` : ""}. He’ll take it from here.`,
     );
     add(
       "won",

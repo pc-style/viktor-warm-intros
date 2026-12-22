@@ -411,6 +411,26 @@ export function bridge(
             ],
             thread,
           );
+        if (result.intent === "resume")
+          return post(
+            user,
+            [
+              section(
+                "Start new intros again? You’ll get a fresh 15 minutes on the next one.",
+              ),
+              actions(button("Resume intros", "resume")),
+            ],
+            thread,
+          );
+        if (result.intent === "unskip" && target?.blocked === "Skipped")
+          return post(
+            user,
+            [
+              section(`Put ${target.profile.name} back in your queue?`),
+              actions(button("Undo skip", "unskip", target)),
+            ],
+            thread,
+          );
         if (result.intent === "answer" && result.text) {
           remember(user, thread, target?.profile.name ?? "", [
             ...recent,
@@ -552,6 +572,7 @@ export function bridge(
       resume: "Resumed. I’ll send fresh previews.",
       disconnect: "Disconnected. No new introductions will go out.",
       skip: `I’ll leave ${c?.profile.name} out.${next ? ` Next up: ${next.profile.name}.` : ""}`,
+      unskip: `${c?.profile.name} is back in your queue.`,
       private:
         "Hidden from the Sales inbox. Earlier Slack snapshots can’t be recalled.",
       share: "Shared with Sales.",
@@ -570,7 +591,13 @@ export function bridge(
     if (op === "disconnect")
       db.prepare("DELETE FROM context WHERE team=? AND user=?").run(team, user);
     const response = feedback[op as keyof typeof feedback];
-    if (response) await reply(response);
+    if (op === "skip")
+      await post(
+        user,
+        [section(response), actions(button("Undo", "unskip", c))],
+        thread,
+      );
+    else if (response) await reply(response);
   }
   return { sync, handle, say };
 }

@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { convexTest } from "convex-test";
+import rateLimiter from "@convex-dev/rate-limiter/test";
 import { afterEach, expect, test, vi } from "vitest";
 import schema from "../convex/schema";
 import { bridge } from "../slack/bridge";
@@ -14,6 +15,8 @@ afterEach(() => {
 });
 test("Slack rewrites stay in their thread, require review and expire after a manual edit", async () => {
   vi.useFakeTimers();
+  // Convex refuses the worker's calls unless each one carries the secret.
+  vi.stubEnv("INTRO_SERVER_SECRET", "test-secret-for-the-slack-worker");
   const db = new DatabaseSync(":memory:");
   const chat = {
     postMessage: vi.fn(async (_m: ChatPostMessageArguments) => ({
@@ -23,6 +26,7 @@ test("Slack rewrites stay in their thread, require review and expire after a man
   };
   const views = { open: vi.fn() };
   const t = convexTest(schema, modules);
+  rateLimiter.register(t);
   const bot = bridge(db, "team", t, { chat, views });
   await bot.handle("employee1", "connect");
   await bot.handle("employee2", "connect");
@@ -191,5 +195,48 @@ test("Slack delivery gates automatic sends, binds approvals to the employee, and
   await bridge(db, "T1", t, { chat, views }).sync();
   expect(chat.postMessage).toHaveBeenCalledTimes(count);
   expect(JSON.stringify(chat.postMessage.mock.calls)).not.toContain("slack:");
+  db.close();
+});
+test("a skip and a pause can be undone from Slack", async () => {
+  vi.useFakeTimers();
+  const db = new DatabaseSync(":memory:");
+  const chat = {
+    postMessage: vi.fn(async (_m: ChatPostMessageArguments) => ({ ok: true })),
+  };
+  const t = convexTest(schema, modules);
+  const bot = bridge(db, "T1", t, { chat, views: { open: vi.fn() } });
+  const say = (text: string) => bot.handle("U1", "message", "[]", "", text);
+  const last = () =>
+    chat.postMessage.mock.calls.at(-1)![0] as {
+      text: string;
+      blocks: ActionsBlock[];
+    };
+  const press = async (label: string) => {
+    const { blocks } = last();
+    const button = (blocks.at(-1)!.elements as Button[]).find(
+      (b) => b.text.text === label,
+    )!;
+    await bot.handle("U1", button.action_id!.slice(6), button.value);
+  };
+  const status = async () => {
+    await say("status");
+    return last().text;
+  };
+  await bot.handle("U1", "connect");
+  await bot.sync();
+  await say("skip Maya");
+  expect(await status()).toContain("Maya Chen: Skipped");
+  await say("skip Jo");
+  await press("Undo");
+  expect(await status()).toMatch(
+    /Maya Chen: Skipped[^]*Jo Morris: (?!Skipped)/,
+  );
+  await say("undo");
+  await press("Undo skip");
+  expect(await status()).toMatch(/Maya Chen: Preview ready\nJo Morris: Queued/);
+  await say("pause");
+  await say("start sending again");
+  await press("Resume intros");
+  expect(await status()).toContain("Nina · Connected");
   db.close();
 });

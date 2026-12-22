@@ -53,14 +53,17 @@ async function spend(ctx: MutationCtx, token: string) {
   return ok ? undefined : notices.everyone;
 }
 
+// Chat throttles every message, but a plain command such as "pause" needs no model call
+// and must work on a spent budget, so the reservation is separate.
+export const throttleAnswer = internalMutation({
+  args: { token: v.string(), ip: v.optional(v.string()) },
+  handler: (ctx, { token, ip }) => throttle(ctx, token, ip),
+});
 // Every action that calls the model reserves the call here first. A returned notice
 // means the caller must use a template.
 export const reserveAnswer = internalMutation({
-  args: { token: v.string(), ip: v.optional(v.string()) },
-  handler: async (ctx, { token, ip }) => {
-    await throttle(ctx, token, ip);
-    return spend(ctx, token);
-  },
+  args: { token: v.string() },
+  handler: (ctx, { token }) => spend(ctx, token),
 });
 export const reserveDraft = internalMutation({
   args: { ref: v.id("referrals") },

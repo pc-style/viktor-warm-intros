@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { z } from "zod";
 import { action, internalAction, internalQuery } from "./_generated/server";
 import { api, internal } from "./_generated/api";
-import { suggest } from "./assistant";
+import { suggest, type Suggestion } from "./assistant";
 import { voice, opening } from "./voice";
 import { calendar, decision, replies } from "./conversation";
 import { generateJSON, modelEnabled, type ModelError } from "./model";
@@ -30,7 +30,7 @@ export const ask = action({
   handler: async (
     ctx,
     { secret, ip, token, employee, focus, recent, message },
-  ): Promise<NonNullable<Awaited<ReturnType<typeof suggest>>["data"]>> => {
+  ): Promise<Suggestion> => {
     const state = await ctx.runQuery(api.intros.view, {
       secret,
       token,
@@ -45,14 +45,7 @@ export const ask = action({
       recent.some((t) => t.length > 800)
     )
       throw Error("Invalid conversation");
-    const notice = await ctx.runMutation(internal.limits.reserveAnswer, {
-      token,
-      ip,
-    });
-    if (notice) {
-      await recordUsage(ctx, { feature: "chat", session: token, ...refused() });
-      return { intent: "answer", person: "", text: notice };
-    }
+    await ctx.runMutation(internal.limits.throttleAnswer, { token, ip });
     const person = state.contacts.find((c) => c.profile.id === focus);
     const started = Date.now();
     const { data, usage, error } = await suggest(
@@ -63,21 +56,18 @@ export const ask = action({
       person?.profile.name ?? "",
       recent,
       message,
+      () => ctx.runMutation(internal.limits.reserveAnswer, { token }),
     );
-    await recordUsage(ctx, {
-      feature: "chat",
-      session: token,
-      usage,
-      error,
-      latencyMs: Date.now() - started,
-    });
-    if (data) return data;
-    console.warn(`Viktor chat failed (${error}); using the fallback answer`);
-    return {
-      intent: "answer",
-      person: "",
-      text: "I couldn’t reach the writing model. Your queue hasn’t changed. You can still edit or skip a draft here.",
-    };
+    // A plain command such as "pause" made no model call, so there is nothing to log.
+    if (usage)
+      await recordUsage(ctx, {
+        feature: "chat",
+        session: token,
+        ...(error === "limited"
+          ? refused()
+          : { usage, error, latencyMs: Date.now() - started }),
+      });
+    return data;
   },
 });
 export const context = internalQuery({

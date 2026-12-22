@@ -224,6 +224,19 @@
       };
     }),
   );
+  let undoId = $state("");
+  // A skip made in the chat has its own Undo there.
+  const undo = $derived(
+    contacts.find(
+      (c) =>
+        c.profile.id === undoId &&
+        c.blocked === "Skipped" &&
+        !(
+          turns.at(-1)?.answer?.intent === "skip" &&
+          turns.at(-1)?.answer?.person === c.profile.name
+        ),
+    ),
+  );
   let seq = 0,
     resetId = $state(0);
   async function load() {
@@ -316,7 +329,7 @@
     sessionStorage.setItem("employee", e);
     data = null;
     page = "general";
-    selected = reply = draft = draftKey = details = "";
+    selected = reply = draft = draftKey = details = undoId = "";
     sim = editing = config = example = false;
     await load();
     if (connected) show("dm");
@@ -340,7 +353,7 @@
         : "");
     page = p;
     config = sim = editing = false;
-    problem = refused = "";
+    problem = refused = undoId = "";
     details = "";
     if (change) {
       data = null;
@@ -378,6 +391,7 @@
         return;
       }
       data = await res.json();
+      if (op !== "previewed") undoId = op === "skip" ? c!.profile.id : "";
       sim = config = false;
       if (
         ![
@@ -409,7 +423,7 @@
         example = false;
         selected = "";
         reply = "";
-      } else if (op === "connect" || op === "skip" || op === "customer") {
+      } else if (["connect", "skip", "unskip", "customer"].includes(op)) {
         if (trail[position] !== "dm")
           trail.splice(++position, trail.length, "dm");
         page = "dm";
@@ -547,12 +561,22 @@
             {:else if a.intent === "pause"}{data?.paused
                 ? "New intros are paused."
                 : "Pause new intros? You can still answer existing threads."}
+            {:else if a.intent === "resume"}{data?.paused
+                ? "Start new intros again? You’ll get a fresh 15 minutes on the next one."
+                : "New intros are running."}
             {:else if !target}Which person did you mean?
             {:else if a.intent === "rewrite"}<div>
                 For {target.profile.name}, I’d try:
               </div>
               <div class="quote">{a.text}</div>
             {:else if a.intent === "private"}Keep {a.person} out of the Sales inbox?
+            {:else if a.intent === "share"}Let Sales see {a.person}’s thread?
+            {:else if a.intent === "unskip" && target.blocked === "Skipped"}Put {a.person}
+              back in your queue?
+            {:else if a.intent === "unskip" && !target.blocked}{a.person} is back in
+              your queue.
+            {:else if a.intent === "skip" && target.blocked === "Skipped"}Okay, I
+              won’t message {target.profile.name.split(" ")[0]}.
             {:else if a.intent === "skip"}Leave {a.person} out? I’ll wait for you
               to confirm.
             {:else}{a.person} · {target.status}{/if}
@@ -563,7 +587,13 @@
                     class="outline"
                     onclick={() => run("pause")}
                   >
-                    Pause outreach
+                    Pause intros
+                  </button>
+                {:else if a.intent === "resume" && data?.paused}<button
+                    class="outline"
+                    onclick={() => run("resume")}
+                  >
+                    Resume intros
                   </button>
                 {:else if target}
                   {#if a.intent === "rewrite" && !editing && target.revision === turn.revision && target.opener === turn.original && !target.pending && (target.choices.length || (target.due && !data?.paused))}
@@ -588,11 +618,23 @@
                     >
                       Keep private
                     </button>
+                  {:else if a.intent === "share" && target.private}<button
+                      class="outline"
+                      onclick={() => run("share", target)}
+                    >
+                      Share with Sales
+                    </button>
                   {:else if a.intent === "skip" && !target.blocked && !target.revision && !target.pending}<button
                       class="outline"
                       onclick={() => run("skip", target)}
                     >
                       Skip {a.person}
+                    </button>
+                  {:else if a.intent.endsWith("skip") && target.blocked === "Skipped"}<button
+                      class="outline"
+                      onclick={() => run("unskip", target)}
+                    >
+                      {a.intent === "skip" ? "Undo" : "Undo skip"}
                     </button>
                   {:else if !target.blocked}<button
                       class="outline"
@@ -979,6 +1021,17 @@
                     </div>
                   </div>{/if}
               {:else}<strong>Viktor</strong> <span class="tag">APP</span>
+                {#if undo}<div class="r">
+                    <span role="status">
+                      Okay, I won’t message {undo.profile.name.split(" ")[0]}.
+                    </span><button
+                      class="outline"
+                      disabled={busy}
+                      onclick={() => run("unskip", undo)}
+                    >
+                      Undo
+                    </button>
+                  </div>{/if}
                 {#if !connected}<p>
                     I’ll send up to one intro a day from your LinkedIn. You’ll
                     have <b>15 minutes to skip or pause</b> before I send it automatically.
@@ -1289,7 +1342,13 @@
                         : c.reason}
                     </small>
                   </div>
-                  <span class="end dim">{c.status}</span>{#if c.opener}<button
+                  <span class="end dim">{c.status}</span
+                  >{#if c.blocked === "Skipped"}<button
+                      class="on"
+                      onclick={() => run("unskip", c)}
+                    >
+                      Undo
+                    </button>{/if}{#if c.opener}<button
                       class="on"
                       onclick={() => (details = details === c._id ? "" : c._id)}
                     >

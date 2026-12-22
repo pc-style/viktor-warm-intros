@@ -68,13 +68,8 @@ function visitor(ip = `ip-${++count}`, employee: Employee = "Nina") {
   const from = { secret, ip, token, employee };
   return {
     connect: () => t.action(api.provider.connect, from),
-    ask: () =>
-      t.action(api.drafting.ask, {
-        ...from,
-        focus: "",
-        recent: [],
-        message: "Why Maya?",
-      }),
+    ask: (message = "Why Maya?", recent: string[] = []) =>
+      t.action(api.drafting.ask, { ...from, focus: "maya", recent, message }),
     command: (op: string, extra = {}) =>
       t.mutation(api.intros.command, { ...from, op, person: "maya", ...extra }),
     contacts: async () =>
@@ -202,6 +197,51 @@ test("a session gets templates and a notice after its AI calls run out", async (
   const other = visitor();
   await other.connect();
   expect((await other.ask()).text).toBe("From the model");
+});
+test("plain commands work on a spent budget and use none of it", async () => {
+  // Two calls draft intros for Maya and Jo, which leaves one for chat.
+  vi.stubEnv("INTRO_DAILY_AI_CALLS", "3");
+  const guest = visitor();
+  await guest.connect();
+  await settle();
+  const pause = { intent: "pause", person: "", text: "" };
+  for (let i = 0; i < 5; i++) expect(await guest.ask("pause")).toEqual(pause);
+  expect((await guest.ask()).text).toBe("From the model");
+  expect((await guest.ask()).text).toContain("shared AI budget");
+  expect(await guest.ask("pause")).toEqual(pause);
+  expect(await guest.ask("skip Jo")).toMatchObject({
+    intent: "skip",
+    person: "Jo Morris",
+  });
+  expect(model).toHaveBeenCalledTimes(3);
+});
+test("plain commands still count toward the per-minute limits", async () => {
+  const fast = visitor("one"),
+    neighbor = visitor("one");
+  await fast.connect();
+  for (let i = 0; i < 19; i++) await fast.ask("pause");
+  await expect(fast.ask("pause")).rejects.toEqual(limited);
+  // A second session on the same network gets what is left of the shared 60.
+  await neighbor.connect();
+  for (let i = 0; i < 19; i++) await neighbor.ask("pause");
+  const third = visitor("one");
+  await third.connect();
+  for (let i = 0; i < 19; i++) await third.ask("pause");
+  const fourth = visitor("one");
+  await expect(fourth.connect()).rejects.toEqual(limited);
+});
+test("a spent budget still gets answers from the queue, with one notice", async () => {
+  vi.stubEnv("INTRO_DAILY_AI_CALLS", "0");
+  const guest = visitor();
+  await guest.connect();
+  await settle();
+  const { text } = await guest.ask();
+  expect(text).toMatch(/^You worked with Maya.*shared AI budget is used up/);
+  // The notice is still on screen, so the next answer doesn't repeat it.
+  const next = await guest.ask("Why Jo?", ["Why Maya?", text]);
+  expect(next.text).toMatch(/Jo/);
+  expect(next.text).not.toContain("AI budget");
+  expect(model).not.toHaveBeenCalled();
 });
 test("the daily ceiling holds across concurrent visitors and reopens at midnight UTC", async () => {
   vi.stubEnv("INTRO_DAILY_AI_CALLS", "7");

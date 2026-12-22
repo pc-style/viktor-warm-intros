@@ -9,7 +9,11 @@ export async function request(path: string, init?: RequestInit) {
   const params = new URL(path, location.href).searchParams;
   const body = init?.body ? JSON.parse(String(init.body)) : null;
   const employee = body?.employee ?? params.get("employee");
-  if (body?.op === "ask") return Response.json({intent:"answer", person:"", text:"This public demo runs offline. Open the referral in Viktor DM to edit the draft, or watch the AI walkthrough in the guide."});
+  if (body?.op === "ask") {
+    // No model is configured here, so ask() answers from the queue without a network call.
+    const {focus, recent, message} = body;
+    return Response.json(await db.action(api.drafting.ask, {token, employee, focus, recent, message}));
+  }
   if (body?.op === "connect") await db.action(api.provider.connect, {token, employee});
   else if (body?.op === "reset") token = "web:" + crypto.randomUUID();
   else if (body) await db.mutation(api.intros.command, {...body, token});

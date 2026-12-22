@@ -1,4 +1,4 @@
-// Starts what the browser needs: the mock model, a throwaway Convex backend and the built app.
+// Builds the app and starts what it needs: the mock model and a throwaway Convex backend.
 import { spawn } from "node:child_process";
 import {
   mkdirSync,
@@ -44,14 +44,15 @@ const env = Object.fromEntries(
 server.listen(MODEL_PORT, "127.0.0.1");
 const log = `${dir}/stack.log`;
 const output = openSync(log, "w");
+// The build runs with the environment below, in case the app reads its Convex URL at build time.
 const command = [
+  `cd "${root}" && node_modules/.bin/vite build && cd "${dir}" &&`,
   `${convex} dev --codegen disable --typecheck disable --tail-logs always`,
   `--local-cloud-port ${CONVEX_PORT} --local-site-port ${Number(CONVEX_PORT) + 1}`,
   // Runs once the functions are live.
   `--start '${convex} env set --from-file model.env && exec node "${root}build"'`,
 ].join(" ");
 spawn(command, {
-  cwd: dir,
   shell: true,
   stdio: ["ignore", output, output],
   env: {

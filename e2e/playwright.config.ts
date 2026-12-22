@@ -23,6 +23,7 @@ export default defineConfig({
   webServer: {
     command: "node stack.mjs",
     url: baseURL,
+    timeout: 120_000,
     env: { APP_PORT, CONVEX_PORT: "4320", MODEL_PORT: "4330" },
     gracefulShutdown: { signal: "SIGINT", timeout: 10_000 },
   },

@@ -13,12 +13,18 @@ import type * as conversation from "../conversation.js";
 import type * as delivery from "../delivery.js";
 import type * as demoProfiles from "../demoProfiles.js";
 import type * as drafting from "../drafting.js";
+import type * as guard from "../guard.js";
+import type * as handoff from "../handoff.js";
 import type * as http from "../http.js";
+import type * as icp from "../icp.js";
 import type * as intros from "../intros.js";
+import type * as limits from "../limits.js";
 import type * as model from "../model.js";
 import type * as provider from "../provider.js";
+import type * as sales from "../sales.js";
 import type * as targeting from "../targeting.js";
 import type * as team from "../team.js";
+import type * as usage from "../usage.js";
 import type * as voice from "../voice.js";
 import type * as world_companies from "../world/companies.js";
 import type * as world_network from "../world/network.js";
@@ -39,12 +45,18 @@ declare const fullApi: ApiFromModules<{
   delivery: typeof delivery;
   demoProfiles: typeof demoProfiles;
   drafting: typeof drafting;
+  guard: typeof guard;
+  handoff: typeof handoff;
   http: typeof http;
+  icp: typeof icp;
   intros: typeof intros;
+  limits: typeof limits;
   model: typeof model;
   provider: typeof provider;
+  sales: typeof sales;
   targeting: typeof targeting;
   team: typeof team;
+  usage: typeof usage;
   voice: typeof voice;
   "world/companies": typeof world_companies;
   "world/network": typeof world_network;
@@ -80,4 +92,6 @@ export declare const internal: FilterApi<
   FunctionReference<any, "internal">
 >;
 
-export declare const components: {};
+export declare const components: {
+  rateLimiter: import("@convex-dev/rate-limiter/_generated/component.js").ComponentApi<"rateLimiter">;
+};

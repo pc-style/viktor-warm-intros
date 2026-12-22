@@ -17,7 +17,7 @@ export const staff = {
   Nina: { name: "Nina Patel", role: "Product Marketing Manager", joined: "March 2024", city: "London", previous: ["Brightside"], school: "aldermoor", circles: ["letters", "agency"] },
   Leo: { name: "Leo Martin", role: "Customer Success Lead", joined: "September 2023", city: "Berlin", previous: ["Mosswick Learning"], school: "lindenau", circles: ["supper", "swap"] },
   Alex: { name: "Alex Rivera", role: "Product Engineer", joined: "January 2024", city: "Toronto", previous: ["Ferrous Fox"], school: "mirov", circles: ["queue", "talent"] },
-  Omar: { name: "Omar Haddad", role: "Account Executive", joined: "February 2025", city: "Lisbon", previous: ["Kitewire Mobile", "Copperthrift"], school: "quayside", circles: ["revenue"] },
+  Omar: { name: "Omar Nasser", role: "Account Executive", joined: "February 2025", city: "Lisbon", previous: ["Kitewire Mobile", "Copperthrift"], school: "quayside", circles: ["revenue"] },
   Zoe: { name: "Zoe Lindgren", role: "Product Designer", joined: "June 2024", city: "Stockholm", previous: ["Nightjar Arcade", "Lampthicket"], school: "stellan", circles: ["pixel"] },
   Anika: { name: "Anika Rao", role: "Product Manager", joined: "November 2023", city: "London", previous: ["Glasswren Analytics", "Cobaltine Health"], school: "aldermoor", circles: ["supper"] },
   Tomasz: { name: "Tomasz Wilk", role: "Backend Engineer", joined: "April 2024", city: "Warsaw", previous: ["Stackpole & Reed", "Haldenbot"], school: "mirov", circles: ["queue"] },

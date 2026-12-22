@@ -3,7 +3,7 @@
 import type { Member, Post } from "./workspace";
 
 type Line = [day: number, time: string, from: Member, text: string];
-const say = (room: string, lines: Line[]): Post[] =>
+const say = (room: string, lines: Line[]): Omit<Post, "id">[] =>
   lines.map(([day, time, from, text]) => ({
     room,
     day: day || undefined,
@@ -148,3 +148,48 @@ const all = [
 // This morning's posts in workspace.ts go between the two.
 export const earlier = all.filter((p) => p.day);
 export const today = all.filter((p) => !p.day);
+
+/** What each person writes back the first time you message them. */
+export const answers: Record<Member, string> = {
+  Nina: "in a call rn, will read this properly after",
+  Leo: "On a call. I’ll get back to you when I’m out.",
+  Alex: "Saw this! Let me finish something and I’ll reply.",
+  Sam: "With a customer right now. I’ll write back after.",
+  Omar: "Thank you for writing. I’m with a customer, so please give me an hour.",
+  Zoe: "ooh, seen! two secs, i’m mid drag",
+  Anika: "In a planning session until the hour. I’ll read this properly after.",
+  Tomasz: "Reading. Not now. Soon.",
+  Grace:
+    "I’m in an interview, but I’ve seen this and I’ll come back to you today.",
+  Mateo: "on a demo! back in a bit",
+  Hana: "I’m halfway through a query. I’ll answer when it finishes, or when it fails.",
+  Felix: "Later. Debugging.",
+  Ivy: "I’m mid-sentence, literally. I’ll reply once it has an ending.",
+  Dev: "haha one sec, something’s training and i’m scared to touch the laptop",
+  Clara: "I’m with a customer at the moment, and you’re next.",
+  Jonah: "On a call. Back soon.",
+  Lucia: "at a venue with no signal, will answer from the tram!",
+  Kofi: "lemme finish this one thing",
+  Elena: "I’m closing the month today. You’ll have an answer by the end of it.",
+  Marcus: "In a pipeline review, partner. Back shortly.",
+  Yuki: "I’m reproducing a bug that only happens twice. I’ll reply after the second time.",
+  Rafael: "about to publish something, give me ten",
+  Siobhan: "I’m in a contract. I’ll answer when I reach the end of it.",
+  Theo: "drawing, will look after",
+  Aisha: "I’m on a customer call. Could I come back to you in half an hour?",
+  Magnus: "Deploying. One hour.",
+  Naomi: "in an interview!! will reply the second i’m out",
+  Diego: "Driving, friend. Talk soon.",
+  Ruth: "It’s on my list, and I do mean an actual list. You’re number three.",
+  Callum: "Aye, give me ten.",
+  Mei: "I’m running a comparison. I’ll reply once I’ve read the results.",
+  Sofia: "omg hi, in the middle of a community call, back soon",
+  Piotr: "Seen. Will answer after the audit.",
+  Hugo: "I’m in a spreadsheet and I daren’t lose my place. Give me an hour.",
+  Tess: "I’m rewriting a paragraph for the fourth time. I’ll reply after the fifth.",
+  Ravi: "In one-to-ones until lunch. I’ll read this straight after.",
+  Ingrid: "I’m with a participant. I’ll write back when we’ve finished.",
+  Amir: "on call today, will get to it once it’s quiet",
+  Bella: "dialing!! back in a sec",
+  Noah: "Testing something. Back in ten.",
+};

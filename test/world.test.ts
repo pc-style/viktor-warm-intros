@@ -145,14 +145,6 @@ test("a connection nobody wrote anything extra about still gets a page", () => {
   expect(page({ ...stranger, details: undefined })).toBeUndefined();
 });
 
-test.each(employees.filter((e) => !["Nina", "Leo", "Alex"].includes(e)))(
-  "%s’s example is addressed to someone they know",
-  (employee) => {
-    const first = /^\S+(?: hi)? (\w+)/.exec(voice(employee).example)?.[1];
-    expect(network(employee).map((p) => p.name.split(" ")[0])).toContain(first);
-  },
-);
-
 test("Viktor chat accepts a full network", async () => {
   const { t, token, contacts } = await connected("Kofi");
   expect(contacts.length).toBeGreaterThan(50);

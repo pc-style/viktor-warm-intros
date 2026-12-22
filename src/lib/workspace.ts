@@ -11,15 +11,44 @@ export const profiles: Record<
   ...staff,
   Sam: { role: "Sales Lead", city: "London", joined: "July 2023" },
 };
+const tints = [
+  "#2f6b4f",
+  "#8a3f5e",
+  "#7a5a1e",
+  "#3d5a99",
+  "#8c4a2f",
+  "#4b6472",
+  "#744a8c",
+  "#5a6b2a",
+  "#9a3b3b",
+  "#2b5f8a",
+  "#6b5b4b",
+];
+export const color: Record<string, string> = {
+  ...Object.fromEntries(
+    Object.keys(people).map((name, i) => [name, tints[i % tints.length]]),
+  ),
+  Leo: "#1f7a99",
+  Alex: "#7356bf",
+  Sam: "#d9534f",
+};
 export type Post = {
-  from: Member;
+  id: string;
+  from: Member | "dm";
   text: string;
   time: string;
   room: string;
-  // Working days ago. Left out for today.
+  reactions?: Record<string, Member[]>;
+  /** Message this one replies to. "launch" is Sam’s post in #general. */
+  parent?: string;
+  /** A thread reply that was also sent to the channel. */
+  also?: boolean;
+  /** Working days ago. Left out for today. */
   day?: number;
-  // A reply under Sam's launch post.
-  thread?: boolean;
+  /** When it was posted, for messages added during the demo. */
+  at?: number;
+  /** The booked prospect this post is about. */
+  lead?: string;
 };
 export function dayLabel(ago = 0) {
   if (!ago) return "Today";
@@ -44,6 +73,21 @@ export const title = (room: string) =>
       : (people[room as Member] ?? room);
 export const roomKey = (room: string, employee: Employee) =>
   channels.includes(room) ? room : [employee, room].sort().join(":");
+export const time = (ms = Date.now()) =>
+  new Date(ms).toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+// Sam's calendar is in London, so everyone reads the same time wherever they are.
+export const callTime = (ms: number) =>
+  new Date(ms).toLocaleString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "Europe/London",
+  }) + " London time";
 export const documents = [
   {
     room: "general",
@@ -61,32 +105,33 @@ export const documents = [
     body: "Use the last seven days of campaign data. Compare spend and signups with the previous week. Include the biggest change, one possible explanation, and a question for the client. Flag missing data rather than estimating.",
   },
 ];
-export const posts: Post[] = [
+const seeds: Omit<Post, "id">[] = [
   ...earlier,
   {
     room: "general",
-    thread: true,
+    parent: "launch",
     from: "Alex",
     time: "10:17 AM",
     text: "If two of us know the same person, who sends it?",
   },
   {
     room: "general",
-    thread: true,
+    parent: "launch",
+    reactions: { "👍": ["Alex", "Leo"] },
     from: "Sam",
     time: "10:18 AM",
     text: "Just one of you. We give it to the person with the closer connection.",
   },
   {
     room: "general",
-    thread: true,
+    parent: "launch",
     from: "Aisha",
     time: "10:21 AM",
     text: "What if they work somewhere that already uses us? I’d hate to pitch my own customer.",
   },
   {
     room: "general",
-    thread: true,
+    parent: "launch",
     from: "Hugo",
     time: "10:22 AM",
     text: "Viktor checks the customer list first, and I’ve just cleaned it up.",
@@ -120,6 +165,7 @@ export const posts: Post[] = [
     from: "Alex",
     time: "9:26 AM",
     text: "Dropped the sample brief in Files. All dummy numbers.",
+    reactions: { "🙌": ["Nina"] },
   },
   { room: "#product", from: "Nina", time: "9:27 AM", text: "perfect, ty!" },
   {
@@ -127,6 +173,7 @@ export const posts: Post[] = [
     from: "Sam",
     time: "9:40 AM",
     text: "Metric just signed! The original intro came from someone who used to work with Oliver.",
+    reactions: { "🎉": ["Leo", "Alex", "Nina"], "🔥": ["Leo"] },
   },
   {
     room: "#wins",
@@ -150,7 +197,14 @@ export const posts: Post[] = [
     room: "#random",
     from: "Nina",
     time: "8:52 AM",
-    text: "yes pls. oat flat white if you’re ordering",
+    text: "yes pls",
+  },
+  {
+    room: "#random",
+    from: "Nina",
+    time: "8:52 AM",
+    text: "oat flat white if you’re ordering",
+    reactions: { "☕": ["Alex"] },
   },
   {
     room: "#random",
@@ -190,3 +244,4 @@ export const posts: Post[] = [
   })),
   ...today,
 ];
+export const posts: Post[] = seeds.map((post, i) => ({ id: "p" + i, ...post }));

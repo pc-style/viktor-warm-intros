@@ -31,8 +31,7 @@ export async function suggest(
   focus: string,
   recent: string[],
   message: string,
-  signal?: AbortSignal,
-): Promise<z.infer<typeof suggestion>> {
+) {
   const input = JSON.stringify({
     employee,
     samples: voice(employee).samples,
@@ -68,26 +67,10 @@ export async function suggest(
       }),
     ),
   });
-  const result = await generateJSON(
-    process.env.INTRO_MODEL_URL ?? "http://127.0.0.1:8093/v1/chat/completions",
-    {
-      messages: [
-        { role: "system", content: instructions },
-        { role: "user", content: input },
-        { role: "user", content: message.slice(0, 1200) },
-      ],
-      temperature: 0.25,
-      max_tokens: 240,
-      response_format: {
-        type: "json_schema",
-        json_schema: {
-          name: "suggestion",
-          strict: true,
-          schema: z.toJSONSchema(suggestion, { target: "openapi-3.0" }),
-        },
-      },
-    },
-    signal,
-  );
-  return suggestion.parse(result);
+  return generateJSON({
+    system: instructions,
+    input: [input, message.slice(0, 1200)],
+    schema: suggestion,
+    maxTokens: 500,
+  });
 }

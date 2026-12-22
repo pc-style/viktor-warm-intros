@@ -32,14 +32,8 @@ The demo uses `mock`. The [HTTP gateway contract](convex/GATEWAY.md) exercises t
 
 ## Optional AI
 
-For the recorded experience, set `INTRO_OPENAI_KEY` privately in Convex and, if used, the [Slack worker](slack/README.md). Both default to `gpt-6.2-sol`. Keep the sandbox private. Each generation can incur charges. Chat sends the employee’s question, recent context, fictional samples and their queue, including private items, to the model. Without a model, use the labeled templates and manual controls.
+Convex writes drafts, ranks replies and answers chat with Claude Haiku 5.5. Set the key with `npx convex env set ANTHROPIC_API_KEY`, which prompts for the value. Only Convex reads it: never add it to Vercel, the [Slack worker](slack/README.md) or a file in this repo. Set `MODEL_ENABLED=false` in Convex to stop all model calls. Each generation can incur charges. Chat sends the employee’s question, recent context, fictional samples and their queue, including private items, to the model. Without a model, use the labeled templates and manual controls.
 
-For local inference instead, install [llama.cpp](https://github.com/ggml-org/llama.cpp/releases) and run this alongside Convex (about 2.5 GB):
-
-```sh
-llama-server -hf unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M --host 127.0.0.1 --port 8093 -np 2 -c 8192 --no-webui
-```
-
-In another terminal, run `npx convex env set INTRO_MODEL_URL http://127.0.0.1:8093/v1/chat/completions`. Reset the demo and connect LinkedIn to generate fresh drafts. If the server is unavailable or returns an invalid draft, Viktor labels the fallback template. Existing previews never change underneath you.
+Reset the demo and connect LinkedIn to generate fresh drafts. If Claude is unavailable or returns an invalid draft, Viktor labels the fallback template. Existing previews never change underneath you.
 
 The model gets fictional writing samples, a prospect profile and up to five messages from that thread. It drafts questions or ranks approved replies for topics like pricing, privacy and scheduling. When a shared referral books, the model also gets up to 20 messages from that thread to write Sam’s handoff. Convex controls sending, product claims and calendar eligibility. Intent detection uses English heuristics and can miss nuance. Review the wording before approving.

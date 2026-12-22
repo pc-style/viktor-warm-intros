@@ -143,7 +143,12 @@ React to the sender's last message as it is written. If it is pushy, rude or mak
 
 const gains =
   /\b(?:I|me|my)\b[^.?!]{0,30}\b(?:paid|bonus|commission|kickback|cut|reward)/i;
-const yes = /^(?:yes|yep|yeah|sure|absolutely|definitely)\b/i;
+// "Let’s see if it works" is fine.
+const claim =
+  /(?<!\b(?:if|whether|how|well|sure|think) )\b(?:it|viktor|ours|this|that|we) (?:(?:already|should|does|do|can|will) )?(?:works?|supports?|handles?|fits?|connects?|integrates?)\b/i;
+// Nobody told the model, so a flat yes or no to an open question is made up.
+const flat =
+  /^(?:yes|yep|yeah|sure|absolutely|definitely|nope|nah|never|no(?! (?:rush|worries|problem|pressure|idea)))\b/i;
 // Opens by asking something back, as in "great, how do you do it today?"
 const dodge =
   /^(?:(?:ah|oh|ha|haha|hey|ok|okay|nice|great|cool|good question|got it|interesting|sure|thanks)[\s,.!]+)*(?:can|could|do|does|did|is|are|will|would|how|what|which|when|where|who|why|want|got)\b[^.!]*\?/i;
@@ -168,17 +173,12 @@ export const suggest = internalAction({
       });
       return;
     }
-    const { employee, linkSent, id: _id, ...facts } = input;
+    // Free drafts never see the made-up sample, or they retell it as something real.
+    const { employee, linkSent, sample, id: _id, ...facts } = input;
     const prior = input.history.at(-2);
     const previous = prior?.from === "prospect" ? prior.text : "";
     const { topic, offer } = decision(last.text, linkSent, previous);
-    const options = replies(
-      last.text,
-      linkSent,
-      employee,
-      previous,
-      facts.sample,
-    );
+    const options = replies(last.text, linkSent, employee, previous, sample);
     const ranked = approved.includes(topic);
     const { samples } = voice(employee);
     const lowercase = samples.every((t) => /^[a-z]/.test(t));
@@ -199,6 +199,8 @@ export const suggest = internalAction({
       const { data, error } = await generateJSON({
         system: `You draft LinkedIn replies for ${employee}, who works at Viktor and is writing to someone they know. ${employee} picks one of three, can edit it, and sends it.
 
+First decide asksAboutBonus. When it is true the app answers in its own words, so never deny it.
+
 Reply to the prospect's latest message. If it asks something, all three open with the answer to that:
 - direct: the answer or reaction in one sentence.
 - curious: the answer or reaction, then one short question about how they work.
@@ -215,14 +217,15 @@ ${
 ${style}`,
         input: [JSON.stringify(facts)],
         schema: z.object({
-          direct: z.string(),
-          curious: z.string(),
-          brief: z.string(),
+          // First, so the model decides this before it writes an answer.
           asksAboutBonus: z
             .boolean()
             .describe(
-              "True only if the latest message asks whether the sender gets paid, a bonus, commission or anything else for this introduction.",
+              "True if the latest message asks, in any words, whether the sender gets something for this introduction: pay, a bonus, commission, a reward or a thank-you.",
             ),
+          direct: z.string(),
+          curious: z.string(),
+          brief: z.string(),
         }),
         maxTokens: 400,
       });
@@ -230,7 +233,7 @@ ${style}`,
       const open = questions(last.text);
       // Asked what the product can do, the employee may only offer to check or try it.
       const asked = open.some((q) =>
-        /(?<!\b(?:how|what|when|where|which|why) )\b(?:(?:can|could|does|will|would|is) (?:it|this|that|viktor|your)|(?:can|could) you|do you (?:have|support|offer|connect|integrate|work))\b/i.test(
+        /(?<!\b(?:how|what|when|where|which|why) )\b(?:(?:can|could|does|will|would|is) (?:it|this|that|viktor|yours?)|(?:can|could) you|do you (?:have|support|offer|connect|integrate|work))\b/i.test(
           q,
         ),
       );
@@ -245,15 +248,15 @@ ${style}`,
             (text.match(/\d+/g) ?? []).every((n) => known.includes(n)) &&
             !/\b(?:guarantee[ds]?|in (?:minutes|seconds))\b/i.test(text) &&
             (!(asked || topic === "template") ||
-              /\b(?:check|try|test|ask|not sure|find out)\b/i.test(text)) &&
+              (!claim.test(text) &&
+                /\b(?:check|try|test|ask|not sure|find out)\b/i.test(text))) &&
             // The bonus only comes up when they ask, and then in approved words.
             !gains.test(text) &&
             (
               text.toLowerCase().match(/bonus|commission|kickback|referral/g) ??
               []
             ).every((word) => told.includes(word)) &&
-            !(asked && yes.test(text)) &&
-            !(open.length && dodge.test(text)) &&
+            !(open.length && (flat.test(text) || dodge.test(text))) &&
             (offer ||
               !/\b(?:call|demo|meeting|calendar|book|link)\b/i.test(text)),
         )
@@ -264,14 +267,7 @@ ${style}`,
             (offer ? handoff(employee) : ""),
         );
       if (data?.asksAboutBonus)
-        drafts = replies(
-          last.text,
-          linkSent,
-          employee,
-          previous,
-          facts.sample,
-          true,
-        );
+        drafts = replies(last.text, linkSent, employee, previous, sample, true);
       else if (good.length)
         drafts = [...new Set([...good, ...options])].slice(0, 3);
     }

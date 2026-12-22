@@ -32,8 +32,8 @@ const bonus = [
   /\b(?:you|u) (?:\w+ ){0,2}(?:get|getting|gain|earn|earning|make|making) (?:(?:any |some )?(?:money|cash)\b|(?:anything|something) (?:out of|from|for|if|off)\b)/,
   /\b(?:you|u) (?:\w+ )?(?:get|getting|gain|earn|earning|make|making|benefit|profit) (?:if (?:i|we)|(?:out of|from|for|off) (?:this|it|me|us|that|sending|referring|introducing))\b/,
   /\byou\b.{0,30}\b(?:for|on) commission\b/,
-  /\bin (?:it|this) for (?:you|u)\b|\byour (?:cut|commission|bonus|incentive)\b|\b(?:bonus|commission|kickback|reward)s? (?:here )?for (?:you|u)\b/,
-  /\b(?:they|viktor|company|anyone|someone|somebody|who|who's|boss|sam)\b.{0,12}\bpay(?:s|ing)? you\b(?! back)/,
+  /\bin (?:it|this) for (?:you|u)\b|\byour (?:cut|commission|bonus|incentive)\b|\b(?:bonus|commission|kickback|reward|thank.you|perk|payout|prize|gift)s? (?:\w+ )?for (?:you|u)\b/,
+  /\b(?:they|viktor|company|anyone|someone|somebody|who|who's|boss|sam)\b.{0,12}\b(?:pay|reward)(?:s|ing)? you\b(?! back)/,
   /\b(?:this|it|that) (?:earn|pay)s? you\b(?! back)/,
   /\b(?:this|there|it)\b.{0,15}\b(?:referral (?:bonus|fee|link|scheme|thing|deal)|kickback|sponsored|paid (?:message|post|promo|intro)|commission (?:in|on|for) (?:this|it|you))/,
 ];

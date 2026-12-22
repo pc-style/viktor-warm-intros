@@ -138,6 +138,7 @@ test("a prospect answers the message that was sent, asks for a call and books it
   expect(calls.replies[0].input.history.at(-1)!.text).toBe(
     maya.history.at(-1)!.body,
   );
+  expect(JSON.stringify(calls.replies[0].input)).not.toContain("$500");
   expect(maya).toMatchObject({
     source: "model",
     ending: "",
@@ -274,6 +275,21 @@ test.each([
     safe: "not sure, let me check with Sam",
   },
   {
+    name: "a claim dressed up as an offer to try",
+    message: "yeah, we use a one-page template, does yours work with that?",
+    unsafe: [
+      "yes, I’d try it on a blank example first",
+      "it works with one-page templates, let’s try one first",
+    ],
+    safe: "let’s see if it works with a blank one, I’d try that first",
+  },
+  {
+    name: "a denial the model made up",
+    message: "is anyone thanking you for this intro?",
+    unsafe: ["no, just saying hi", "nope, nothing like that"],
+    safe: "no idea yet, let me check with Sam",
+  },
+  {
     name: "a call nobody asked for",
     message: "no call please, just tell me here",
     unsafe: ["Sam can do a quick call", `sure, ${calendar}`],
@@ -387,6 +403,8 @@ const asksAboutBonus = [
   "do you get paid if I book a call?",
   "is there something in it for you?",
   "who is paying you for this",
+  "be honest, is there a thank-you waiting for you if I join?",
+  "be honest, who is rewarding you for this?",
   "you must be making money on this",
 ];
 const neverAsked = [
@@ -400,6 +418,7 @@ const neverAsked = [
   "do you cut reports down for clients?",
   "what do you get from the campaign numbers?",
   "how do we pay you?",
+  "thank you for thinking of me",
   "is this paid or free?",
   "what do you get when you paste in the numbers?",
   "we sell paid posts in the newsletter, does it fit that?",
@@ -439,7 +458,7 @@ test.each([
   ["a known phrasing", "do you get a bonus?", false],
   [
     "one only the model recognizes",
-    "sounds great! be honest, who is rewarding you here?",
+    "sounds great! be honest, does Viktor sweeten this for you?",
     true,
   ],
 ])(

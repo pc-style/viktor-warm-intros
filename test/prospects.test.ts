@@ -251,6 +251,25 @@ test.each([
   },
 );
 
+test("asking for the reply early replaces the scheduled one instead of paying twice", async () => {
+  let release = () => {};
+  const calls = model({
+    prospect: async () => {
+      await new Promise<void>((resolve) => (release = resolve));
+      return { move: "reply", text: "haha still by hand" };
+    },
+  });
+  const { view, cmd, advance } = await sent("maya", "Nina");
+  // Maya would answer after 22 seconds and starts typing five seconds before.
+  await vi.advanceTimersByTimeAsync(16000);
+  await cmd("advance", { revision: 1 });
+  await vi.advanceTimersByTimeAsync(12000);
+  expect(calls.prospect).toHaveLength(1);
+  release();
+  await advance(100);
+  expect((await view()).history.at(-1)!.body).toBe("haha still by hand");
+});
+
 test("a reply written for an older message is dropped", async () => {
   let release = () => {};
   model({

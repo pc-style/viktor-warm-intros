@@ -317,7 +317,8 @@
       if (view !== undefined) {
         receive(view);
         busy = !!intent;
-        if (!started) return;
+        // Sales waits on everyone's intros, not only the selected employee's.
+        if (!started && !sales) return;
       }
     }
     const watch = sandbox ? (await import("../lib/sandbox")).watch : live;
@@ -334,7 +335,7 @@
           joined = false;
           receive(view);
           settle();
-          if (!started) stop();
+          if (!started && !sales) stop();
         },
         (up) => {
           if (seq !== id) return;
@@ -475,6 +476,7 @@
     busy = true;
     problem = refused = "";
     const seen = updates,
+      path = `/demo?employee=${employee}` + (sales ? "&sales" : ""),
       leaving = op === "skip" || op === "customer";
     intent = { op, person: c?.profile.id, revision: c?.revision, text };
     if (leaving) selected = "";
@@ -507,10 +509,17 @@
               : "That didn’t go through. Check the thread before you try again.";
         return;
       }
-      const state = await res.json();
-      // The stream may already be ahead of this response. After connecting it restarts, and
-      // the consent dialog needs the answer now.
-      if (updates === seen || op === "connect") receive(state);
+      let state: View | undefined = await res.json(),
+        at = seen;
+      // An update that arrived meanwhile may be older or newer than this response.
+      // A fresh read can't be older than the command. Connecting restarts the stream, and
+      // the consent dialog needs the answer now, so that one is used as it is.
+      const settled = () => op === "connect" || updates === at;
+      for (let i = 0; i < 3 && state !== undefined && !settled(); i++) {
+        at = updates;
+        state = await read(path);
+      }
+      if (state !== undefined && settled()) receive(state);
       if (!["previewed", "skip"].includes(op)) undoId = "";
       if (op !== "previewed")
         note =
@@ -1016,6 +1025,7 @@
     {contacts}
     viewer={sales ? "Sam Lee" : team[employee]}
     open={(id) => (profileId = id)}
+    discuss={() => show(page === "chat" ? "chat" : "dm", viewing.profile.id)}
     close={() => (profileId = "")}
   />
 {/if}

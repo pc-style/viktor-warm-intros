@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { DAY, MINUTE, RateLimiter } from "@convex-dev/rate-limiter";
 import { components } from "./_generated/api";
 import { internalMutation, type MutationCtx } from "./_generated/server";
+import { modelEnabled } from "./model";
 import { guarded } from "./provider";
 
 // Windows start at midnight UTC, which is when the notices below say they reset.
@@ -53,10 +54,10 @@ export async function throttle(ctx: MutationCtx, token: string, ip = token) {
 // Nothing is refunded: a call that times out reports no usage but may still be billed.
 async function spend(ctx: MutationCtx, token: string) {
   if (!guarded()) return;
-  // The kill switch: unset means on, and any value but "true" means off.
-  if ((process.env.MODEL_ENABLED ?? "true") !== "true") return notices.off;
+  // No key or the kill switch: no call will be made, so there is nothing to spend.
+  if (!modelEnabled()) return notices.off;
   // Check the session first, so an exhausted one can't drain everyone's budget.
-  if (!(await limiter.limit(ctx, "sessionCalls", { key: token })).ok)
+  if (!(await limiter.check(ctx, "sessionCalls", { key: token })).ok)
     return notices.session;
   // A ceiling below one, or one that isn't a number, allows no calls.
   const rate = Number(process.env.INTRO_DAILY_AI_CALLS ?? 2000);
@@ -65,7 +66,9 @@ async function spend(ctx: MutationCtx, token: string) {
   const shards = Math.min(10, Math.ceil(rate / 100));
   const config = { ...daily, rate, shards };
   const { ok } = await limiter.limit(ctx, "dailyCalls", { config });
-  return ok ? undefined : notices.everyone;
+  if (!ok) return notices.everyone;
+  // Charged last, so a refused call doesn't count against the session.
+  await limiter.limit(ctx, "sessionCalls", { key: token });
 }
 
 // Chat throttles every message, but a plain command such as "pause" needs no model call

@@ -40,12 +40,15 @@
     contacts,
     viewer,
     open,
+    discuss,
     close,
   }: {
     contact: Contact;
     contacts: Contact[];
     viewer: string;
     open: (id: Contact["_id"]) => void;
+    /** Takes the reader to this person's thread with Viktor. */
+    discuss: () => void;
     close: () => void;
   } = $props();
   let dialog: HTMLDialogElement,
@@ -623,7 +626,13 @@
           </div>{:else}<p class="dim">No messages with {first} yet.</p>{/each}
       </div>
       {#if owner === viewer && !contact.blocked}<div class="reply">
-          <button class="pill primary" onclick={() => dialog.close()}>
+          <button
+            class="pill primary"
+            onclick={() => {
+              discuss();
+              dialog.close();
+            }}
+          >
             Continue in Viktor
           </button>
         </div>{/if}

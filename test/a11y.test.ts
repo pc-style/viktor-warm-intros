@@ -49,6 +49,7 @@ test("the LinkedIn profile has no axe violations", async () => {
       contacts: [contact],
       viewer: "Nina Patel",
       open() {},
+      discuss() {},
       close() {},
     },
   });

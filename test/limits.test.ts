@@ -37,10 +37,9 @@ vi.mock("convex/browser", () => ({
 }));
 // These tests connect up to 60 visitors each. The full networks would take seconds to import.
 vi.mock("../convex/world/network", () => ({ network: () => [] }));
-// Also fits the Anthropic provider in #1, which adds modelEnabled and wraps its result in data.
-vi.mock("../convex/model", () => ({
+vi.mock("../convex/model", async (original) => ({
+  ...(await original<typeof import("../convex/model")>()),
   generateJSON: vi.fn(),
-  modelEnabled: () => true,
 }));
 vi.mock("botid/server", () => ({ checkBotId: vi.fn() }));
 
@@ -59,6 +58,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(Date.UTC(2026, 11, 21, 10, 15));
   vi.stubEnv("INTRO_SERVER_SECRET", secret);
+  vi.stubEnv("ANTHROPIC_API_KEY", "test-only");
   vi.stubEnv("INTRO_MODEL_URL", "http://model.test");
   const data = {
     intent: "answer",
@@ -336,6 +336,18 @@ test.each([
   expect((await guest.ask()).text).toContain(notice);
   await settle();
   expect(model).not.toHaveBeenCalled();
+});
+
+test("a call the shared budget refuses doesn't count against the session", async () => {
+  vi.stubEnv("INTRO_DAILY_AI_CALLS", "0");
+  const guest = visitor();
+  await guest.connect();
+  for (let i = 0; i < 45; i++) {
+    minutes(1);
+    await guest.ask();
+  }
+  vi.stubEnv("INTRO_DAILY_AI_CALLS", "100");
+  expect((await guest.ask()).text).toBe("From the model");
 });
 
 test.each([

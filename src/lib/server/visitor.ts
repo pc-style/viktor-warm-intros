@@ -8,6 +8,7 @@ import {
   MINUTE,
 } from "@convex-dev/rate-limiter";
 import { checkBotId } from "botid/server";
+import { redacted } from "./log";
 
 // One IPv6 customer usually controls a whole /64, so rotating inside it is still one visitor.
 function network(address: string) {
@@ -74,7 +75,7 @@ export async function human() {
     return (await checkBotId()).isBot === false;
   } catch (e) {
     // A malformed challenge can also make the check throw, so an error never lets a request in.
-    console.error("BotID check failed", e);
+    console.error("BotID check failed", redacted(e));
     return false;
   }
 }
@@ -82,7 +83,7 @@ export async function human() {
 /** Answers a failed Convex call. A 429 is about this visitor. A 503 means nobody can use the demo. */
 export function failed(e: unknown) {
   if (isRateLimitError(e)) return wait(e.data.retryAfter);
-  console.error("Convex call failed", e);
+  console.error("Convex call failed", redacted(e));
   error(503, "This demo isn’t responding right now. Try again in a minute.");
 }
 

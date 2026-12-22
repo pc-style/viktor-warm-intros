@@ -277,7 +277,9 @@ const history =
 const elapsed =
   /\b(?:been (?:a while|ages|forever|too long)|long time|years ago)\b/i;
 const dates =
-  /\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)days?|january|february|april|june|july|august|september|october|november|december)\b/gi;
+  /\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)days?|january|february|march|april|june|july|august|september|october|november|december)\b/gi;
+// Not in dates, because “may I ask” isn't one.
+const may = /(?<=\b(?:in|on|by|until|since|last|next|this|early|late) )may\b/gi;
 const numbers =
   "zero one two three four five six seven eight nine ten eleven twelve".split(
     " ",
@@ -372,9 +374,9 @@ export function reviewIntro(
         : history.test(body)),
     signal: overlap(signal) < Math.min(2, signal.size),
     invented:
-      [...(body.match(dates) ?? []), ...(body.match(claims) ?? [])].some(
-        (s) => !grounded(s),
-      ) ||
+      [dates, may, claims]
+        .flatMap((p) => body.match(p) ?? [])
+        .some((s) => !grounded(s)) ||
       // Names in the middle of a sentence have to come from the profile.
       (body.match(/(?<=[\p{L},’] )\p{Lu}\p{Ll}{2,}/gu) ?? []).some(
         (name) => !grounded(name),

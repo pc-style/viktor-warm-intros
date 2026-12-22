@@ -167,7 +167,12 @@
   const repliesTo = (id: string) => all.filter((m) => m.parent === id);
   const root = $derived(all.find((m) => m.id === thread));
   const threads = $derived(
-    ["launch", ...all.map((m) => m.id)].filter((id) => repliesTo(id).length),
+    [
+      "launch",
+      ...all
+        .filter((m) => rooms.some((r) => roomKey(r, employee) === m.room))
+        .map((m) => m.id),
+    ].filter((id) => repliesTo(id).length),
   );
   // Sam’s launch post and Viktor’s card live in the page, not in the posts.
   const heads: Record<string, Post> = {
@@ -182,6 +187,21 @@
     return list.toSpliced(sent < 0 ? list.length : sent, 0, heads[r]);
   }
   const lines = $derived(timeline(page));
+  /** Unfinished messages and thread replies, for Drafts & sent. */
+  const drafts = $derived(
+    rooms.flatMap((r) => {
+      const key = readKey(r),
+        roots = timeline(r).filter((m) => !m.parent);
+      return [
+        { r, id: "", text: store.drafts[key] },
+        ...roots.map(({ id }) => ({
+          r,
+          id,
+          text: store.drafts[key + "#" + id],
+        })),
+      ].filter((d) => d.text?.trim());
+    }),
+  );
   const readKey = (r: string) => employee + "-" + roomKey(r, employee);
   function unread(r: string) {
     // Viktor edits his card in place, so there is no last message to compare.
@@ -299,6 +319,12 @@
   onMount(() => {
     const saved = sessionStorage.getItem("workspace");
     if (saved) store = { ...store, ...JSON.parse(saved) };
+    // Older versions saved messages with no id, or two with the same one.
+    const ids = new Set<string>();
+    for (const m of store.sent) {
+      if (!m.id || ids.has(m.id)) m.id = "s" + crypto.randomUUID();
+      ids.add(m.id);
+    }
     teammates.forEach(answer);
     return () => timers.forEach(clearTimeout);
   });
@@ -371,7 +397,7 @@
       setTimeout(async () => {
         delete typing[from];
         store.sent.push({
-          id: "s" + store.sent.length,
+          id: "s" + crypto.randomUUID(),
           room: roomKey(from, employee),
           from,
           text: answers[from],
@@ -389,7 +415,7 @@
     const body = store.drafts[key]?.trim();
     if (!body) return;
     store.sent.push({
-      id: "s" + store.sent.length,
+      id: "s" + crypto.randomUUID(),
       room,
       from: employee,
       text: body,
@@ -759,12 +785,10 @@
               Sam Lee posted in #general · Warm intros
             </button>
           {:else if panel === "Drafts & sent"}
-            {#each rooms.filter((r) => store.drafts[employee + "-" + roomKey(r, employee)]) as r}<button
-                onclick={() => show(r)}
+            {#each drafts as { r, id, text: body } (r + id)}<button
+                onclick={() => jump(r, id)}
               >
-                Draft · {title(r)}: {store.drafts[
-                  employee + "-" + roomKey(r, employee)
-                ]}
+                {id ? "Draft reply" : "Draft"} · {title(r)}: {body}
               </button>{:else}<p>No drafts.</p>{/each}
             {#each store.sent
               .filter((m) => m.from === employee)

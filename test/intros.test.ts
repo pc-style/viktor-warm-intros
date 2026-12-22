@@ -306,7 +306,10 @@ test("model uses only this prospect and sender, preserves the preview and drops 
     inputs.push({ ...input, style: system });
     const drafts = input.history?.length
       ? [2, 0, 1]
-      : ["How do you prepare your Friday updates?"];
+      : [
+          "How do you prepare your Friday updates?", // Ignores the shared memory.
+          "Nine slides to one page, our Fridays at Brightside could never. How’d you pick what stayed?",
+        ];
     return claude({ drafts });
   });
   const { view, cmd, advance, t, token, ledger } = await setup();
@@ -315,12 +318,13 @@ test("model uses only this prospect and sender, preserves the preview and drops 
   const [maya] = await view();
   expect(maya.source).toBe("model");
   expect(maya.opener).toContain(
-    "hey Maya! how do you prepare your Friday updates?",
+    "hey Maya! nine slides to one page, our Fridays at Brightside could never. how’d you pick what stayed?",
   );
   expect(inputs).toHaveLength(2);
   const input = inputs.find((i) => i.prospect.name === "Maya Chen");
   expect(input.style).toContain("lowercase");
   expect(input.prospect.about).toContain("Friday");
+  expect(input.memory).toBe("our Fridays at Brightside");
   expect(JSON.stringify(input)).not.toContain("Sparrow");
   await advance(899940);
   expect(await ledger()).toHaveLength(0);

@@ -13,7 +13,7 @@ import { authorize, enabled, remoteMode } from "./provider";
 import { costly, throttle } from "./limits";
 import { person } from "./schema";
 import { employee } from "./team";
-import { priority, select } from "./targeting";
+import { explain, priority, select, tie } from "./targeting";
 import {
   decision,
   calendar,
@@ -144,6 +144,7 @@ export const view = query({
               : "",
           status,
           pending,
+          why: explain(r.profile, r.blocked),
         });
       }
     return {
@@ -607,7 +608,7 @@ export const importNetwork = internalMutation({
           claim.blocked ||
           claim.revision ||
           claim.private ||
-          priority(p) <= priority(claim.profile) ||
+          tie(p).points <= tie(claim.profile).points ||
           (await latest(ctx, claim))
         )
           continue;

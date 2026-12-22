@@ -89,29 +89,41 @@ const people = [
 ];
 const profiles: Record<
   string,
-  { about: string; location: string; signal: string }
+  Pick<Connection, "signal" | "signalKind" | "signalDays"> & {
+    about: string;
+    location: string;
+  }
 > = {
   rosa: {
     signal:
       "Rosa’s latest post describes a quote that changed the research brief.",
+    signalKind: "post",
+    signalDays: 2,
     location: "Berlin, Germany",
     about:
       "I run operations for a research studio. After every round of interviews, we group customer quotes by theme and write a short brief for the product team.",
   },
   ben: {
-    signal: "Ben’s team turns interview notes into a shortlist every Monday.",
+    signal:
+      "Waypoint is hiring someone to turn interview notes into shortlists.",
+    signalKind: "hiring",
+    signalDays: 9,
     location: "Toronto, Canada",
     about:
       "I run a small recruiting firm. On Mondays we turn interview notes into candidate shortlists for our clients.",
   },
   maya: {
     signal: "Maya just cut a nine-slide Friday report down to one page.",
+    signalKind: "post",
+    signalDays: 2,
     location: "London, United Kingdom",
     about:
       "I run a paid media agency. Every Friday we turn campaign numbers into a one-page update for each client.",
   },
   jo: {
     signal: "Jo spent an afternoon finding past briefs for a sponsor pitch.",
+    signalKind: "post",
+    signalDays: 2,
     location: "Austin, Texas",
     about:
       "I run newsletter partnerships. We build sponsorship proposals around each brand’s audience and past campaigns.",
@@ -152,6 +164,7 @@ const mock: Network = {
               ? "Already contacted by a teammate"
               : undefined,
         workedTogether: employee === "Nina" && company === "Northline",
+        overlapMonths: employee === "Nina" && id === "maya" ? 20 : undefined,
       })),
   send: (ctx, a) =>
     ctx.runMutation(internal.provider.accept, { attempt: a.key, body: a.body }),
@@ -212,6 +225,8 @@ const gateway: Network = {
                   overview: id.optional(),
                   sample: id.optional(),
                   exclude: id.optional(),
+                  industry: id.optional(),
+                  headcount: z.number().optional(),
                 })
                 .optional(),
             })

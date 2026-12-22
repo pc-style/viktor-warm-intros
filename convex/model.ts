@@ -95,6 +95,7 @@ export async function generateJSON<T>({
   let usage: Usage = { inputTokens: 0, outputTokens: 0 };
   const fail = (error: ModelError) => ({ data: null, usage, error });
   if (!modelEnabled()) return fail("disabled");
+  const deadline = Date.now() + 20000;
   const signal = AbortSignal.timeout(20000);
   const send = () =>
     fetch(endpoint(), {
@@ -131,16 +132,18 @@ export async function generateJSON<T>({
     if (
       (response.status === 429 || response.status >= 500) &&
       response.headers.get("x-should-retry") !== "false" &&
-      wait <= 5
+      wait <= 5 &&
+      Date.now() + wait * 1000 < deadline
     ) {
       await new Promise((resolve) => setTimeout(resolve, wait * 1000));
       response = await send();
     }
     if (!response.ok) return fail(`http_${response.status}`);
     body = await response.json();
-  } catch {
-    // Drop the exception: a fetch error can quote the key header or the body.
-    return fail(signal.aborted ? "timeout" : "network");
+  } catch (cause) {
+    // Return only a code: a fetch error can quote the key header or the body.
+    if (signal.aborted) return fail("timeout");
+    return fail(cause instanceof SyntaxError ? "invalid_output" : "network");
   }
   const reply = message.safeParse(body).data;
   if (!reply) return fail("invalid_output");

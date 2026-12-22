@@ -95,6 +95,27 @@ test("Slack rewrites stay in their thread, require review and expire after a man
   expect(await t.run((ctx) => ctx.db.query("ledger").take(1))).toEqual([]);
   db.close();
 });
+test("Slack answers from the queue when Convex never returns a chat reply", async () => {
+  vi.useFakeTimers();
+  const db = new DatabaseSync(":memory:");
+  const chat = {
+    postMessage: vi.fn(async (_m: ChatPostMessageArguments) => ({ ok: true })),
+  };
+  const t = convexTest(schema, modules);
+  const bot = bridge(db, "team", t, { chat, views: { open: vi.fn() } });
+  await bot.handle("U1", "connect");
+  vi.spyOn(t, "action").mockReturnValue(new Promise(() => {}));
+  const count = chat.postMessage.mock.calls.length;
+  const answer = bot.handle("U1", "message", "[]", "", "why Maya?");
+  await vi.advanceTimersByTimeAsync(24000);
+  expect(chat.postMessage).toHaveBeenCalledTimes(count);
+  await vi.advanceTimersByTimeAsync(1000);
+  await answer;
+  expect(chat.postMessage.mock.calls.at(-1)![0]).toMatchObject({
+    text: expect.stringContaining("Maya Chen: "),
+  });
+  db.close();
+});
 test("Slack delivery gates automatic sends, binds approvals to the employee, and keeps private referrals out of Sales", async () => {
   vi.useFakeTimers();
   const t = convexTest(schema, modules);

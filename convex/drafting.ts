@@ -11,6 +11,8 @@ import { recordUsage } from "./usage";
 const turn = { ref: v.id("referrals"), revision: v.number() };
 export const ask = action({
   args: {
+    secret: v.optional(v.string()),
+    ip: v.optional(v.string()),
     token: v.string(),
     employee: v.string(),
     focus: v.string(),
@@ -19,9 +21,10 @@ export const ask = action({
   },
   handler: async (
     ctx,
-    { token, employee, focus, recent, message },
+    { secret, ip, token, employee, focus, recent, message },
   ): Promise<NonNullable<Awaited<ReturnType<typeof suggest>>["data"]>> => {
     const state = await ctx.runQuery(api.intros.view, {
+      secret,
       token,
       employee,
       sales: false,
@@ -34,6 +37,11 @@ export const ask = action({
       recent.some((t) => t.length > 800)
     )
       throw Error("Invalid conversation");
+    const notice = await ctx.runMutation(internal.limits.reserveAnswer, {
+      token,
+      ip,
+    });
+    if (notice) return { intent: "answer", person: "", text: notice };
     const person = state.contacts.find((c) => c.profile.id === focus);
     const started = Date.now();
     const { data, usage, error } = await suggest(
@@ -122,6 +130,17 @@ export const generate = internalAction({
     if (!found) return;
     // The session is a credential. Keep it out of the prompt built from input.
     const { session, ...input } = found;
+    const notice = await ctx.runMutation(internal.limits.reserveDraft, {
+      ref: args.ref,
+    });
+    if (notice) {
+      await ctx.runMutation(internal.intros.saveDrafts, {
+        ...args,
+        drafts: [],
+        notice,
+      });
+      return;
+    }
     const last = input.history.at(-1);
     const prior = input.history.at(-2);
     const previous = prior?.from === "prospect" ? prior.text : "";

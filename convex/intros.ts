@@ -10,6 +10,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { modelEnabled } from "./model";
 import { authorize, enabled, remoteMode } from "./provider";
+import { costly, throttle } from "./limits";
 import { person } from "./schema";
 import { employee } from "./team";
 import { priority, select } from "./targeting";
@@ -59,9 +60,14 @@ const stale = () =>
   new ConvexError("This conversation changed. Check the latest message.");
 
 export const view = query({
-  args: { token: v.string(), sales: v.boolean(), employee },
-  handler: async (ctx, { token, sales, employee }) => {
-    token = (await authorize(ctx, token, employee, sales)).token;
+  args: {
+    secret: v.optional(v.string()),
+    token: v.string(),
+    sales: v.boolean(),
+    employee,
+  },
+  handler: async (ctx, { secret, token, sales, employee }) => {
+    token = (await authorize(ctx, secret, token, employee, sales)).token;
     const members = await workspace(ctx, token);
     const s = members.find((m) => owner(m) === employee);
     if (!s && !sales) return null;
@@ -205,14 +211,16 @@ export const saveDrafts = internalMutation({
     revision: v.number(),
     drafts: v.array(v.string()),
     ranked: v.optional(v.boolean()),
+    notice: v.optional(v.string()),
   },
-  handler: async (ctx, { ref, revision, drafts, ranked }) => {
+  handler: async (ctx, { ref, revision, drafts, ranked, notice }) => {
     const r = await ctx.db.get("referrals", ref);
     if (!r?.drafting || r.revision !== revision || r.blocked) return;
     await ctx.db.patch("referrals", ref, {
       drafting: false,
       ranked: !!ranked && !!drafts.length,
       source: drafts.length ? "model" : "template",
+      notice,
       ...(revision
         ? { suggestions: drafts.length ? drafts : undefined }
         : { opener: drafts[0] ?? r.opener }),
@@ -513,12 +521,13 @@ async function excludeCompany(
 export const importNetwork = internalMutation({
   args: {
     token: v.string(),
+    ip: v.optional(v.string()),
     employee,
     account: v.string(),
     remote: v.boolean(),
     profiles: v.array(person),
   },
-  handler: async (ctx, { token, employee, account, remote, profiles }) => {
+  handler: async (ctx, { token, ip, employee, account, remote, profiles }) => {
     if (
       remote !== remoteMode() ||
       remote !== token.startsWith("gateway:") ||
@@ -537,6 +546,7 @@ export const importNetwork = internalMutation({
     )
       throw stale();
     if (existing?.connected && !remote) return;
+    await throttle(ctx, token, ip);
     if (!existing && members.length >= 100)
       throw new ConvexError("Workspace at capacity");
     const priorIds = new Set(
@@ -671,6 +681,8 @@ export const incoming = internalMutation({
 });
 export const command = mutation({
   args: {
+    secret: v.optional(v.string()),
+    ip: v.optional(v.string()),
     token: v.string(),
     employee,
     op: v.string(),
@@ -682,9 +694,21 @@ export const command = mutation({
   },
   handler: async (
     ctx,
-    { token, op, employee, person, text, revision, event, original },
+    {
+      secret,
+      ip,
+      token,
+      op,
+      employee,
+      person,
+      text,
+      revision,
+      event,
+      original,
+    },
   ) => {
-    token = (await authorize(ctx, token, employee)).token;
+    token = (await authorize(ctx, secret, token, employee)).token;
+    if (costly.includes(op)) await throttle(ctx, token, ip);
     if (
       remoteMode() &&
       [

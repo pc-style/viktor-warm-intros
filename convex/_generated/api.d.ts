@@ -15,6 +15,7 @@ import type * as demoProfiles from "../demoProfiles.js";
 import type * as drafting from "../drafting.js";
 import type * as http from "../http.js";
 import type * as intros from "../intros.js";
+import type * as limits from "../limits.js";
 import type * as model from "../model.js";
 import type * as provider from "../provider.js";
 import type * as targeting from "../targeting.js";
@@ -36,6 +37,7 @@ declare const fullApi: ApiFromModules<{
   drafting: typeof drafting;
   http: typeof http;
   intros: typeof intros;
+  limits: typeof limits;
   model: typeof model;
   provider: typeof provider;
   targeting: typeof targeting;
@@ -70,4 +72,6 @@ export declare const internal: FilterApi<
   FunctionReference<any, "internal">
 >;
 
-export declare const components: {};
+export declare const components: {
+  rateLimiter: import("@convex-dev/rate-limiter/_generated/component.js").ComponentApi<"rateLimiter">;
+};

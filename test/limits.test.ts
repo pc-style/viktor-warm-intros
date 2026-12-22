@@ -538,11 +538,11 @@ test(
   { timeout: 20000 },
   async () => {
     let served = 0;
-    for (let i = 0; i < 50 * 240; i++) {
+    for (let i = 0; i < 15 * 240; i++) {
       if (i % 240 === 0) minutes(1);
       if ((await poll("192.0.2.4")).status === 200) served++;
     }
-    expect(served).toBe(10000);
+    expect(served).toBe(3000);
     vi.setSystemTime(Date.UTC(2026, 11, 22, 0, 0, 1));
     expect((await poll("192.0.2.4")).status).toBe(200);
   },

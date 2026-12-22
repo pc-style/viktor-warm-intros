@@ -46,7 +46,8 @@
     channel?: string;
     send: () => void;
   } = $props();
-  let formatting = $state(true);
+  let formatting = $state(true),
+    open = $state(false);
   onMount(() => {
     formatting = innerWidth > 700;
   });
@@ -94,7 +95,11 @@
 </script>
 
 <form
-  class="write"
+  class={["write", { open }]}
+  onfocusin={() => (open = true)}
+  onfocusout={({ currentTarget }) =>
+    // Shrinking right away would move what a finger is still pressing.
+    setTimeout(() => (open = currentTarget.matches(":focus-within")), 300)}
   onsubmit={(e) => {
     e.preventDefault();
     if (ready) send();
@@ -363,15 +368,15 @@
       margin-inline: 10px;
     }
     /* One line until someone taps it, so the conversation keeps the space. */
-    :global(#v .sl) .write:not(:focus-within) {
+    :global(#v .sl) .write:not(.open) {
       display: flex;
       align-items: flex-end;
     }
-    :global(#v .sl) .write:not(:focus-within) :is(.format, .also),
-    :global(#v .sl) .write:not(:focus-within) .tools > :global(:not(.send)) {
+    :global(#v .sl) .write:not(.open) :is(.format, .also),
+    :global(#v .sl) .write:not(.open) .tools > :global(:not(.send)) {
       display: none;
     }
-    :global(#v .sl) .write:not(:focus-within) .tools {
+    :global(#v .sl) .write:not(.open) .tools {
       padding: 0;
     }
     :global(#v .sl) .write textarea {

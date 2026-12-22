@@ -474,6 +474,7 @@ async function record(
       if (modelEnabled() || script.move !== "ignore")
         await later(ctx, s, at + delay * 60, "respond", turn);
     } else if (delay) {
+      const job = await answer(ctx, turn, delay);
       // They tap the booking link without writing. With a model, only the model
       // knows whether they answer at all.
       if (
@@ -484,9 +485,8 @@ async function record(
         await ctx.scheduler.runAfter(
           delay - 5000,
           internal.intros.startTyping,
-          turn,
+          { ...turn, job },
         );
-      await answer(ctx, turn, delay);
     }
   }
   if (incoming && !closed && !r.blocked && !r.booked && modelEnabled())
@@ -571,26 +571,34 @@ async function answer(
   turn: { ref: Id<"referrals">; revision: number },
   delay: number,
   at?: number,
-) {
+): Promise<Id<"_scheduled_functions">> {
   const { answerJob } = (await ctx.db.get("referrals", turn.ref))!;
   // Two jobs for one turn would both pay for the reply.
   const job = answerJob && (await ctx.db.system.get(answerJob));
   if (job && job.state.kind === "pending") await ctx.scheduler.cancel(job._id);
-  await ctx.db.patch("referrals", turn.ref, {
-    answerJob: await ctx.scheduler.runAfter(delay, internal.replies.prospect, {
-      ...turn,
-      at,
-    }),
+  const next = await ctx.scheduler.runAfter(delay, internal.replies.prospect, {
+    ...turn,
+    at,
   });
+  await ctx.db.patch("referrals", turn.ref, { answerJob: next });
   // Actions are at-most-once. A lost reply must not leave them typing forever.
-  await ctx.scheduler.runAfter(delay + 30000, internal.intros.simulate, turn);
+  await ctx.scheduler.runAfter(delay + 30000, internal.intros.simulate, {
+    ...turn,
+    job: next,
+  });
+  return next;
 }
 const turnArgs = { ref: v.id("referrals"), revision: v.number() };
 export const startTyping = internalMutation({
-  args: turnArgs,
-  handler: async (ctx, { ref, revision }) => {
+  args: {
+    ...turnArgs,
+    // The reply this typing belongs to. One asked for sooner replaces both.
+    job: v.id("_scheduled_functions"),
+  },
+  handler: async (ctx, { ref, revision, job }) => {
     const r = await ctx.db.get("referrals", ref);
     if (!r || r.revision !== revision || r.blocked || r.booked) return;
+    if (r.answerJob !== job) return;
     await ctx.db.patch("referrals", ref, { typing: true });
   },
 });
@@ -605,16 +613,19 @@ async function deliver(
     text,
     notice,
     at,
+    job,
   }: {
     ref: Id<"referrals">;
     revision: number;
     text?: string | null;
     notice?: string;
     at?: number;
+    job?: Id<"_scheduled_functions">;
   },
 ) {
   const r = await ctx.db.get("referrals", ref);
   if (!r || r.revision !== revision) return;
+  if (job && job !== r.answerJob) return;
   // Clear this first: every early return below means no reply is coming.
   if (r.typing || notice)
     await ctx.db.patch("referrals", ref, { typing: false, notice });
@@ -633,6 +644,8 @@ export const simulate = internalMutation({
     text: v.optional(v.union(v.string(), v.null())),
     notice: v.optional(v.string()),
     at: v.optional(v.number()),
+    // Set by the timeout, which only speaks for the reply it was started with.
+    job: v.optional(v.id("_scheduled_functions")),
   },
   handler: deliver,
 });

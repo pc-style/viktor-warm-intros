@@ -280,12 +280,17 @@
       save();
     },
     remove: (id) =>
-      store.sent.some((m) => m.id === id && m.from === employee)
+      store.sent.some((m) => m.id === id && m.from === employee && !m.deleted)
         ? () => {
-            store.sent = store.sent.filter(
-              (m) => m.id !== id && m.parent !== id,
-            );
-            if (thread === id) thread = "";
+            const m = store.sent.find((m) => m.id === id)!;
+            if (repliesTo(id).length) {
+              m.text = "This message was deleted.";
+              m.deleted = true;
+              delete store.reactions[id];
+            } else {
+              store.sent = store.sent.filter((m) => m.id !== id);
+              if (thread === id) thread = "";
+            }
             // The last message read may be the one that's gone.
             markRead(page);
             save();
@@ -848,7 +853,7 @@
                 {id ? "Draft reply" : "Draft"} · {title(r)}: {body}
               </button>{:else}<p>No drafts.</p>{/each}
             {#each store.sent
-              .filter((m) => m.from === employee)
+              .filter((m) => m.from === employee && !m.deleted)
               .toReversed() as m}{#each rooms.filter((r) => roomKey(r, employee) === m.room) as r}<button
                   onclick={() => show(r)}
                 >

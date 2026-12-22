@@ -270,6 +270,34 @@ test("asking for the reply early replaces the scheduled one instead of paying tw
   expect((await view()).history.at(-1)!.body).toBe("haha still by hand");
 });
 
+test("a timeout left by an unanswered try can't open the way to a third call", async () => {
+  let release = () => {};
+  const calls = model({
+    prospect: async () => {
+      if (calls.prospect.length === 1) return { move: "ignore", text: "" };
+      await new Promise<void>((resolve) => (release = resolve));
+      return { move: "reply", text: "haha still by hand" };
+    },
+  });
+  const { view, cmd, advance } = await sent("maya", "Nina");
+  await cmd("advance", { revision: 1 });
+  await advance(100);
+  expect((await view()).typing).toBe(false);
+  // The first schedule had her typing at 17 seconds, for a reply that was replaced.
+  await vi.advanceTimersByTimeAsync(18000);
+  expect((await view()).typing).toBe(false);
+  await cmd("advance", { revision: 1 });
+  // The first try's timeout passes while the second is still writing.
+  await vi.advanceTimersByTimeAsync(17000);
+  expect((await view()).typing).toBe(true);
+  await cmd("advance", { revision: 1 });
+  await vi.advanceTimersByTimeAsync(10);
+  expect(calls.prospect).toHaveLength(2);
+  release();
+  await advance(100);
+  expect((await view()).history.at(-1)!.body).toBe("haha still by hand");
+});
+
 test("a reply written for an older message is dropped", async () => {
   let release = () => {};
   model({

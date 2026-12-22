@@ -521,7 +521,7 @@
     const visibility = () => {
       visible = !document.hidden;
       if (!visible) stop();
-      else if (busy || offline || started) load();
+      else if (busy || offline || started || sales) load();
     };
     visibility();
     document.addEventListener("visibilitychange", visibility);
@@ -627,6 +627,8 @@
       // After connecting the stream restarts, and the consent dialog needs the answer now.
       if (state !== undefined && (updates === at || op === "connect"))
         receive(state);
+      // Couldn't tell which is newer. Subscribing again starts from the latest.
+      else await load();
       if (!["previewed", "skip"].includes(op)) undoId = "";
       if (op !== "previewed") saved = op === "edit";
       sim = config = false;

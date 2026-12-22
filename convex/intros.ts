@@ -8,15 +8,32 @@ import {
 } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
+import { modelEnabled } from "./model";
 import { authorize, enabled, remoteMode } from "./provider";
+import { isRateLimitError } from "@convex-dev/rate-limiter";
+import { costly, throttle } from "./limits";
 import { person } from "./schema";
 import { employee } from "./team";
-import { priority, select } from "./targeting";
+import { explain, priority, select, tie } from "./targeting";
+import { openings, shared, stage, template } from "./handoff";
+import { persona, replyDelay, scripted, textOf } from "./personas";
+import { later, nextStep, now, skipTo, startClock } from "./clock";
+import { officeTime } from "./time";
+import {
+  celebrate,
+  control,
+  needsYou,
+  nudge,
+  startRoutine,
+  timeline,
+} from "./proactive";
 import {
   decision,
   calendar,
+  fresh,
   handoff,
   replies,
+  unshown,
   validCalendar,
 } from "./conversation";
 
@@ -24,7 +41,6 @@ const day = 86400000,
   veto = 900000;
 type Session = Doc<"sessions">;
 type Referral = Doc<"referrals">;
-const now = (s: Session) => Date.now() + (s.remote ? 0 : s.offset);
 const workspace = (ctx: QueryCtx, token: string) =>
   ctx.db
     .query("sessions")
@@ -44,11 +60,25 @@ const latest = (ctx: QueryCtx, r: Referral) =>
     .withIndex("turn", (q) => q.eq("ref", r._id))
     .order("desc")
     .first();
-const slot = (ctx: QueryCtx, s: Session, date: number) =>
-  ctx.db
+// Only openers have a day, so the latest day belongs to the last opener.
+const lastOpener = async (ctx: QueryCtx, s: Session) => {
+  const a = await ctx.db
     .query("attempts")
-    .withIndex("slot", (q) => q.eq("account", s.account).eq("day", date))
-    .unique();
+    .withIndex("slot", (q) => q.eq("account", s.account))
+    .order("desc")
+    .first();
+  return a?.day === undefined ? null : a;
+};
+// TOPIC: Daily limit (one intro a day, 24 hours apart, rate of outreach, office hours)
+// WHY: Counting 24 hours from the last send stops two intros going out around midnight. Replies
+// are exempt, because the employee approves each one.
+// When this account may send its next opener: 24 hours after the last one and, where the
+// workspace has an office clock, in office hours.
+async function slot(ctx: QueryCtx, s: Session, from: number) {
+  const last = await lastOpener(ctx, s);
+  const at = last ? Math.max(from, (last.at ?? last._creationTime) + day) : from;
+  return s.clock ? officeTime(at) : at;
+}
 const thread = (ctx: QueryCtx, r: Referral) =>
   ctx.db
     .query("messages")
@@ -58,21 +88,25 @@ const stale = () =>
   new ConvexError("This conversation changed. Check the latest message.");
 
 export const view = query({
-  args: { token: v.string(), sales: v.boolean(), employee },
-  handler: async (ctx, { token, sales, employee }) => {
-    token = (await authorize(ctx, token, employee, sales)).token;
+  args: {
+    secret: v.optional(v.string()),
+    token: v.string(),
+    sales: v.boolean(),
+    employee,
+  },
+  handler: async (ctx, { secret, token, sales, employee }) => {
+    token = (await authorize(ctx, secret, token, employee, sales)).token;
     const members = await workspace(ctx, token);
     const s = members.find((m) => owner(m) === employee);
-    if (!s && !sales) return null;
     const contacts = [];
-    const visible = sales ? members : [s!];
+    const visible = sales ? members : s ? [s] : [];
     for (const member of visible)
       for (const r of await rows(ctx, member)) {
         if (r.profile.employee !== owner(member)) continue;
-        if (!member.connected || (sales && (r.private || !r.revision)))
-          continue;
+        if (!member.connected || (sales && !shared(r, member))) continue;
         const history = (await thread(ctx, r).take(100)).reverse();
         const last = history.at(-1),
+          sent = history.filter((m) => !m.incoming).map((m) => m.body),
           attempt = await latest(ctx, r);
         const pending =
           !r.blocked && attempt && attempt.status !== "sent"
@@ -89,12 +123,16 @@ export const view = query({
           !r.drafting &&
           !r.booked
             ? (r.suggestions ??
-              replies(
-                last.body,
-                linkSent,
+              fresh(
+                replies(
+                  last.body,
+                  linkSent,
+                  owner(member),
+                  history.at(-2)?.incoming ? history.at(-2)?.body : "",
+                  unshown(r.profile.facts?.sample, sent),
+                ),
+                sent,
                 owner(member),
-                history.at(-2)?.incoming ? history.at(-2)?.body : "",
-                r.profile.facts?.sample,
               ))
             : [];
         const status =
@@ -104,7 +142,9 @@ export const view = query({
               ? "Drafting replies…"
               : "Writing intro…"
             : pending
-              ? "Checking delivery"
+              ? pending === "dispatching"
+                ? "Sending…"
+                : "Checking delivery"
               : r.won
                 ? "Customer"
                 : r.booked
@@ -124,10 +164,15 @@ export const view = query({
                               : r.awaitingPreview
                                 ? "Preview ready"
                                 : "Queued");
-        const { suggestions, workspace: _workspace, ...contact } = r;
+        const {
+          suggestions,
+          workspace: _workspace,
+          answerJob: _answerJob,
+          ...contact
+        } = r;
         contacts.push({
           ...contact,
-          opener: r.drafting && !r.revision ? "" : r.opener,
+          opener: (r.drafting && !r.revision) || undrafted(r) ? "" : r.opener,
           history,
           choices,
           ending:
@@ -137,45 +182,120 @@ export const view = query({
               : "",
           status,
           pending,
+          outgoing: pending ? attempt!.body : "",
+          why: explain(r.profile, r.blocked),
+          stage: stage(r, history),
+          brief: sales ? (r.brief ?? template(r, history)) : undefined,
+          briefed: !!r.brief,
+          lastActivity: Math.max(
+            last?.at ?? last?._creationTime ?? 0,
+            r.bookedAt ?? 0,
+            r.wonAt ?? 0,
+          ),
         });
       }
+    // Everyone in the workspace reads #sales, so a post carries no thread content.
+    const booked = await ctx.db
+      .query("referrals")
+      .withIndex("booked", (q) => q.eq("workspace", token).gt("bookedAt", 0))
+      .order("desc")
+      .take(50);
     return {
+      bookings: booked
+        .filter((r) =>
+          shared(
+            r,
+            members.find((m) => m._id === r.session),
+          ),
+        )
+        .reverse()
+        .map(({ bookedAt, callAt, profile: p }) => ({
+          at: bookedAt!,
+          callAt,
+          person: p.id,
+          name: p.name,
+          role: p.role,
+          company: p.company,
+          employee: p.employee,
+          workedTogether: p.workedTogether,
+        })),
       connected: s?.connected ?? false,
       paused: s?.paused ?? false,
       offset: s?.offset ?? 0,
-      contacts: contacts.sort(
-        (a, b) =>
-          (a.due ?? Infinity) - (b.due ?? Infinity) ||
-          priority(b.profile) - priority(a.profile),
+      timeline: await timeline(ctx, members, s, sales),
+      contacts: contacts.sort((a, b) =>
+        sales
+          ? // Sam has a call to prepare for these.
+            Number(b.stage === "Booked") - Number(a.stage === "Booked") ||
+            b.lastActivity - a.lastActivity
+          : // Most of a network is ruled out, so those people go last.
+            Number(!!a.blocked && !a.revision) -
+              Number(!!b.blocked && !b.revision) ||
+            (a.due ?? Infinity) - (b.due ?? Infinity) ||
+            priority(b.profile) - priority(a.profile),
       ),
     };
   },
 });
 
-async function schedule(ctx: MutationCtx, s: Session) {
+// Only the next person in line gets a draft, so the rest hold a template nobody has seen.
+// Text the employee was shown stays as it is, because they may have edited it.
+// awaitingPreview is unset until then, and undoing a skip only turns it off.
+const undrafted = (r: Referral) =>
+  modelEnabled() &&
+  !r.source &&
+  !r.revision &&
+  !r.blocked &&
+  r.awaitingPreview === undefined;
+
+// TOPIC: Queue (who goes next, scheduling, order, priority)
+// WHY: Only the best-scoring person gets an AI draft, so calls aren't spent on people who may
+// be skipped or claimed by a teammate first.
+// Pass redate = false to start the next draft without moving anyone's date, and
+// draft = false to show the template instead of starting one.
+export async function schedule(
+  ctx: MutationCtx,
+  s: Session,
+  redate = true,
+  draft = true,
+) {
   if (!s.connected || s.paused) return;
   const queue = (await rows(ctx, s))
     .filter((r) => !r.blocked && !r.revision && r.profile.employee === owner(s))
     .sort((a, b) => priority(b.profile) - priority(a.profile));
   const preview = !s.remote && needsPreview(s.token);
   if (!preview && queue.some((r) => r.drafting)) return;
-  let due = now(s) + veto;
+  let due = now(s) + veto,
+    next = true;
   for (const r of queue) {
     if (await latest(ctx, r)) continue;
-    if (await slot(ctx, s, Math.floor(due / day))) due += day;
+    // Today's intro is out. The morning digest brings the next draft.
+    if (
+      preview &&
+      s.clock &&
+      (await lastOpener(ctx, s))?.day === Math.floor(now(s) / day)
+    )
+      return;
+    if (next && !r.drafting && undrafted(r)) {
+      if (redate) await ctx.db.patch("referrals", r._id, { due: undefined });
+      if (draft) return generate(ctx, r._id, 0);
+      await ctx.db.patch("referrals", r._id, { source: "template" });
+    }
+    if (!redate) return;
+    next = false;
     // The client acknowledges the actual text before the veto window starts.
     if (preview) {
       if (r.drafting) return;
       await ctx.db.patch("referrals", r._id, {
         due: undefined,
         awaitingPreview: true,
+        offered: r.offered ?? now(s),
       });
       return;
     }
+    due = await slot(ctx, s, due);
     await ctx.db.patch("referrals", r._id, { due });
-    await ctx.scheduler.runAfter(due - now(s), internal.intros.dispatch, {
-      ref: r._id,
-    });
+    await later(ctx, s, due, "dispatch", { ref: r._id });
     due += day;
   }
 }
@@ -185,15 +305,23 @@ async function generate(
   ref: Id<"referrals">,
   revision: number,
 ) {
-  await ctx.db.patch("referrals", ref, { drafting: true, source: undefined });
-  await ctx.scheduler.runAfter(0, internal.drafting.generate, {
-    ref,
-    revision,
+  // A retry keeps its revision, so an earlier run's timeout must not end it.
+  const run = ((await ctx.db.get("referrals", ref))?.draftRun ?? 0) + 1;
+  await ctx.db.patch("referrals", ref, {
+    drafting: true,
+    source: undefined,
+    draftRun: run,
   });
+  await ctx.scheduler.runAfter(
+    0,
+    revision ? internal.replies.suggest : internal.drafting.generate,
+    { ref, revision, run },
+  );
   // Actions are at-most-once. A lost result must not leave the queue stuck.
   await ctx.scheduler.runAfter(30000, internal.intros.saveDrafts, {
     ref,
     revision,
+    run,
     drafts: [],
   });
 }
@@ -202,28 +330,34 @@ export const saveDrafts = internalMutation({
   args: {
     ref: v.id("referrals"),
     revision: v.number(),
+    run: v.optional(v.number()),
     drafts: v.array(v.string()),
     ranked: v.optional(v.boolean()),
+    notice: v.optional(v.string()),
   },
-  handler: async (ctx, { ref, revision, drafts, ranked }) => {
+  handler: async (ctx, { ref, revision, run, drafts, ranked, notice }) => {
     const r = await ctx.db.get("referrals", ref);
     if (!r?.drafting || r.revision !== revision || r.blocked) return;
+    if (run !== undefined && run !== r.draftRun) return;
     await ctx.db.patch("referrals", ref, {
       drafting: false,
       ranked: !!ranked && !!drafts.length,
       source: drafts.length ? "model" : "template",
+      notice,
       ...(revision
         ? { suggestions: drafts.length ? drafts : undefined }
         : { opener: drafts[0] ?? r.opener }),
     });
     if (!revision) {
       const session = (await ctx.db.get("sessions", r.session))!;
-      // A later draft finishing must not restart an earlier Slack preview's veto window.
+      // A later draft finishing must not restart an earlier Slack preview's veto window,
+      // or move a gateway intro that still leaves one.
       if (
-        needsPreview(session.token) &&
-        (await rows(ctx, session)).some(
-          (c) => c.due || (c.awaitingPreview && !c.blocked),
-        )
+        needsPreview(session.token)
+          ? (await rows(ctx, session)).some(
+              (c) => c.due || (c.awaitingPreview && !c.blocked),
+            )
+          : r.due && r.due - now(session) >= veto
       )
         return;
       await schedule(ctx, session);
@@ -231,7 +365,10 @@ export const saveDrafts = internalMutation({
   },
 });
 
-// Reading the turn and day indexes in this transaction serializes competing claims.
+// TOPIC: No double sends: the claim (duplicate, idempotency, race condition, exactly one attempt)
+// WHY: The attempt is saved before anything is sent. One transaction checks for an earlier
+// attempt and inserts the new one, so two racing sends can't both win a turn.
+// Reading the turn and slot indexes in this transaction serializes competing claims.
 async function reserve(
   ctx: MutationCtx,
   s: Session,
@@ -241,10 +378,10 @@ async function reserve(
   const previous = await latest(ctx, r);
   if (previous && previous.turn >= r.revision) return;
   const sender = r.profile.employee,
-    date = Math.floor(now(s) / day);
+    at = now(s);
   if (!enabled(!!s.remote) || !s.account)
     throw new ConvexError("Outreach disabled");
-  if (!r.revision && (await slot(ctx, s, date))) return schedule(ctx, s);
+  if (!r.revision && (await slot(ctx, s, at)) > at) return schedule(ctx, s);
   const attempt = await ctx.db.insert("attempts", {
     ref: r._id,
     session: s._id,
@@ -254,7 +391,8 @@ async function reserve(
     turn: r.revision,
     body,
     status: "dispatching",
-    ...(!r.revision ? { day: date } : {}),
+    at,
+    ...(!r.revision ? { day: Math.floor(at / day) } : {}),
   });
   await ctx.db.patch("referrals", r._id, { due: undefined });
   await ctx.scheduler.runAfter(0, internal.delivery.send, {
@@ -264,22 +402,25 @@ async function reserve(
   await ctx.scheduler.runAfter(30000, internal.delivery.reconcile, { attempt });
   if (s.timeout) await ctx.db.patch("sessions", s._id, { timeout: false });
 }
+async function sendDue(ctx: MutationCtx, ref: Id<"referrals">) {
+  const r = await ctx.db.get("referrals", ref);
+  if (!r || r.blocked || r.revision || !r.due) return;
+  const s = await ctx.db.get("sessions", r.session);
+  if (
+    !s?.connected ||
+    s.paused ||
+    r.due > now(s) ||
+    !s.account ||
+    !enabled(!!s.remote)
+  )
+    return;
+  // Its turn came early, for example because the person before opted out.
+  if (undrafted(r)) return schedule(ctx, s);
+  await reserve(ctx, s, r, r.opener);
+}
 export const dispatch = internalMutation({
   args: { ref: v.id("referrals") },
-  handler: async (ctx, { ref }) => {
-    const r = await ctx.db.get("referrals", ref);
-    if (!r || r.blocked || r.revision || !r.due) return;
-    const s = await ctx.db.get("sessions", r.session);
-    if (
-      !s?.connected ||
-      s.paused ||
-      r.due > now(s) ||
-      !s.account ||
-      !enabled(!!s.remote)
-    )
-      return;
-    await reserve(ctx, s, r, r.opener);
-  },
+  handler: (ctx, { ref }) => sendDue(ctx, ref),
 });
 
 async function record(
@@ -288,6 +429,7 @@ async function record(
   event: string,
   body: string,
   incoming: boolean,
+  sentAt?: number,
 ) {
   if (
     await ctx.db
@@ -301,26 +443,30 @@ async function record(
     ? decision(body, r.linkSent, last?.incoming ? last.body : "")
     : null;
   const closed = intent?.closed;
-  await ctx.db.insert("messages", { ref: r._id, event, body, incoming });
+  const s = (await ctx.db.get("sessions", r.session))!,
+    at = sentAt ?? now(s);
+  await ctx.db.insert("messages", { ref: r._id, event, body, incoming, at });
   await ctx.db.patch("referrals", r._id, {
     revision: r.revision + 1,
     rejected: false,
     suggestions: undefined,
     source: undefined,
     drafting: false,
+    typing: false,
     ...(!incoming && body.includes(calendar) ? { linkSent: true } : {}),
     reminder: false,
     ranked: false,
     ...(intent?.offer ? { interested: true } : {}),
     ...(closed ? { blocked: closed, due: undefined } : {}),
   });
-  if (intent?.offer && !r.booked && !r.blocked)
-    await ctx.scheduler.runAfter(4 * 3600000, internal.intros.remind, {
+  if (intent && !closed && (intent.offer || s.clock) && !r.booked && !r.blocked)
+    await later(ctx, s, at + 4 * 3600000, "remind", {
       ref: r._id,
       revision: r.revision + 1,
     });
-  if (!incoming && !r.revision && needsPreview(r.workspace))
-    await schedule(ctx, (await ctx.db.get("sessions", r.session))!);
+  // Only a preview waits for its turn to get a date. Gateway intros have theirs.
+  if (!incoming && !r.revision)
+    await schedule(ctx, s, needsPreview(r.workspace));
   if (
     !incoming &&
     (!last || last.event.startsWith("sim:")) &&
@@ -328,42 +474,54 @@ async function record(
     !r.booked &&
     !remoteMode()
   ) {
-    const step = prospectStep(r.profile.id, r.revision, body);
-    if (step)
-      await ctx.scheduler.runAfter(step.delay, internal.intros.simulate, {
-        ref: r._id,
-        revision: r.revision + 1,
-      });
+    const turn = { ref: r._id, revision: r.revision + 1 },
+      delay = replyDelay(r.profile.id, r.revision, body);
+    // Nobody answers LinkedIn in 22 seconds. On the demo clock those are minutes, so 60×
+    // plays them back at the pace the Slack pilot sees.
+    if (delay && s.clock) {
+      const script = scripted(persona(r.profile.id)!, r.revision, body);
+      if (modelEnabled() || script.move !== "ignore")
+        await later(ctx, s, at + delay * 60, "respond", turn);
+    } else if (delay) {
+      const job = await answer(ctx, turn, delay);
+      // They tap the booking link without writing. With a model, only the model
+      // knows whether they answer at all.
+      if (
+        modelEnabled()
+          ? !body.includes(calendar)
+          : scripted(persona(r.profile.id)!, r.revision, body).text
+      )
+        await ctx.scheduler.runAfter(
+          delay - 5000,
+          internal.intros.startTyping,
+          { ...turn, job },
+        );
+    }
   }
-  if (
-    incoming &&
-    !closed &&
-    !r.blocked &&
-    !r.booked &&
-    (process.env.INTRO_MODEL_URL || process.env.INTRO_OPENAI_KEY)
-  )
+  if (incoming && !closed && !r.blocked && !r.booked && modelEnabled())
     await generate(ctx, r._id, r.revision + 1);
+  if (incoming && !closed && !r.blocked) await needsYou(ctx, s);
 }
 export const remind = internalMutation({
   args: { ref: v.id("referrals"), revision: v.number() },
   handler: async (ctx, { ref, revision }) => {
     const r = await ctx.db.get("referrals", ref);
-    if (
-      !r ||
-      r.revision !== revision ||
-      r.booked ||
-      r.blocked ||
-      r.rejected ||
-      !r.interested
-    )
+    if (!r || r.revision !== revision || r.booked || r.blocked || r.rejected)
       return;
+    const s = await ctx.db.get("sessions", r.session);
     if (
+      (r.interested || s?.clock) &&
       (await latest(ctx, r))?.status === "sent" &&
       (await thread(ctx, r).first())?.incoming
-    )
+    ) {
       await ctx.db.patch("referrals", ref, { reminder: true });
+      if (s?.clock && s.connected) await nudge(ctx, s, r);
+    }
   },
 });
+// TOPIC: No double sends: the receipt (retry, timeout, uncertain delivery, idempotency key)
+// WHY: A lost receipt doesn't mean a lost message. Only a gateway send is repeated, after a
+// lookup finds nothing, with the same key and a cap of three retries.
 export const finish = internalMutation({
   args: {
     attempt: v.id("attempts"),
@@ -385,11 +543,19 @@ export const finish = internalMutation({
         s.connected &&
         !r.blocked &&
         r.revision === a.turn &&
-        (a.turn || (!s.paused && a.day === Math.floor(Date.now() / day)))
+        (a.turn ||
+          (!s.paused && now(s) < (a.at ?? a._creationTime) + day))
       ) {
         await ctx.db.patch("attempts", attempt, {
           status: checked ? "dispatching" : "uncertain",
           retries: retries + 1,
+          // The 24 hours until the next opener count from the last try.
+          ...(checked
+            ? {
+                at: now(s),
+                ...(a.turn ? {} : { day: Math.floor(now(s) / day) }),
+              }
+            : {}),
         });
         if (checked)
           await ctx.scheduler.runAfter(0, internal.delivery.send, {
@@ -407,76 +573,164 @@ export const finish = internalMutation({
     await ctx.db.patch("attempts", attempt, {
       status: receipt ? "sent" : "uncertain",
     });
-    if (receipt && r) await record(ctx, r, "out:" + receipt, a.body, false);
+    if (receipt && r)
+      await record(ctx, r, "out:" + receipt, a.body, false, a.at);
   },
 });
 
-// Fictional prospects have different priorities. A receipt, never an attempted send,
-// starts their clock. A real inbound event or a disconnect supersedes the script.
-function prospectStep(id: string, turn: number, body: string) {
-  if (
-    /\b(?:goodbye|leave it there|won’t bother|won't bother|never mind)\b/i.test(
-      body,
-    )
-  )
-    return;
-  if (turn === 0) {
-    switch (id) {
-      case "maya":
-        return {
-          delay: 22000,
-          text: "haha yep, still Fridays. we’re down to one page now though. can it use our own template? happy to take a look",
-        };
-      case "rosa":
-        return {
-          delay: 47000,
-          text: "Interesting. Our interview notes are confidential. Could we try a made-up example here first?",
-        };
-      case "jo":
-        return {
-          delay: 86000,
-          text: "Thanks for thinking of me! We just hired someone for this, so I’ll pass.",
-        };
-      // Ben reads the message but doesn't reply.
-      default:
-        return;
-    }
-  }
-  if (id === "maya" || id === "rosa") {
-    if (body.includes(calendar)) return { delay: 38000, text: null };
-    if (
-      turn === 2 &&
-      /\b(template|blank|section|test|example|made-up|dummy|fictional)\b/i.test(
-        body,
-      )
-    )
-      return {
-        delay: 27000,
-        text:
-          id === "maya"
-            ? "the last bit, where we explain what changed. can we book a demo for next week?"
-            : "A fictional study works for me. Can we schedule a call with Sam?",
-      };
-  }
+async function answer(
+  ctx: MutationCtx,
+  turn: { ref: Id<"referrals">; revision: number },
+  delay: number,
+  at?: number,
+): Promise<Id<"_scheduled_functions">> {
+  const { answerJob } = (await ctx.db.get("referrals", turn.ref))!;
+  // Two jobs for one turn would both pay for the reply.
+  const job = answerJob && (await ctx.db.system.get(answerJob));
+  if (job && job.state.kind === "pending") await ctx.scheduler.cancel(job._id);
+  const next = await ctx.scheduler.runAfter(delay, internal.replies.prospect, {
+    ...turn,
+    at,
+  });
+  await ctx.db.patch("referrals", turn.ref, { answerJob: next });
+  // Actions are at-most-once. A lost reply must not leave them typing forever.
+  await ctx.scheduler.runAfter(delay + 30000, internal.intros.simulate, {
+    ...turn,
+    job: next,
+  });
+  return next;
 }
-export const simulate = internalMutation({
-  args: { ref: v.id("referrals"), revision: v.number() },
-  handler: async (ctx, { ref, revision }) => {
+const turnArgs = { ref: v.id("referrals"), revision: v.number() };
+export const startTyping = internalMutation({
+  args: {
+    ...turnArgs,
+    // The reply this typing belongs to. One asked for sooner replaces both.
+    job: v.id("_scheduled_functions"),
+  },
+  handler: async (ctx, { ref, revision, job }) => {
     const r = await ctx.db.get("referrals", ref);
-    if (!r || r.revision !== revision || r.blocked || r.booked || remoteMode())
-      return;
-    const s = await ctx.db.get("sessions", r.session);
-    if (!s?.connected || s.remote) return;
-    const last = await thread(ctx, r).first();
-    if (!last || last.incoming) return;
-    const step = prospectStep(r.profile.id, revision - 1, last.body);
-    if (!step) return;
-    if (step.text === null) {
-      if (r.linkSent)
-        await ctx.db.patch("referrals", ref, { booked: true, reminder: false });
-    } else await record(ctx, r, `sim:${revision}`, step.text, true);
+    if (!r || r.revision !== revision || r.blocked || r.booked) return;
+    if (r.answerJob !== job) return;
+    await ctx.db.patch("referrals", ref, { typing: true });
   },
 });
+// Fictional prospects answer through replies.ts. A receipt, never an attempted send,
+// starts their clock. A real inbound event or a disconnect supersedes them.
+// Null text books the call. No text means they send nothing.
+async function deliver(
+  ctx: MutationCtx,
+  {
+    ref,
+    revision,
+    text,
+    notice,
+    at,
+    job,
+  }: {
+    ref: Id<"referrals">;
+    revision: number;
+    text?: string | null;
+    notice?: string;
+    at?: number;
+    job?: Id<"_scheduled_functions">;
+  },
+) {
+  const r = await ctx.db.get("referrals", ref);
+  if (!r || r.revision !== revision) return;
+  if (job && job !== r.answerJob) return;
+  // Clear this first: every early return below means no reply is coming.
+  if (r.typing || notice)
+    await ctx.db.patch("referrals", ref, { typing: false, notice });
+  if (text === undefined || r.blocked || r.booked || remoteMode()) return;
+  const s = await ctx.db.get("sessions", r.session);
+  if (!s?.connected || s.remote) return;
+  const last = await thread(ctx, r).first();
+  if (!last || last.incoming) return;
+  if (text === null) {
+    if (r.linkSent) await book(ctx, s, r, at);
+  } else await record(ctx, r, `sim:${revision}`, text, true, at);
+}
+export const simulate = internalMutation({
+  args: {
+    ...turnArgs,
+    text: v.optional(v.union(v.string(), v.null())),
+    notice: v.optional(v.string()),
+    at: v.optional(v.number()),
+    // Set by the timeout, which only speaks for the reply it was started with.
+    job: v.optional(v.id("_scheduled_functions")),
+  },
+  handler: deliver,
+});
+
+// The demo clock reached the moment they answer. A model takes a few real seconds to
+// write it, so the answer keeps the time it was due.
+export const respond = internalMutation({
+  args: turnArgs,
+  handler: async (ctx, turn) => {
+    const r = await ctx.db.get("referrals", turn.ref);
+    if (!r || r.revision !== turn.revision || r.blocked || r.booked) return;
+    const s = await ctx.db.get("sessions", r.session),
+      last = await thread(ctx, r).first();
+    if (!s?.connected || !last) return;
+    const at = now(s);
+    if (!modelEnabled()) {
+      const script = scripted(
+        persona(r.profile.id)!,
+        turn.revision - 1,
+        last.body,
+      );
+      return deliver(ctx, { ...turn, text: textOf(script), at });
+    }
+    await ctx.db.patch("referrals", r._id, { typing: true });
+    await answer(ctx, turn, 0, at);
+    if (!r.linkSent) await needsYou(ctx, s);
+  },
+});
+
+// A booking hands the thread to Sales, so Viktor writes the rep's summary then.
+// A private thread waits until the employee shares it.
+async function handOff(ctx: MutationCtx, r: Referral) {
+  if (r.private || r.brief) return;
+  await ctx.db.patch("referrals", r._id, { briefing: true });
+  await ctx.scheduler.runAfter(0, internal.sales.write, { ref: r._id });
+  // Actions are at-most-once. Fall back to the template if the result is lost.
+  await ctx.scheduler.runAfter(30000, internal.sales.save, { ref: r._id });
+}
+async function book(
+  ctx: MutationCtx,
+  s: Session,
+  r: Referral,
+  bookedAt = now(s),
+) {
+  if (r.booked) return;
+  let callAt;
+  // Reading each slot in this transaction stops two bookings from sharing it.
+  for (const at of openings(bookedAt, await thread(ctx, r).take(20))) {
+    const taken = await ctx.db
+      .query("referrals")
+      .withIndex("call", (q) => q.eq("workspace", r.workspace).eq("callAt", at))
+      .first();
+    if (taken) continue;
+    callAt = at;
+    break;
+  }
+  await ctx.db.patch("referrals", r._id, {
+    booked: true,
+    bookedAt,
+    callAt,
+    reminder: false,
+    drafting: false,
+    typing: false,
+  });
+  await handOff(ctx, r);
+  await celebrate(ctx, s, r, bookedAt);
+}
+export async function win(ctx: MutationCtx, token: string, r: Referral) {
+  if (r.won) return;
+  const s = (await ctx.db.get("sessions", r.session))!;
+  await ctx.db.patch("referrals", r._id, { won: true, wonAt: now(s) });
+  await excludeCompany(ctx, token, r.profile.company);
+}
 
 const companyKey = (company: string) => company.trim().toLowerCase();
 const customer = (ctx: QueryCtx, token: string, company: string) =>
@@ -491,13 +745,18 @@ async function block(ctx: MutationCtx, r: Referral, reason: string) {
     blocked: reason,
     due: undefined,
     drafting: false,
+    typing: false,
     suggestions: undefined,
   });
 }
+// Being drafted, shown or dated. While someone is, the line moves on by itself.
+const inHand = (r: Referral) =>
+  !r.blocked && !r.revision && !!(r.drafting || r.awaitingPreview || r.due);
 async function excludeCompany(
   ctx: MutationCtx,
   token: string,
   company: string,
+  draft = true,
 ) {
   if (await customer(ctx, token, company)) return;
   await ctx.db.insert("customers", {
@@ -505,25 +764,38 @@ async function excludeCompany(
     company: companyKey(company),
   });
   for (const member of await workspace(ctx, token)) {
+    const moving = (await rows(ctx, member)).some(inHand);
     for (const existing of await rows(ctx, member)) {
+      // A skip can be undone, so it must not hide that the company became a customer.
       if (
-        !existing.blocked &&
+        (!existing.blocked || existing.blocked === "Skipped") &&
         !existing.won &&
         companyKey(existing.profile.company) === companyKey(company)
       )
         await block(ctx, existing, "Existing customer");
     }
+    // Only when this ruled out whoever was next: it would restart anyone else's veto window.
+    if (moving && !(await rows(ctx, member)).some(inHand))
+      await schedule(ctx, member, true, draft);
   }
 }
+// TOPIC: Who gets messaged: one teammate per prospect (deduplicate, shared contacts, claim)
+// WHY: Two employees can know the same person. The closer connection gets the intro, unless
+// the other teammate has already started or marked the thread private.
 export const importNetwork = internalMutation({
   args: {
     token: v.string(),
+    ip: v.optional(v.string()),
     employee,
     account: v.string(),
     remote: v.boolean(),
     profiles: v.array(person),
+    demoClock: v.optional(v.boolean()),
   },
-  handler: async (ctx, { token, employee, account, remote, profiles }) => {
+  handler: async (
+    ctx,
+    { token, ip, employee, account, remote, profiles, demoClock },
+  ) => {
     if (
       remote !== remoteMode() ||
       remote !== token.startsWith("gateway:") ||
@@ -542,6 +814,7 @@ export const importNetwork = internalMutation({
     )
       throw stale();
     if (existing?.connected && !remote) return;
+    await throttle(ctx, token, ip);
     if (!existing && members.length >= 100)
       throw new ConvexError("Workspace at capacity");
     const priorIds = new Set(
@@ -560,6 +833,7 @@ export const importNetwork = internalMutation({
         paused: false,
         offset: 0,
         timeout: false,
+        ...(demoClock && token.startsWith("web:") ? startClock(members) : {}),
       }));
     if (existing && !existing.connected)
       await ctx.db.patch("sessions", id, {
@@ -591,8 +865,9 @@ export const importNetwork = internalMutation({
         .unique();
       if (claim) {
         if (p.suppression || p.facts?.exclude) {
+          // Coworkers share contacts. One already ruled out leaves the queue as it was.
+          if (!claim.blocked) affected.add(claim.session);
           await block(ctx, claim, p.suppression ?? p.facts!.exclude!);
-          affected.add(claim.session);
           continue;
         }
         if (
@@ -601,7 +876,7 @@ export const importNetwork = internalMutation({
           claim.blocked ||
           claim.revision ||
           claim.private ||
-          priority(p) <= priority(claim.profile) ||
+          tie(p).points <= tie(claim.profile).points ||
           (await latest(ctx, claim))
         )
           continue;
@@ -609,7 +884,7 @@ export const importNetwork = internalMutation({
         await ctx.db.delete("referrals", claim._id);
       }
       changed = true;
-      const ref = await ctx.db.insert("referrals", {
+      await ctx.db.insert("referrals", {
         variant,
         workspace: token,
         session: id,
@@ -622,15 +897,11 @@ export const importNetwork = internalMutation({
         rejected: false,
         booked: false,
       });
-      if (
-        !hold &&
-        (process.env.INTRO_MODEL_URL || process.env.INTRO_OPENAI_KEY)
-      )
-        await generate(ctx, ref, 0);
     }
     for (const m of members)
       if (affected.has(m._id) && m._id !== id) await schedule(ctx, m);
     if (changed || !existing?.connected) await schedule(ctx, session);
+    await startRoutine(ctx, session);
   },
 });
 export const incoming = internalMutation({
@@ -680,6 +951,8 @@ export const incoming = internalMutation({
 });
 export const command = mutation({
   args: {
+    secret: v.optional(v.string()),
+    ip: v.optional(v.string()),
     token: v.string(),
     employee,
     op: v.string(),
@@ -691,9 +964,31 @@ export const command = mutation({
   },
   handler: async (
     ctx,
-    { token, op, employee, person, text, revision, event, original },
+    {
+      secret,
+      ip,
+      token,
+      op,
+      employee,
+      person,
+      text,
+      revision,
+      event,
+      original,
+    },
   ) => {
-    token = (await authorize(ctx, token, employee)).token;
+    token = (await authorize(ctx, secret, token, employee)).token;
+    // A limit must never stop someone from cancelling an intro. It only costs them the
+    // next person's draft.
+    let draft = true;
+    if (costly.includes(op))
+      try {
+        await throttle(ctx, token, ip);
+      } catch (e) {
+        if (!isRateLimitError(e) || (op !== "skip" && op !== "customer"))
+          throw e;
+        draft = false;
+      }
     if (
       remoteMode() &&
       [
@@ -705,6 +1000,8 @@ export const command = mutation({
         "book",
         "convert",
         "remind",
+        "speed",
+        "until",
       ].includes(op)
     )
       throw stale();
@@ -729,27 +1026,43 @@ export const command = mutation({
       if (op === "resume") await schedule(ctx, { ...s, paused: false });
       return;
     }
+    if (op === "speed" || op === "until")
+      return control(ctx, s, op, Number(text));
     const r = (await rows(ctx, s)).find(
       (x) => x.profile.id === person && x.profile.employee === employee,
     );
     if (!r) throw stale();
     if (op === "private" || op === "share") {
+      if (op === "private" && r.booked && !r.private)
+        throw new ConvexError("Sam needs this thread for the call");
+      if (r.private === (op === "private")) return;
       await ctx.db.patch("referrals", r._id, { private: op === "private" });
+      if (op === "share" && r.booked)
+        await handOff(ctx, { ...r, private: false });
       return;
     }
     const a = await latest(ctx, r);
-    if (op === "check" && a) {
+    if (op === "check" && a?.status === "uncertain") {
       await ctx.scheduler.runAfter(0, internal.delivery.reconcile, {
         attempt: a._id,
         manual: true,
       });
       return;
     }
-    if (r.blocked) throw stale();
-    if (op === "convert" && r.booked) {
-      await ctx.db.patch("referrals", r._id, { won: true });
-      return excludeCompany(ctx, token, r.profile.company);
+    if (op === "unskip" && r.blocked === "Skipped") {
+      await ctx.db.patch("referrals", r._id, { blocked: null });
+      // Whoever moved up waits again, or both would hold a send window.
+      for (const c of await rows(ctx, s))
+        if (c.due || c.awaitingPreview)
+          await ctx.db.patch("referrals", c._id, {
+            due: undefined,
+            awaitingPreview: false,
+          });
+      // Drafts them again if the skip threw their unfinished draft away.
+      return schedule(ctx, s);
     }
+    if (r.blocked) throw stale();
+    if (op === "convert" && r.booked) return win(ctx, token, r);
     if (op === "remind" && r.interested && r.revision === revision) {
       await ctx.scheduler.runAfter(0, internal.intros.remind, {
         ref: r._id,
@@ -764,18 +1077,19 @@ export const command = mutation({
     if (a && a.status !== "sent") throw stale();
     if (!r.revision) {
       if (!s.remote && !s.paused && !r.drafting && !a) {
+        // TOPIC: 15-minute veto (undo window, preview, review before sending, approval)
+        // WHY: The clock starts when the app confirms it showed this exact text, so nothing sends
+        // unseen. Saving an edit asks for a new preview and a new 15 minutes.
         if (op === "previewed" && r.awaitingPreview && text === r.opener) {
           let due = now(s) + veto;
           for (const other of await rows(ctx, s))
             if (other.due) due = Math.max(due, other.due + day);
-          if (await slot(ctx, s, Math.floor(due / day))) due += day;
+          due = await slot(ctx, s, due);
           await ctx.db.patch("referrals", r._id, {
             due,
             awaitingPreview: false,
           });
-          await ctx.scheduler.runAfter(due - now(s), internal.intros.dispatch, {
-            ref: r._id,
-          });
+          await later(ctx, s, due, "dispatch", { ref: r._id });
           return;
         }
         if (
@@ -791,29 +1105,43 @@ export const command = mutation({
             opener: text.trim(),
             due: undefined,
             awaitingPreview: true,
+            // Their wording now, so neither a retry nor an undone skip replaces it.
+            source: "employee",
           });
           return;
         }
+        if (op === "redraft" && r.source === "template") {
+          // Back to nothing shown, so undoing a skip starts the draft again.
+          await ctx.db.patch("referrals", r._id, {
+            due: undefined,
+            awaitingPreview: undefined,
+          });
+          return generate(ctx, r._id, 0);
+        }
       }
+      // TOPIC: Skip a person (veto, do not contact, existing customer)
+      // WHY: A skip drops one person. Marking a customer rules out everyone at that company, for the
+      // whole team.
       if (op === "skip" || op === "customer") {
         if (op === "customer")
-          await excludeCompany(ctx, token, r.profile.company);
+          await excludeCompany(ctx, token, r.profile.company, draft);
         else await block(ctx, r, "Skipped");
-        return schedule(ctx, s);
+        return schedule(ctx, s, true, draft);
       }
       if ((op === "jump" || op === "timeout") && !s.paused && r.due) {
         const next = (await rows(ctx, s))
           .filter((x) => x.due)
           .sort((x, y) => x.due! - y.due!)[0];
         if (next?._id !== r._id) throw stale();
+        if (s.clock) {
+          await ctx.db.patch("sessions", s._id, { timeout: op === "timeout" });
+          return skipTo(ctx, s, r.due);
+        }
         await ctx.db.patch("sessions", s._id, {
           offset: Math.max(s.offset, r.due - Date.now()),
           timeout: op === "timeout",
         });
-        await ctx.scheduler.runAfter(0, internal.intros.dispatch, {
-          ref: r._id,
-        });
-        return;
+        return sendDue(ctx, r._id);
       }
       throw stale();
     }
@@ -824,11 +1152,13 @@ export const command = mutation({
       revision === 1 &&
       !r.booked
     ) {
-      await ctx.scheduler.runAfter(0, internal.intros.simulate, {
-        ref: r._id,
-        revision,
-      });
-      return;
+      // A second click would pay for the same reply twice.
+      if (r.typing) return;
+      const at = await nextStep(ctx, r);
+      if (at) return skipTo(ctx, s, at);
+      await ctx.db.patch("referrals", r._id, { typing: true });
+      // A model takes its own time. The script needs a moment to look typed.
+      return answer(ctx, { ref: r._id, revision }, modelEnabled() ? 0 : 1500);
     }
     if (
       op === "inbound" &&
@@ -843,16 +1173,21 @@ export const command = mutation({
       r.linkSent ||
       messages.some((m) => !m.incoming && m.body.includes(calendar));
     if (op === "book" && linkSent) {
-      await ctx.db.patch("referrals", r._id, {
-        booked: true,
-        reminder: false,
-        drafting: false,
-      });
-      return;
+      const at =
+        messages[0]?.body.includes(calendar) && (await nextStep(ctx, r));
+      if (at) await skipTo(ctx, s, at);
+      // With a model, their answer is still on its way. This command doesn't wait for it.
+      return book(
+        ctx,
+        (await ctx.db.get("sessions", s._id))!,
+        (await ctx.db.get("referrals", r._id))!,
+      );
     }
     const last = messages[0];
     if (r.drafting || r.booked || r.revision !== revision || !last?.incoming)
       throw stale();
+    if (op === "redraft" && r.source === "template" && !r.rejected)
+      return generate(ctx, r._id, r.revision);
     if (op === "reject" || op === "restore") {
       await ctx.db.patch("referrals", r._id, {
         rejected: op === "reject",
@@ -861,6 +1196,9 @@ export const command = mutation({
       return;
     }
     if (
+      // TOPIC: Approve a reply (human in the loop, suggested replies, calendar link)
+      // WHY: Viktor never answers a prospect by himself. The server also checks that the reply is for
+      // the latest message and that its calendar link was asked for.
       op === "approve" &&
       !r.rejected &&
       text?.trim() &&

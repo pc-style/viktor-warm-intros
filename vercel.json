@@ -1,15 +1,15 @@
 {
-  "framework": null,
-  "buildCommand": "VITE_SANDBOX=true npm run build",
-  "outputDirectory": "build",
+  "framework": "sveltekit-1",
+  "buildCommand": "npm run build",
   "headers": [
     {
-      "source": "/_app/immutable/(.*)",
-      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
-    },
-    {
       "source": "/(.*)\\.(webp|avif|woff2)",
-      "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400, stale-while-revalidate=2592000" }]
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=2592000"
+        }
+      ]
     }
   ]
 }

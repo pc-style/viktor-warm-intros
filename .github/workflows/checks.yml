@@ -1,0 +1,33 @@
+name: Checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The secret scan reads every new commit, not only the final files.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: npm run check
+      # The canary makes the scan fail if a build ever copies its environment into the output.
+      - name: Build and scan the browser sandbox
+        run: LEAK_CANARY="sk-$(openssl rand -hex 24)" npm run build && npm run scan
+        env:
+          VITE_SANDBOX: "true"
+      - name: Build and scan the hosted app
+        run: LEAK_CANARY="sk-$(openssl rand -hex 24)" npm run build && npm run scan
+        env:
+          PUBLIC_CONVEX_URL: https://example.convex.cloud

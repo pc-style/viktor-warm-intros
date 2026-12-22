@@ -9,6 +9,9 @@ let shared: ConvexClient | undefined;
 // Hosts cap how long a response may run, 30 seconds on Vercel. End before that.
 const lifetime = 25000;
 
+// TOPIC: Live updates (real time, streaming, no refresh, server-sent events)
+// WHY: The server subscribes to Convex and passes changes on, so the browser never needs the
+// server secret.
 // The browser gets this stream only. The workspace token and Convex stay here.
 export function live(url: string, args: FunctionArgs<typeof api.intros.view>) {
   let stop = () => {};

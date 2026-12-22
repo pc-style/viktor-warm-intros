@@ -1,5 +1,9 @@
 # LinkedIn gateway contract
 
+> TOPIC: Hot-swappable LinkedIn layer: the contract (gateway, provider, adapter, real LinkedIn)
+>
+> WHY: Any service that answers these five calls can replace the simulator. The rest of the app doesn't change. The switch is `network()` in `provider.ts`.
+
 `INTRO_PROVIDER=gateway` selects the HTTP adapter in Convex. The Slack simulator intentionally has no live credentials. Use an authenticated Convex client with a configured identity issuer. `INTRO_MEMBERS` maps each verified `tokenIdentifier` to `{workspace, employee, sales}`. Use one stable workspace per team and one identity per employee. The caller cannot pick a different workspace or use the simulator controls. Gateway sends default to off.
 
 The adapter posts JSON to `INTRO_GATEWAY_URL` over HTTPS with `INTRO_GATEWAY_KEY` as a bearer token. The upstream service owns OAuth, LinkedIn permissions, enrichment and provider-specific limits. It must implement:

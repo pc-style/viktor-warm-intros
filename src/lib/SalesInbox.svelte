@@ -1,4 +1,7 @@
 <script lang="ts">
+  // TOPIC: Shared Sales inbox: the screen (Sam, leads, booked, won, bonus)
+  // WHY: One list for the whole team's intros. The server filters it first, so this
+  // view never receives a private thread.
   import { ArrowLeft, Check } from "@lucide/svelte";
   import type { FunctionReturnType } from "convex/server";
   import type { api } from "../../convex/_generated/api";

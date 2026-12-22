@@ -18,6 +18,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+// TOPIC: Test for the API key (secret scan, credentials, leak)
+// WHY: Runs the same scan as CI, and the cases below prove that it catches a planted key.
 test("the repository holds no credentials", () => {
   expect(scanRepo()).toEqual([]);
 });

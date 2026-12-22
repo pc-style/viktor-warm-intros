@@ -15,6 +15,9 @@ import { action } from "./_generated/server";
 import { person } from "./schema";
 export type Connection = Infer<typeof person>;
 type Envelope = { account: string; recipient: string; key: Id<"attempts"> };
+// TOPIC: Hot-swappable LinkedIn layer: the interface (provider, adapter, contract, plug in LinkedIn)
+// WHY: Four calls are all the app knows about LinkedIn, so an adapter can change without
+// touching the queue, limits or drafts.
 interface Network {
   connect(identity: string, employee: string): Promise<string>;
   connections(account: string, employee: string): Promise<Connection[]>;
@@ -26,6 +29,9 @@ export function remoteMode() {
   if (mode !== "mock" && mode !== "gateway") throw Error("Unknown provider");
   return mode === "gateway";
 }
+// TOPIC: Kill switch for sending (OUTREACH_ENABLED, stop all messages, emergency stop)
+// WHY: Checked when a send is claimed and again right before it leaves, so turning it off also
+// stops queued messages. The gateway is off unless someone turns it on.
 export function enabled(remote: boolean) {
   return (
     remote === remoteMode() &&
@@ -160,6 +166,8 @@ const profiles: Record<
       "I run Twin. We build assistants that prepare the paperwork and leave the decision to a person.",
   },
 };
+// TOPIC: Simulated LinkedIn (mock, fake network, demo data, no real accounts)
+// WHY: The demo must never message a real person. Sends only write a receipt to our own table.
 const mock: Network = {
   connect: async (token, name) => `mock:${token}:${name}`,
   connections: async (_, owner) =>
@@ -221,6 +229,9 @@ async function request(path: string, payload: object) {
   return res.json();
 }
 const id = z.string().trim().min(1);
+// TOPIC: Real LinkedIn adapter (gateway, HTTP, production, integration)
+// WHY: A separate service holds the LinkedIn logins and permissions. Every response is
+// validated here, because it comes from outside. Contract: GATEWAY.md.
 const gateway: Network = {
   connect: async (identity) =>
     id.parse((await request("connect", { identity })).account),
@@ -284,6 +295,9 @@ const gateway: Network = {
   lookup: async (_, message) =>
     id.nullable().parse((await request("lookup", message)).messageId),
 };
+// TOPIC: Hot-swappable LinkedIn layer: the switch (provider, adapter, swap, INTRO_PROVIDER)
+// WHY: One environment variable picks the adapter. Callers only see the Network interface, so
+// swapping the simulator for real LinkedIn changes no other code.
 export const network = () => (remoteMode() ? gateway : mock);
 export const connect = action({
   args: {

@@ -69,6 +69,9 @@ const lastOpener = async (ctx: QueryCtx, s: Session) => {
     .first();
   return a?.day === undefined ? null : a;
 };
+// TOPIC: Daily limit (one intro a day, 24 hours apart, rate of outreach, office hours)
+// WHY: Counting 24 hours from the last send stops two intros going out around midnight. Replies
+// are exempt, because the employee approves each one.
 // When this account may send its next opener: 24 hours after the last one and, where the
 // workspace has an office clock, in office hours.
 async function slot(ctx: QueryCtx, s: Session, from: number) {
@@ -245,6 +248,9 @@ const undrafted = (r: Referral) =>
   !r.blocked &&
   r.awaitingPreview === undefined;
 
+// TOPIC: Queue (who goes next, scheduling, order, priority)
+// WHY: Only the best-scoring person gets an AI draft, so calls aren't spent on people who may
+// be skipped or claimed by a teammate first.
 // Pass redate = false to start the next draft without moving anyone's date, and
 // draft = false to show the template instead of starting one.
 export async function schedule(
@@ -359,6 +365,9 @@ export const saveDrafts = internalMutation({
   },
 });
 
+// TOPIC: No double sends: the claim (duplicate, idempotency, race condition, exactly one attempt)
+// WHY: The attempt is saved before anything is sent. One transaction checks for an earlier
+// attempt and inserts the new one, so two racing sends can't both win a turn.
 // Reading the turn and slot indexes in this transaction serializes competing claims.
 async function reserve(
   ctx: MutationCtx,
@@ -510,6 +519,9 @@ export const remind = internalMutation({
     }
   },
 });
+// TOPIC: No double sends: the receipt (retry, timeout, uncertain delivery, idempotency key)
+// WHY: A lost receipt doesn't mean a lost message. Only a gateway send is repeated, after a
+// lookup finds nothing, with the same key and a cap of three retries.
 export const finish = internalMutation({
   args: {
     attempt: v.id("attempts"),
@@ -767,6 +779,9 @@ async function excludeCompany(
       await schedule(ctx, member, true, draft);
   }
 }
+// TOPIC: Who gets messaged: one teammate per prospect (deduplicate, shared contacts, claim)
+// WHY: Two employees can know the same person. The closer connection gets the intro, unless
+// the other teammate has already started or marked the thread private.
 export const importNetwork = internalMutation({
   args: {
     token: v.string(),
@@ -1062,6 +1077,9 @@ export const command = mutation({
     if (a && a.status !== "sent") throw stale();
     if (!r.revision) {
       if (!s.remote && !s.paused && !r.drafting && !a) {
+        // TOPIC: 15-minute veto (undo window, preview, review before sending, approval)
+        // WHY: The clock starts when the app confirms it showed this exact text, so nothing sends
+        // unseen. Saving an edit asks for a new preview and a new 15 minutes.
         if (op === "previewed" && r.awaitingPreview && text === r.opener) {
           let due = now(s) + veto;
           for (const other of await rows(ctx, s))
@@ -1101,6 +1119,9 @@ export const command = mutation({
           return generate(ctx, r._id, 0);
         }
       }
+      // TOPIC: Skip a person (veto, do not contact, existing customer)
+      // WHY: A skip drops one person. Marking a customer rules out everyone at that company, for the
+      // whole team.
       if (op === "skip" || op === "customer") {
         if (op === "customer")
           await excludeCompany(ctx, token, r.profile.company, draft);
@@ -1175,6 +1196,9 @@ export const command = mutation({
       return;
     }
     if (
+      // TOPIC: Approve a reply (human in the loop, suggested replies, calendar link)
+      // WHY: Viktor never answers a prospect by himself. The server also checks that the reply is for
+      // the latest message and that its calendar link was asked for.
       op === "approve" &&
       !r.rejected &&
       text?.trim() &&

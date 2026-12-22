@@ -97,6 +97,9 @@ function settle(move: Move, raw: string, linkSent: boolean) {
   return move === "reply" && closed ? null : { move, text };
 }
 
+// TOPIC: Simulated prospect (fake replies, persona, who answers in the demo)
+// WHY: The other side of the chat is played by a persona, so the demo reacts to what was really
+// sent. A script takes over when the model is off or fails.
 export const prospect = internalAction({
   // On the demo clock, `at` is when the reply was due. The model is always a bit late.
   args: {
@@ -202,6 +205,9 @@ const dodge =
 // A wrong answer on these topics costs trust, so the model only ranks approved lines.
 const approved = ["bonus", "sample", "booked"];
 
+// TOPIC: Suggested replies (three options, answer a prospect, AI reply drafts)
+// WHY: The employee picks, edits or rejects one, and nothing sends by itself. For sensitive
+// topics such as the bonus, the model only ranks lines we wrote.
 export const suggest = internalAction({
   args: turn,
   handler: async (ctx, args): Promise<void> => {

@@ -58,6 +58,9 @@ const worked = (p: Connection) =>
 const contact = (p: Connection) =>
   p.lastContactDays == null ? "" : `Last in touch ${ago(p.lastContactDays)}.`;
 
+// TOPIC: Scoring (ranking, points, warm connection, priority, why this person)
+// WHY: Connection is worth 50, fit 30 and timing 20, because a warm intro depends most on
+// knowing the person. Plain rules, no AI, so every score can be explained.
 // Also decides which teammate sends: the closer connection, however well the prospect fits.
 export function tie(p: Connection): Factor {
   const months = p.workedTogether ? (p.overlapMonths ?? 0) : 0;
@@ -180,6 +183,9 @@ export const explain = (p: Connection, blocked: string | null) => ({
   excluded: blocked && exclusion(p, blocked),
 });
 
+// TOPIC: Who gets messaged and who is skipped (exclude, filter, opt-out, competitor, student)
+// WHY: Exclusions run before scoring matters: opt-outs, contacted people, customers and
+// competitors stay out however high they score. Unknown companies are held, not guessed.
 export function select(connections: Connection[], target = icp) {
   const seen = new Set<string>();
   return connections

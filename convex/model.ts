@@ -37,6 +37,9 @@ export type ModelResult<T> =
   | { data: T; usage: Usage; error: null }
   | { data: null; usage: Usage; error: ModelError };
 
+// TOPIC: Kill switch for AI, and where the API key lives (MODEL_ENABLED, Anthropic, Claude, secret)
+// WHY: Only Convex reads the key, so it never reaches the browser or the web server. Turning AI
+// off leaves the app running on templates.
 export const modelEnabled = () =>
   !!process.env.ANTHROPIC_API_KEY &&
   (process.env.MODEL_ENABLED ?? "true") === "true";
@@ -84,6 +87,9 @@ function outputSchema(schema: z.ZodType) {
   return json;
 }
 
+// TOPIC: Calling the model (Claude Haiku, LLM, structured output, fallback)
+// WHY: Every AI feature goes through this one function, so the timeout, output schema and safety
+// checks can't be skipped. Failures return a code and the caller uses a template.
 export async function generateJSON<T>({
   system,
   input,

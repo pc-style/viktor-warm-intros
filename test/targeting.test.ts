@@ -15,6 +15,8 @@ const base: Connection = {
   workedTogether: false,
   facts: { task: "briefs", example: "draft briefs" },
 };
+// TOPIC: Test for scoring (ranking, points, boundaries)
+// WHY: Checks both sides of each cutoff, such as 30 and 31 days, where scoring mistakes hide.
 const points = (p: Partial<Connection>) =>
   explain({ ...base, ...p }, null).factors.map((f) => f.points);
 

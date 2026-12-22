@@ -19,6 +19,9 @@ type Voice = {
   example: string;
 };
 
+// TOPIC: Writing in the employee's voice (tone, style, samples, personalization)
+// WHY: Each employee has a few sample texts and a style note. The model copies the casing and
+// rhythm, not the content.
 // Fictional, opt-in examples. Never learn style from someone else's messages.
 export const voices: Record<string, Voice> = {
   Nina: {
@@ -293,6 +296,9 @@ export type Problem =
   | "invented"
   | "voice";
 
+// TOPIC: Checking AI drafts (hallucination, invented facts, quality, review, canned phrases)
+// WHY: An intro can send without another click, so code checks length, voice and facts. A draft
+// that fails is never shown, and the template is used if none pass.
 // Turns the model's middle into the full message and lists every reason not to send it.
 export function reviewIntro(
   employee: string,

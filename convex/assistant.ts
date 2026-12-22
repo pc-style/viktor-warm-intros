@@ -94,6 +94,9 @@ The people here are made up. Never use them.
 “who even is this” : answer, who the person is and how the employee knows them.
 </examples>`;
 
+// TOPIC: Chat with Viktor (rewrite, shorter, ask a question, Slack DM, commands)
+// WHY: The model only proposes. Explicit commands such as "pause" skip it, so stopping works
+// even when the AI is down or out of budget.
 // The model decides what the employee wants. settle() decides what the queue allows.
 // data is always a reply. usage is null when a plain command needed no model call.
 // error says why the model's own text wasn't used. reserve takes one call from the

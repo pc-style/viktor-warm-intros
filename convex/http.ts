@@ -12,6 +12,9 @@ const event = z.object({
   messageId: field,
   body: field,
 });
+// TOPIC: Incoming LinkedIn messages (webhook, inbound, replies from real LinkedIn)
+// WHY: The gateway posts replies here with its own key. A 503 asks it to retry, and message IDs
+// make a repeated delivery harmless.
 http.route({
   path: "/network/incoming",
   method: "POST",

@@ -47,6 +47,9 @@ const unrelated =
 const asksAboutBonus = (clause: string) =>
   !unrelated.test(clause) && bonus.some((pattern) => pattern.test(clause));
 
+// TOPIC: Reading a prospect's message (intent, opt-out, unsubscribe, not interested, wants a call)
+// WHY: Rules decide this, not the model, because a missed "stop" or an early calendar link costs
+// trust. The result closes the thread or allows the link.
 // An explicit stop always wins. Only carry context across consecutive incoming messages.
 export function decision(raw: string, sent = false, previous = "") {
   const offered = !!previous && classify(previous, sent, false).offer;
@@ -327,6 +330,9 @@ export function replies(
   });
 }
 
+// TOPIC: When the calendar link is allowed (booking link, cal.com, too pushy)
+// WHY: Only after the prospect asks for a call or shows clear interest, and only Sam's exact
+// link. The server checks this on every edit and approval.
 export function validCalendar(text: string, allowed: boolean) {
   const links =
     text.match(/\b(?:https?:\/\/)?(?:www\.)?cal\.com\b[^\s]*/gi) ?? [];

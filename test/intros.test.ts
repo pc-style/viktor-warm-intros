@@ -106,6 +106,8 @@ async function setup(prefix = "") {
   await Promise.all([cmd("connect"), cmd("connect")]);
   return { t, token, cmd, view, advance, ledger };
 }
+// TOPIC: Test for no double sends (duplicate, race condition, lost receipt)
+// WHY: Two sends race and the receipt is lost. The ledger must still hold one message.
 test("the stronger connection wins, one provider receipt survives concurrent claims and reconciliation", async () => {
   const { t, view, cmd, advance, ledger } = await setup();
   const [maya] = await view();
@@ -292,6 +294,8 @@ test("an unanswered handoff prompts only the employee, then tracks booking and c
     { won: true, status: "Customer", choices: [] },
   ]);
 });
+// TOPIC: Test for the daily limit (one intro a day, midnight)
+// WHY: Sends just before midnight, where a per-date limit would allow a second one minutes later.
 test("openers stay 24 hours apart across midnight, not one per calendar day", async () => {
   const { cmd, view, advance } = await setup("web:");
   vi.setSystemTime(Date.UTC(2026, 11, 21, 23, 40));
@@ -308,6 +312,8 @@ test("openers stay 24 hours apart across midnight, not one per calendar day", as
   await advance(1000);
   expect((await contact("jo")).revision).toBe(1);
 });
+// TOPIC: Test for the 15-minute veto (pause, resume, undo window)
+// WHY: Checks that nothing sends just before the window ends, and that resuming starts a full one.
 test("pause, customer conversion, fresh window, then disconnect", async () => {
   const { cmd, advance, ledger } = await setup();
   await cmd("pause");
@@ -438,6 +444,8 @@ test("undoing a skip made while the draft was being written gets a new draft", a
   expect(maya).toMatchObject({ source: "model", awaitingPreview: true });
   expect(maya.opener).toContain("how’d you pick what stayed?");
 });
+// TOPIC: Test for the calendar link rule (booking link, stale approval, duplicate webhook)
+// WHY: The link is refused until the prospect asks for it.
 test("private thread, duplicate events, stale approval and a confirmed link", async () => {
   const { cmd, advance, view, ledger } = await setup();
   await cmd("private");
@@ -463,6 +471,8 @@ test("private thread, duplicate events, stale approval and a confirmed link", as
   expect((await view(true))[0].status).toBe("Booked");
 });
 
+// TOPIC: Test for the AI kill switch (MODEL_ENABLED)
+// WHY: A key is set, the switch is off, and no request may leave.
 test("the kill switch turns a configured model off", async () => {
   vi.stubEnv("ANTHROPIC_API_KEY", "test-only");
   vi.stubEnv("MODEL_ENABLED", "false");
@@ -862,6 +872,8 @@ test("independent imports share customer exclusions and transfer only unreserved
   ).toBe("Leo");
 });
 
+// TOPIC: Test for the sending kill switch (OUTREACH_ENABLED)
+// WHY: Flips it while an approval and later intros are waiting.
 test("global switch stops pending sends and approvals", async () => {
   const { cmd, view, advance, ledger } = await setup();
   await advance(900010);
@@ -875,6 +887,8 @@ test("global switch stops pending sends and approvals", async () => {
   expect(await ledger()).toHaveLength(1);
 });
 
+// TOPIC: Test for the hot-swappable LinkedIn layer (gateway, adapter, idempotency key, webhook)
+// WHY: Runs the same app against a stubbed gateway. A failed send is retried with the same key.
 test("gateway verifies membership, retries by stable key, syncs once and ignores browser identity", async () => {
   vi.useFakeTimers();
   vi.setSystemTime(Date.UTC(2026, 11, 21, 10));

@@ -36,6 +36,12 @@
     if (sandbox) return (await import("../lib/sandbox")).request(path, init);
     return fetch(path, init);
   }
+  // Bot checks, rate limits and outages answer with a message written for the visitor.
+  async function refusal(response: Response): Promise<string> {
+    return [403, 429, 503].includes(response.status)
+      ? (await response.json()).message
+      : "";
+  }
   let guide = $state(true);
   let employee = $state<Employee>("Nina");
   let workspace = $state<ReturnType<typeof Slack>>();
@@ -49,6 +55,7 @@
     selected = $state(""),
     busy = $state(true),
     problem = $state(""),
+    refused = $state(""),
     example = $state(false),
     editing = $state(false),
     draft = $state(""),
@@ -138,6 +145,7 @@
     const turn = chats[owner].at(-1)!;
     await tick();
     lastMessage?.scrollIntoView({ block: "nearest" });
+    let limit = "";
     try {
       const response = await request("/demo", {
         method: "POST",
@@ -151,7 +159,10 @@
           recent,
         }),
       });
-      if (!response.ok) throw Error();
+      if (!response.ok) {
+        limit = await refusal(response);
+        throw Error();
+      }
       const result: Answer = await response.json();
       const target = before.find((c) =>
         result.person
@@ -168,7 +179,9 @@
       turn.answer = {
         intent: "answer",
         person: "",
-        text: "I couldn’t reach the writing model. Your queue hasn’t changed. You can still edit or skip a draft here.",
+        text:
+          limit ||
+          "I couldn’t reach the writing model. Your queue hasn’t changed. You can still edit or skip a draft here.",
       };
     }
     await tick();
@@ -208,7 +221,10 @@
       const response = await request(
         `/demo?employee=${employee}` + (sales ? "&sales" : ""),
       );
-      if (!response.ok) throw Error();
+      if (!response.ok) {
+        problem = (await refusal(response)) || "Couldn’t refresh. Retrying…";
+        return;
+      }
       const state = await response.json();
       if (seq === id) {
         data = state;
@@ -313,7 +329,7 @@
         : "");
     page = p;
     config = sim = editing = false;
-    problem = "";
+    problem = refused = "";
     details = "";
     if (change) {
       data = null;
@@ -325,7 +341,7 @@
     if (busy) return;
     busy = true;
     seq++;
-    problem = "";
+    problem = refused = "";
     try {
       const res = await request("/demo", {
         method: "POST",
@@ -341,10 +357,13 @@
         }),
       });
       if (!res.ok) {
-        problem =
-          res.status === 409
-            ? "That conversation changed. Refresh and try again."
-            : "Couldn’t save. Check the latest status.";
+        // Kept apart from problem, which the next refresh clears.
+        refused = await refusal(res);
+        if (!refused)
+          problem =
+            res.status === 409
+              ? "That conversation changed. Refresh and try again."
+              : "Couldn’t save. Check the latest status.";
         return;
       }
       data = await res.json();
@@ -656,6 +675,7 @@
           ? "Still waiting on you after 4 hours"
           : "Waiting for approval"}
       </div>
+      {#if c.notice}<div class="dim">{c.notice}</div>{/if}
       <b>Reply to {c.profile.name}</b> · {team[employee]}’s LinkedIn
       {#if editing && draftKey === key}<textarea
           class="draft-edit"
@@ -843,7 +863,9 @@
             </button>{/if}{/if}{/if}
       <button onclick={() => run("reset")}><RotateCcw />Reset</button>
     </div>{/if}
-  {#if problem}<div class="notice" role="alert">{problem}</div>{/if}
+  {#if refused || problem}<div class="notice" role="alert">
+      {refused || problem}
+    </div>{/if}
   {#if sim && current && !editing}<div class="r simulator">
       {#if current.due}<button class="on" onclick={() => run("timeout", next)}>
           Send and lose receipt
@@ -1017,7 +1039,7 @@
                     </div>
                   {:else}<div class="quoted">{current.opener}</div>{/if}
                   {#if current.source !== "model"}<div class="dim">
-                      Template · AI unavailable
+                      Template · {current.notice ?? "AI unavailable"}
                     </div>{/if}
                   {@render controls(current)}
                 {:else if current}{@render conversation(current)}{:else}<p>

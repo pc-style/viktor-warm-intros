@@ -68,6 +68,7 @@ export default defineSchema({
     opener: v.string(),
     drafting: v.optional(v.boolean()),
     source: v.optional(v.union(v.literal("model"), v.literal("template"))),
+    notice: v.optional(v.string()),
     suggestions: v.optional(v.array(v.string())),
     blocked: v.union(v.string(), v.null()),
     private: v.boolean(),
@@ -107,6 +108,43 @@ export default defineSchema({
     "attempt",
     ["attempt"],
   ),
+  // One row per model call. Labels and numbers only, never visitor text or keys.
+  modelCalls: defineTable({
+    feature: v.union(
+      v.literal("intro"),
+      v.literal("reply"),
+      v.literal("chat"),
+      v.literal("summary"),
+    ),
+    // ok: the visitor got the model's text. fallback: the model replied, but its
+    // text was unusable. limited: a rate or spend limit refused the call.
+    // error: the call itself failed.
+    outcome: v.union(
+      v.literal("ok"),
+      v.literal("fallback"),
+      v.literal("limited"),
+      v.literal("error"),
+    ),
+    reason: v.optional(v.string()),
+    model: v.string(),
+    inputTokens: v.number(),
+    outputTokens: v.number(),
+    // Zero tokens with a cost is a timeout, whose cost is an estimate.
+    nanoUSD: v.number(),
+    latencyMs: v.number(),
+    session: v.string(),
+  }).index("outcome", ["outcome"]),
+  // Totals per UTC day, updated in the same transaction as each modelCalls row.
+  modelDays: defineTable({
+    day: v.string(),
+    ok: v.number(),
+    fallback: v.number(),
+    limited: v.number(),
+    error: v.number(),
+    inputTokens: v.number(),
+    outputTokens: v.number(),
+    nanoUSD: v.number(),
+  }).index("day", ["day"]),
   messages: defineTable({
     ref: v.id("referrals"),
     event: v.string(),

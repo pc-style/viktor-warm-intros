@@ -1,5 +1,4 @@
 import { randomUUID, createHash } from "node:crypto";
-import { suggest } from "../convex/assistant.ts";
 import { api } from "../convex/_generated/api.js";
 import type { DatabaseSync } from "node:sqlite";
 import type {
@@ -14,7 +13,7 @@ type Call<F extends FunctionReference<any>> = (
 type Backend = {
   query: Call<typeof api.intros.view>;
   mutation: Call<typeof api.intros.command>;
-  action: Call<typeof api.provider.connect>;
+  action: Call<typeof api.provider.connect> & Call<typeof api.drafting.ask>;
 };
 import type { WebClient } from "@slack/web-api";
 export type Contact = NonNullable<
@@ -128,7 +127,6 @@ export function bridge(
   convex: Backend,
   slack: Slack,
   salesIds: string[] = [],
-  assistant = suggest,
 ) {
   db.exec(`CREATE TABLE IF NOT EXISTS teams(team TEXT PRIMARY KEY,token TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS context(team TEXT,user TEXT,thread TEXT,focus TEXT,recent TEXT,PRIMARY KEY(team,user,thread));
@@ -141,6 +139,7 @@ export function bridge(
   const { token } = db
     .prepare("SELECT token FROM teams WHERE team=?")
     .get(team) as { token: string };
+  const secret = process.env.INTRO_SERVER_SECRET;
   const members = () =>
     db.prepare("SELECT user,employee FROM members WHERE team=?").all(team) as {
       user: string;
@@ -173,9 +172,10 @@ export function bridge(
     });
   const say = (user: string, text: string) => post(user, [section(text)]);
   const view = (employee: string, sales = false) =>
-    convex.query(api.intros.view, { token, employee, sales });
+    convex.query(api.intros.view, { secret, token, employee, sales });
   const cmd = (employee: string, op: string, c?: Contact, text?: string) =>
     convex.mutation(api.intros.command, {
+      secret,
       token,
       employee,
       op,
@@ -248,7 +248,7 @@ export function bridge(
       }
       const connected = (await view(employee))?.connected;
       if (!connected)
-        await convex.action(api.provider.connect, { employee, token });
+        await convex.action(api.provider.connect, { secret, employee, token });
       return say(
         user,
         connected
@@ -350,16 +350,19 @@ export function bridge(
         return post(user, card(c), thread);
       else {
         const recent: string[] = JSON.parse(String(context?.recent ?? "[]"));
-        const result = await assistant(
-          employee,
-          state.contacts,
-          state.paused,
-          state.offset,
-          focus?.profile.name ?? "",
-          recent,
-          text,
-          AbortSignal.timeout(25000),
-        ).catch(() => null);
+        // Convex holds the model key, so the worker never needs one. Its HTTP
+        // client has no timeout, so stop waiting here.
+        const result = await Promise.race([
+          convex.action(api.drafting.ask, {
+            secret,
+            token,
+            employee,
+            focus: focus?.profile.id ?? "",
+            recent,
+            message: text.slice(0, 1200),
+          }),
+          new Promise<null>((resolve) => setTimeout(resolve, 25000, null)),
+        ]).catch(() => null);
         const latest = await view(employee);
         if (!latest?.connected) return;
         const target =

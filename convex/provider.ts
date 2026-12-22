@@ -31,13 +31,28 @@ export function enabled(remote: boolean) {
     (process.env.OUTREACH_ENABLED ?? (remote ? "false" : "true")) === "true"
   );
 }
+// The public demo has no accounts, so its server vouches for visitors with a shared
+// secret. A backend on this machine stays open. A hosted one refuses calls without it.
+const hosted = () =>
+  !!process.env.INTRO_SERVER_SECRET ||
+  !/^$|^http:\/\/(127\.0\.0\.1|localhost)\b/.test(
+    process.env.CONVEX_CLOUD_URL ?? "",
+  );
+export const guarded = () => !remoteMode() && hosted();
+export function requireServer(secret: string | undefined) {
+  const expected = process.env.INTRO_SERVER_SECRET;
+  if (hosted() && (!expected || secret !== expected))
+    throw Error(expected ? "Unauthorized" : "Set INTRO_SERVER_SECRET");
+}
 export async function authorize(
   ctx: Pick<ActionCtx, "auth">,
+  secret: string | undefined,
   token: string,
   name: string,
   sales = false,
 ) {
   if (!remoteMode()) {
+    requireServer(secret);
     if (
       !Object.hasOwn(team, name) ||
       token.length < 32 ||
@@ -224,14 +239,20 @@ const gateway: Network = {
 };
 export const network = () => (remoteMode() ? gateway : mock);
 export const connect = action({
-  args: { token: v.string(), employee },
-  handler: async (ctx, { token, employee }): Promise<void> => {
-    const scope = await authorize(ctx, token, employee);
+  args: {
+    secret: v.optional(v.string()),
+    ip: v.optional(v.string()),
+    token: v.string(),
+    employee,
+  },
+  handler: async (ctx, { secret, ip, token, employee }): Promise<void> => {
+    const scope = await authorize(ctx, secret, token, employee);
     const provider = network();
     const account = await provider.connect(scope.identity, employee);
     const profiles = await provider.connections(account, employee);
     await ctx.runMutation(internal.intros.importNetwork, {
       token: scope.token,
+      ip,
       employee,
       account,
       profiles,

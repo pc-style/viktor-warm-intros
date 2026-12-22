@@ -33,26 +33,22 @@ test("Slack rewrites stay in their thread, require review and expire after a man
     await ctx.db.patch("referrals", id, { drafting: true });
     return id;
   });
-  vi.stubEnv("INTRO_OPENAI_KEY", "test-only");
+  vi.stubEnv("ANTHROPIC_API_KEY", "test-only");
   const draft = "hey Maya! what made the cut on Friday?";
   const send = vi.fn(async (_url: string, _opts: RequestInit) =>
     Response.json({
-      status: "completed",
-      output: [
+      stop_reason: "end_turn",
+      content: [
         {
-          type: "message",
-          content: [
-            {
-              type: "output_text",
-              text: JSON.stringify({
-                intent: "rewrite",
-                person: "Maya Chen",
-                text: draft,
-              }),
-            },
-          ],
+          type: "text",
+          text: JSON.stringify({
+            intent: "rewrite",
+            person: "Maya Chen",
+            text: draft,
+          }),
         },
       ],
+      usage: { input_tokens: 800, output_tokens: 40 },
     }),
   );
   vi.stubGlobal("fetch", async (url: string, opts: RequestInit) => {
@@ -74,9 +70,9 @@ test("Slack rewrites stay in their thread, require review and expire after a man
   await ask("employee1", "shorter please");
   await ask("employee2", "who's this?");
   const inputs = send.mock.calls.map(([, opts]) => {
-    const request = JSON.parse(String(opts.body));
-    expect(request.model).toBe("gpt-6.2-sol");
-    return JSON.parse(request.input[1].content);
+    return JSON.parse(
+      JSON.parse(String(opts.body)).messages[0].content[0].text,
+    );
   });
   expect(inputs[0].focus).toBe("Maya Chen");
   expect(inputs[1].recent).toEqual(["take out the pitch", draft]);
@@ -93,6 +89,27 @@ test("Slack rewrites stay in their thread, require review and expire after a man
     text: expect.stringContaining("out of date"),
   });
   expect(await t.run((ctx) => ctx.db.query("ledger").take(1))).toEqual([]);
+  db.close();
+});
+test("Slack answers from the queue when Convex never returns a chat reply", async () => {
+  vi.useFakeTimers();
+  const db = new DatabaseSync(":memory:");
+  const chat = {
+    postMessage: vi.fn(async (_m: ChatPostMessageArguments) => ({ ok: true })),
+  };
+  const t = convexTest(schema, modules);
+  const bot = bridge(db, "team", t, { chat, views: { open: vi.fn() } });
+  await bot.handle("U1", "connect");
+  vi.spyOn(t, "action").mockReturnValue(new Promise(() => {}));
+  const count = chat.postMessage.mock.calls.length;
+  const answer = bot.handle("U1", "message", "[]", "", "why Maya?");
+  await vi.advanceTimersByTimeAsync(24000);
+  expect(chat.postMessage).toHaveBeenCalledTimes(count);
+  await vi.advanceTimersByTimeAsync(1000);
+  await answer;
+  expect(chat.postMessage.mock.calls.at(-1)![0]).toMatchObject({
+    text: expect.stringContaining("Maya Chen: "),
+  });
   db.close();
 });
 test("Slack delivery gates automatic sends, binds approvals to the employee, and keeps private referrals out of Sales", async () => {

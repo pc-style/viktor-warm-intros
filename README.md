@@ -26,20 +26,46 @@ LinkedIn can restrict or ban accounts for unauthorized automation, even at low v
 
 Before onboarding 100 employees, replace workspace scans with indexed queues per company and inbox, paginate threads, and throttle imports and generation to provider capacity. Alert Sales on unresolved receipts. Compare bookings per sent intro by opener, watching opt-outs and vetoes. Private threads never count toward Sales totals, so those results are directional.
 
+## Limits on the public demo
+
+A hosted Convex deployment refuses every call until it has a secret that only the web server and the Slack worker know. Create one with `openssl rand -hex 32`. Set it as `INTRO_SERVER_SECRET` with `npx convex env set INTRO_SERVER_SECRET` and as a server-only variable in Vercel. Never give it a `PUBLIC_` or `VITE_` prefix. A backend on your machine works without it, and then has no limits.
+
+| Limit | Allows | Then |
+| --- | --- | --- |
+| Network, any `/demo` request or `/admin` sign-in | 240 per minute and 10,000 per UTC day | Refused before Convex |
+| Session, per minute | 12 actions that can reach the model, bursts of 20 | Asks the visitor to wait |
+| Network, per minute | 40 of those actions, bursts of 60 | Asks the visitor to wait |
+| Network, per UTC day | 300 of those actions | Asks the visitor to come back tomorrow |
+| Session, per UTC day | 40 model calls | Templates and a notice |
+| Everyone, per UTC day | 2,000 model calls, or `INTRO_DAILY_AI_CALLS` | Templates and a notice |
+
+Convex enforces every row but the first in [limits.ts](convex/limits.ts), before each model call. Failed calls count, because Anthropic may bill them. New code that calls the model must reserve the call there first. Set `MODEL_ENABLED=false` in Convex to stop every model call at once. Any value except `true` does the same.
+
+A higher `INTRO_DAILY_AI_CALLS` takes effect at midnight UTC. To reopen a spent budget sooner, run `npx convex run --component rateLimiter lib:resetRateLimit '{"name":"dailyCalls"}'`. Also set a spend limit in the Anthropic Console, which holds even if this code has a bug.
+
+The web server enforces the first row, because Convex shuts a deployment off after too many calls in a day and calls it refuses may count. One open tab polls about 50 times a minute. Each Vercel instance counts on its own, so also add a firewall rule, which covers all of them:
+
+```sh
+npx vercel firewall rules add "Limit /demo" --condition '{"type":"path","op":"eq","value":"/demo"}' --action rate_limit --rate-limit-window 600 --rate-limit-requests 2400 --rate-limit-keys ip
+npx vercel firewall publish
+```
+
+Neither limit covers someone who sends junk straight to the Convex URL. Those calls can’t reach the model, but they can use up the daily Convex calls.
+
+`/demo` answers 429 when one session or network sends too much, and 503 when Convex itself is unavailable, including after a daily shutoff. Running out of AI budget is neither: the page keeps loading and uses templates.
+
+On Vercel, [BotID](https://vercel.com/docs/botid) checks every `POST /demo` that passes those limits and needs no key. It is on when the build runs on Vercel. If the check itself fails, the request is refused.
+
 ## Provider boundary
 
 The demo uses `mock`. The [HTTP gateway contract](convex/GATEWAY.md) exercises the same engine with a test double. It requires an authorized upstream integration and authenticated client before live use. No LinkedIn account is connected.
 
 ## Optional AI
 
-For the recorded experience, set `INTRO_OPENAI_KEY` privately in Convex and, if used, the [Slack worker](slack/README.md). Both default to `gpt-6.2-sol`. Keep the sandbox private. Each generation can incur charges. Chat sends the employee’s question, recent context, fictional samples and their queue, including private items, to the model. Without a model, use the labeled templates and manual controls.
+Convex writes drafts, ranks replies and answers chat with Claude Haiku 5.5. Set the key with `npx convex env set ANTHROPIC_API_KEY`, which prompts for the value. Only Convex reads it: never add it to Vercel, the [Slack worker](slack/README.md) or a file in this repo. Set `MODEL_ENABLED=false` in Convex to stop all model calls. Each generation can incur charges. Chat sends the employee’s question, recent context, fictional samples and their queue, including private items, to the model. Without a model, use the labeled templates and manual controls.
 
-For local inference instead, install [llama.cpp](https://github.com/ggml-org/llama.cpp/releases) and run this alongside Convex (about 2.5 GB):
-
-```sh
-llama-server -hf unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M --host 127.0.0.1 --port 8093 -np 2 -c 8192 --no-webui
-```
-
-In another terminal, run `npx convex env set INTRO_MODEL_URL http://127.0.0.1:8093/v1/chat/completions`. Reset the demo and connect LinkedIn to generate fresh drafts. If the server is unavailable or returns an invalid draft, Viktor labels the fallback template. Existing previews never change underneath you.
+Reset the demo and connect LinkedIn to generate fresh drafts. If Claude is unavailable or returns an invalid draft, Viktor labels the fallback template. Existing previews never change underneath you.
 
 The model gets fictional writing samples, a prospect profile and up to five messages from that thread. It drafts questions or ranks approved replies for topics like pricing, privacy and scheduling. Convex controls sending, product claims and calendar eligibility. Intent detection uses English heuristics and can miss nuance. Review the wording before approving.
+
+`/admin` shows today’s calls, estimated spend, fallback rate, latency and recent failures in UTC. Run `npx convex env set ADMIN_PASSWORD "$(openssl rand -hex 24)"` to open it, then sign in with that password and any username. Passwords under 16 characters keep it closed. A hosted deployment also needs `INTRO_SERVER_SECRET`, so nobody can guess the password against Convex directly. After five wrong passwords a network is refused, then gets one more try every three minutes. Calls refused by the AI budget count as limited and cost nothing. It stores counts, timings and a hashed session, never message text. It needs a Convex deployment, so it has nothing to show in the browser sandbox.

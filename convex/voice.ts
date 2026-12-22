@@ -36,7 +36,7 @@ export const voices: Record<string, Voice> = {
     pace: [1, 24],
     avoid: /[;:]|\b(?:whom|therefore|however|perhaps|regarding|shall)\b/i,
     shots: [
-      "standing orders finally off paper, the Tidewell whiteboard could never. who puts the baking list together now?",
+      "standing orders finally off paper, the Brackwater whiteboard could never. who puts the baking list together now?",
       "corrections on one sheet, imagine that for midnight proofreading at Quill House. who keeps the sheet tidy?",
       "every supplier before noon on Tuesday is a lot of calls. how do you pick who’s first?",
       "do you write up what to change right after each climbing event, or once you’ve slept on it?",
@@ -44,7 +44,7 @@ export const voices: Record<string, Voice> = {
     invite: "Sam can show you:",
     check: "i’d try a blank copy of yours first, just to make sure.",
     example:
-      "hey Omar! standing orders finally off paper, the Tidewell whiteboard could never. who puts the baking list together now? asking because i work on Viktor now, an AI employee that can draft one from the café orders.",
+      "hey Rafi! standing orders finally off paper, the Brackwater whiteboard could never. who puts the baking list together now? asking because i work on Viktor now, an AI employee that can draft one from the café orders.",
   },
   Leo: {
     samples: [
@@ -57,7 +57,7 @@ export const voices: Record<string, Voice> = {
     pace: [5, 30],
     avoid: /!|\b(?:hey|haha|lol|yep|yeah|ok|gonna|wanna|kinda|btw|tbh)\b/i,
     shots: [
-      "Your orders moving off paper reminded me of the Tidewell whiteboard. How is the baking list made now?",
+      "Your orders moving off paper reminded me of the Brackwater whiteboard. How is the baking list made now?",
       "One sheet would have spared us midnight proofreading at Quill House. How do you decide which corrections count?",
       "You mentioned calling every supplier before noon on Tuesday. How do you decide who gets the first call?",
       "When you write up a climbing event, how do you decide which changes are worth making?",
@@ -66,7 +66,7 @@ export const voices: Record<string, Voice> = {
     check:
       "I’d want to check with a blank copy of your template before saying yes.",
     example:
-      "Hi Kofi, one sheet would have spared us midnight proofreading at Quill House. How do you decide which corrections count? I ask because I work on Viktor now, an AI employee that can group corrections by page.",
+      "Hi Solveig, one sheet would have spared us midnight proofreading at Quill House. How do you decide which corrections count? I ask because I work on Viktor now, an AI employee that can group corrections by page.",
   },
   Alex: {
     samples: [
@@ -79,7 +79,7 @@ export const voices: Record<string, Voice> = {
     pace: [1, 9],
     avoid: /[!;]|\b(?:haha|lol|perhaps|wondering|curious|would love)\b/i,
     shots: [
-      "Standing orders off paper. Tidewell whiteboard would be jealous. Who writes the baking list now?",
+      "Standing orders off paper. Brackwater whiteboard would be jealous. Who writes the baking list now?",
       "Corrections on one sheet. No phone calls. Quill House at midnight needed that. Who checks the sheet?",
       "Every supplier. Before noon. On a Tuesday. Who gets called first?",
       "Write-up after every climbing event. What actually gets changed?",
@@ -87,7 +87,7 @@ export const voices: Record<string, Voice> = {
     invite: "Grab a slot with Sam:",
     check: "Worth testing. Got a blank copy we can try?",
     example:
-      "Hey Greta. Every supplier. Before noon. On a Tuesday. Who gets called first? I work on Viktor now. It’s an AI employee that can draft the call list from open orders.",
+      "Hey Marit. Every supplier. Before noon. On a Tuesday. Who gets called first? I work on Viktor now. It’s an AI employee that can draft the call list from open orders.",
   },
 };
 
@@ -98,19 +98,19 @@ export const voice = (employee: string) =>
 export const scenes: (Facts & { task: string })[] = [
   {
     prospect: {
-      name: "Omar Haddad",
+      name: "Rafi Toledano",
       role: "Owner",
-      company: "Crumb & Co",
+      company: "Ovenbird",
       about:
         "I run a wholesale bakery. Every night we turn café orders into a baking list.",
     },
-    memory: "the whiteboard at Tidewell nobody was allowed to erase",
-    latest: "Omar moved the bakery’s standing orders off paper last month.",
+    memory: "the whiteboard at Brackwater nobody was allowed to erase",
+    latest: "Rafi moved the bakery’s standing orders off paper last month.",
     task: "draft one from the café orders",
   },
   {
     prospect: {
-      name: "Kofi Mensah",
+      name: "Solveig Aas",
       role: "Managing Director",
       company: "Longacre Print",
       about: "We print menus and programmes for theatres.",
@@ -122,7 +122,7 @@ export const scenes: (Facts & { task: string })[] = [
   },
   {
     prospect: {
-      name: "Greta Lind",
+      name: "Marit Lind",
       role: "COO",
       company: "Fernhill",
       about: "I manage purchasing for a chain of garden centres.",
@@ -134,7 +134,7 @@ export const scenes: (Facts & { task: string })[] = [
   },
   {
     prospect: {
-      name: "Tess Moreau",
+      name: "Odile Moreau",
       role: "Founder",
       company: "Gritstone",
       about:

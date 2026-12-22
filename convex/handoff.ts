@@ -21,6 +21,63 @@ export function stage(r: Doc<"referrals">, history: Doc<"messages">[]) {
   return history.some((m) => m.incoming) ? "Replied" : "Intro sent";
 }
 
+const day = 86400000;
+const weekdays = ["monday", "tuesday", "wednesday", "thursday", "friday"];
+const timing = new RegExp(
+  `\\b(?:today|tomorrow|next week|morning|afternoon|${weekdays.join("|")})\\b`,
+);
+const unwanted =
+  /\b(?:not|no|never|can't|cannot|won't|don't|doesn't|isn't|busy|away|every|each)\b/;
+// UTC hours, best first. All of them fall between 9:00 and 17:00 in London,
+// where Sam works, in winter and summer.
+const hours = [14.5, 10, 15, 13, 9.5, 14, 10.5, 13.5, 9];
+
+// Openings in Sam's simulated calendar that fit the last time the prospect asked
+// for. Messages come newest first. The list never ends, so a full week moves on
+// to the next one.
+export function* openings(
+  booked: number,
+  messages: Pick<Doc<"messages">, "incoming" | "body" | "_creationTime">[],
+) {
+  let asked = "",
+    said = booked;
+  for (const { incoming, body, _creationTime } of messages) {
+    if (!incoming) continue;
+    const text = body
+      .toLowerCase()
+      .replaceAll("’", "'")
+      .split(/[.!?,;]|\bbut\b/)
+      .filter((clause) => timing.test(clause) && !unwanted.test(clause))
+      .join(". ");
+    if (!text) continue;
+    asked = text;
+    said = _creationTime;
+    break;
+  }
+  const has = (word: string) => new RegExp(`\\b${word}\\b`).test(asked);
+  const today = Math.floor(said / day),
+    named = weekdays.filter(has);
+  const wait = has("today")
+    ? 0
+    : has("next week")
+      ? 8 - (new Date(said).getUTCDay() || 7)
+      : 1;
+  const earliest = Math.floor(booked / day) + (has("today") ? 0 : 1);
+  for (let date = Math.max(today + wait, earliest); ; date++) {
+    const at = new Date(date * day);
+    const weekday = weekdays[at.getUTCDay() - 1];
+    if (!weekday || (named.length && !named.includes(weekday))) continue;
+    // Christmas, Boxing Day and New Year's Day.
+    if (/-(?:12-2[56]|01-01)T/.test(at.toISOString())) continue;
+    for (const hour of hours) {
+      if (has("morning") !== has("afternoon") && has("morning") !== hour < 12)
+        continue;
+      const start = date * day + hour * 3600000;
+      if (start >= booked + 3600000) yield start;
+    }
+  }
+}
+
 const concerns = {
   template: ["using their own template", "you want to keep your own template"],
   sample: ["seeing a made-up example first", "you’d like an example first"],

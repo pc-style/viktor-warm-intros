@@ -2,6 +2,7 @@ import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import schema from "../convex/schema";
 import { api } from "../convex/_generated/api";
+import { openings } from "../convex/handoff";
 
 const generateJSON = vi.hoisted(() => vi.fn());
 vi.mock("../convex/model", async (original) => ({
@@ -156,6 +157,84 @@ test("a booked thread hidden by disconnecting never reaches the model", async ()
   await cmd("disconnect");
   await advance(60000);
   expect(generateJSON).not.toHaveBeenCalled();
+});
+
+test("Sam gets a different slot for every call, and hidden calls still take theirs", async () => {
+  const { cmd, inbox, channel, book } = await setup(["Nina", "Leo"]);
+  await cmd("private");
+  await book("Nina", "maya", "Can we book a demo for next week?");
+  expect(await channel()).toEqual([]);
+  await book("Leo", "rosa", "Can we schedule a call next week?");
+  // Monday 28 December, 10:00. Maya already has 2:30 PM.
+  const callAt = Date.UTC(2026, 11, 28, 10);
+  expect((await inbox())[0]).toMatchObject({ callAt, stage: "Booked" });
+  expect(await channel()).toMatchObject([{ person: "rosa", callAt }]);
+  await cmd("share");
+  expect(await channel()).toMatchObject([
+    { person: "maya", callAt: Date.UTC(2026, 11, 28, 14, 30) },
+    { person: "rosa", callAt },
+  ]);
+});
+
+const at = (text: string) => Date.parse(text + "Z");
+test.each([
+  // Friday evening. A call can't be the same day or on a weekend.
+  ["2026-12-11T18:00", "Can we book a demo?", "2026-12-14T14:30"],
+  ["2026-12-14T09:00", "can we book a demo for next week?", "2026-12-21T14:30"],
+  ["2026-12-13T09:00", "Next week works", "2026-12-14T14:30"],
+  ["2026-12-14T09:00", "How about Thursday morning?", "2026-12-17T10:00"],
+  ["2026-12-14T09:00", "Not Tuesday. Wednesday?", "2026-12-16T14:30"],
+  ["2026-12-14T09:00", "I can’t do Tuesday", "2026-12-15T14:30"],
+  ["2026-12-07T09:00", "Next week, Friday afternoon", "2026-12-18T14:30"],
+  ["2026-12-14T14:00", "Are you free today?", "2026-12-14T15:00"],
+  ["2026-12-14T16:00", "Are you free today?", "2026-12-15T14:30"],
+  ["2026-12-24T09:00", "Can we talk tomorrow?", "2026-12-28T14:30"],
+])("booked %s after “%s”, the call is %s", (booked, body, expected) => {
+  const now = at(booked);
+  const ask = { incoming: true, body, _creationTime: now };
+  const [first] = openings(now, [ask]).take(1);
+  expect(new Date(first).toISOString()).toBe(
+    new Date(at(expected)).toISOString(),
+  );
+});
+
+test("“next week” counts from when they wrote it, and their latest wish wins", () => {
+  const ask = (body: string, when: string, incoming = true) => ({
+    incoming,
+    body,
+    _creationTime: at(when),
+  });
+  const friday = ask("next week?", "2026-12-11T17:00");
+  const monday = at("2026-12-14T09:00");
+  const first = (messages: ReturnType<typeof ask>[]) =>
+    new Date([...openings(monday, messages).take(1)][0]).toISOString();
+  expect(first([friday])).toBe("2026-12-15T14:30:00.000Z");
+  expect(
+    first([
+      ask("Thursday is good for Sam", "2026-12-14T08:59", false),
+      ask("Great, thanks!", "2026-12-14T08:58"),
+      ask("Actually Wednesday", "2026-12-14T08:00"),
+      friday,
+    ]),
+  ).toBe("2026-12-16T14:30:00.000Z");
+});
+
+test("every opening is a London working hour, after the booking, and unique", () => {
+  const hour = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London",
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  for (const booked of [at("2026-06-26T10:20"), at("2026-12-22T10:20")]) {
+    const slots = [...openings(booked, []).take(200)];
+    expect(new Set(slots).size).toBe(200);
+    expect(Math.min(...slots)).toBeGreaterThan(booked);
+    for (const slot of slots)
+      expect(hour.format(slot)).toMatch(
+        /^(Mon|Tue|Wed|Thu|Fri),? (09|1[0-6]):[03]0$/,
+      );
+  }
 });
 
 test("disconnecting LinkedIn hides booked leads and their #sales posts", async () => {

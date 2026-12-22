@@ -28,6 +28,7 @@
     rooms,
     roomKey,
     title,
+    callTime,
     type Post,
     type Member,
   } from "./workspace";
@@ -99,7 +100,7 @@
         at: b.at,
         time: clock(b.at),
         lead: b.person,
-        text: `${b.name}, ${b.role} at ${b.company}, booked a demo with Sam. ${b.employee} ${b.workedTogether ? `used to work with ${first} and ` : ""}made the intro.`,
+        text: `${b.name}, ${b.role} at ${b.company}, booked a demo with Sam${b.callAt ? ` for ${callTime(b.callAt)}` : ""}. ${b.employee} ${b.workedTogether ? `used to work with ${first} and ` : ""}made the intro.`,
       };
     }),
   );

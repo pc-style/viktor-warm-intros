@@ -85,6 +85,7 @@ export default defineSchema({
     ranked: v.optional(v.boolean()),
     linkSent: v.optional(v.boolean()),
     bookedAt: v.optional(v.number()),
+    callAt: v.optional(v.number()),
     wonAt: v.optional(v.number()),
     paidAt: v.optional(v.number()),
     briefing: v.optional(v.boolean()),
@@ -92,7 +93,8 @@ export default defineSchema({
   })
     .index("owner", ["session", "profile.id"])
     .index("prospect", ["workspace", "profile.id"])
-    .index("booked", ["workspace", "bookedAt"]),
+    .index("booked", ["workspace", "bookedAt"])
+    .index("call", ["workspace", "callAt"]),
   attempts: defineTable({
     ref: v.id("referrals"),
     session: v.id("sessions"),

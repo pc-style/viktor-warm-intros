@@ -3,7 +3,7 @@
   import type { FunctionReturnType } from "convex/server";
   import type { api } from "../../convex/_generated/api";
   import { team, employees, type Employee } from "../../convex/team";
-  import { color } from "./workspace";
+  import { callTime, color } from "./workspace";
   type Lead = FunctionReturnType<typeof api.intros.view>["contacts"][number];
   let {
     leads,
@@ -72,6 +72,7 @@
     const last =
       (c.booked && c.history.findLast((m) => m.incoming)) || c.history.at(-1)!;
     if (c.reminder) return waiting(c);
+    if (c.stage === "Booked" && c.callAt) return `Call ${callTime(c.callAt)}`;
     if (c.won) return c.paidAt ? "Bonus paid" : "Bonus payout pending";
     return `${last.incoming ? "" : `${c.profile.employee}: `}${last.body}`;
   }
@@ -190,6 +191,10 @@
           </ol>
           <div class="columns">
             <div>
+              {#if lead.callAt}<dl class="call">
+                  <dt>Demo call</dt>
+                  <dd>{callTime(lead.callAt)}</dd>
+                </dl>{/if}
               <section aria-label="Viktor’s summary">
                 <div class="r by">
                   <img src="/bot.webp" alt="" /><b>Viktor’s summary</b>
@@ -248,20 +253,20 @@
               {#if p.signal}<dt>Why {first(lead)}</dt>
                 <dd>{p.signal}</dd>{/if}
               {#if lead.won || !lead.blocked}<dt>Referral bonus</dt>
-              <dd>
-                {#if lead.paidAt}<span class="r paid">
-                    <Check />$100 paid to {employee}
-                  </span>
-                {:else if lead.won}$100 to {employee}, payout pending
-                  <button
-                    class="outline"
-                    disabled={busy}
-                    onclick={() => run("paid", lead)}
-                  >
-                    Mark as paid
-                  </button>
-                {:else}$100 to {employee} if {p.company} becomes a customer{/if}
-              </dd>{/if}
+                <dd>
+                  {#if lead.paidAt}<span class="r paid">
+                      <Check />$100 paid to {employee}
+                    </span>
+                  {:else if lead.won}$100 to {employee}, payout pending
+                    <button
+                      class="outline"
+                      disabled={busy}
+                      onclick={() => run("paid", lead)}
+                    >
+                      Mark as paid
+                    </button>
+                  {:else}$100 to {employee} if {p.company} becomes a customer{/if}
+                </dd>{/if}
             </dl>
           </div>
         </div>{/key}
@@ -458,7 +463,7 @@
     margin: 0;
     overflow-wrap: anywhere;
   }
-  section dl {
+  .columns div dl {
     display: grid;
     grid-template-columns: 96px 1fr;
     gap: 10px 16px;
@@ -472,9 +477,13 @@
     margin: 0;
     text-wrap: pretty;
   }
-  .opener {
+  .opener,
+  .call dd {
     font-size: 16px;
     line-height: 24px;
+  }
+  .call {
+    margin-bottom: 26px;
   }
   .writing {
     margin: 0;
@@ -567,7 +576,7 @@
     .lead {
       padding: 16px 14px 32px;
     }
-    section dl {
+    .columns div dl {
       display: block;
     }
     section dd {

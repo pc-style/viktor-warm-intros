@@ -14,7 +14,7 @@ import { costly, throttle } from "./limits";
 import { person } from "./schema";
 import { employee } from "./team";
 import { priority, select } from "./targeting";
-import { shared, stage, template } from "./handoff";
+import { openings, shared, stage, template } from "./handoff";
 import {
   decision,
   calendar,
@@ -168,8 +168,9 @@ export const view = query({
           ),
         )
         .reverse()
-        .map(({ bookedAt, profile: p }) => ({
+        .map(({ bookedAt, callAt, profile: p }) => ({
           at: bookedAt!,
+          callAt,
           person: p.id,
           name: p.name,
           role: p.role,
@@ -524,9 +525,22 @@ async function handOff(ctx: MutationCtx, r: Referral) {
 }
 async function book(ctx: MutationCtx, r: Referral) {
   if (r.booked) return;
+  const bookedAt = Date.now();
+  let callAt;
+  // Reading each slot in this transaction stops two bookings from sharing it.
+  for (const at of openings(bookedAt, await thread(ctx, r).take(20))) {
+    const taken = await ctx.db
+      .query("referrals")
+      .withIndex("call", (q) => q.eq("workspace", r.workspace).eq("callAt", at))
+      .first();
+    if (taken) continue;
+    callAt = at;
+    break;
+  }
   await ctx.db.patch("referrals", r._id, {
     booked: true,
-    bookedAt: Date.now(),
+    bookedAt,
+    callAt,
     reminder: false,
     drafting: false,
   });

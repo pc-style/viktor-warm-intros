@@ -25,6 +25,16 @@ export const title = (room: string) =>
       : (people[room as Member] ?? room);
 export const roomKey = (room: string, employee: Employee) =>
   channels.includes(room) ? room : [employee, room].sort().join(":");
+// Sam's calendar is in London, so everyone reads the same time wherever they are.
+export const callTime = (ms: number) =>
+  new Date(ms).toLocaleString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "Europe/London",
+  }) + " London time";
 export const documents = [
   {
     room: "general",

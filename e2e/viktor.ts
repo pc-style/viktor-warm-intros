@@ -12,9 +12,12 @@ export class Viktor {
   private button = (name: string | RegExp) =>
     this.page.getByRole("button", { name });
 
+  async open() {
+    await this.page.goto("/");
+    await this.button("I’ll look around").click();
+  }
   // People are named by first name here because that is what the Skip button says.
   async connect(next: string) {
-    await this.dismissWelcome();
     await this.button(/^Connect/).click();
     await this.button("Allow").click();
     await this.expectScheduled(next);
@@ -89,14 +92,9 @@ export class Viktor {
     await expect(this.button("Share with Sales")).toBeVisible();
   }
 
-  private async dismissWelcome() {
-    // Only the first screen of a session has it.
-    const seen = await this.page.evaluate(() => sessionStorage.getItem("tour"));
-    if (!seen) await this.button("I’ll look around").click();
-  }
   async switchTo(employee: string) {
     await this.page
-      .getByRole("combobox", { name: /switch employee/ })
+      .getByRole("combobox", { name: /employee/i })
       .selectOption({ label: employee });
   }
   async reset() {
